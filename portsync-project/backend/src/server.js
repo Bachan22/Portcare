@@ -1,0 +1,107 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { ZodError } from 'zod';
+import { config } from './config.js';
+import { getDatabase } from './db/database.js';
+import { migrate } from './db/migrate.js';
+import { startSimulator } from './simulator.js';
+
+// Route imports
+import stateRoute from './routes/stateRoute.js';
+import kpisRoute from './routes/kpisRoute.js';
+import shipsRoute from './routes/shipsRoute.js';
+import allocationRoute from './routes/allocationRoute.js';
+import berthsRoute from './routes/berthsRoute.js';
+import vehiclesRoute from './routes/vehiclesRoute.js';
+import driversRoute from './routes/driversRoute.js';
+import cranesRoute from './routes/cranesRoute.js';
+import maintenanceRoute from './routes/maintenanceRoute.js';
+import containersRoute from './routes/containersRoute.js';
+import dispatchesRoute from './routes/dispatchesRoute.js';
+import alertsRoute from './routes/alertsRoute.js';
+import twinRoute from './routes/twinRoute.js';
+import assistantRoute from './routes/assistantRoute.js';
+import eventsRoute from './routes/eventsRoute.js';
+import adminRoute from './routes/adminRoute.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export function createApp() {
+  const app = express();
+
+  // Middleware
+  app.use(cors());
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
+  // API Routes mounted under /api
+  const apiRouter = express.Router();
+  apiRouter.use(stateRoute);
+  apiRouter.use(kpisRoute);
+  apiRouter.use(shipsRoute);
+  apiRouter.use(allocationRoute);
+  apiRouter.use(berthsRoute);
+  apiRouter.use(vehiclesRoute);
+  apiRouter.use(driversRoute);
+  apiRouter.use(cranesRoute);
+  apiRouter.use(maintenanceRoute);
+  apiRouter.use(containersRoute);
+  apiRouter.use(dispatchesRoute);
+  apiRouter.use(alertsRoute);
+  apiRouter.use(twinRoute);
+  apiRouter.use(assistantRoute);
+  apiRouter.use(eventsRoute);
+  apiRouter.use(adminRoute);
+
+  app.use('/api', apiRouter);
+
+  // Serve static frontend at "/"
+  const frontendDir = config.frontendPath || path.resolve(__dirname, '../../frontend');
+  app.use(express.static(frontendDir));
+
+  // 404 handler for unmatched API routes
+  app.use('/api/*', (req, res) => {
+    res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
+  });
+
+  // Global Error Handler - always returns { "error": "message" }
+  app.use((err, req, res, next) => {
+    if (err instanceof ZodError) {
+      const message = err.errors.map(e => e.message).join(', ') || 'Validation error';
+      return res.status(400).json({ error: message });
+    }
+
+    const statusCode = err.status || err.statusCode || 500;
+    const message = err.message || 'Internal Server Error';
+    res.status(statusCode).json({ error: message });
+  });
+
+  return app;
+}
+
+// Auto-start server when run directly
+if (process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1].includes('server'))) {
+  const db = getDatabase();
+  migrate(db);
+
+  const app = createApp();
+  const server = app.listen(config.port, () => {
+    console.log(`PortSync server running at http://localhost:${config.port}`);
+    console.log(`Serving frontend from: ${config.frontendPath}`);
+    startSimulator();
+  });
+
+  // Graceful shutdown
+  const shutdown = () => {
+    console.log('Shutting down PortSync server...');
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}

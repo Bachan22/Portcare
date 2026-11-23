@@ -1,0 +1,13 @@
+{
+  "name": "portcare",
+  "version": "1.0.0",
+  "description": "PortSync (Portcare): Smart Port Control Platform & Digital Twin",
+  "scripts": {
+    "start": "node portsync-project/backend/src/server.js",
+    "dev": "node --watch portsync-project/backend/src/server.js",
+    "test": "cd portsync-project/backend && npm test",
+    "db:migrate": "cd portsync-project/backend && npm run db:migrate",
+    "db:seed": "cd portsync-project/backend && npm run db:seed",
+    "db:reset": "cd portsync-project/backend && npm run db:reset"
+  }
+}

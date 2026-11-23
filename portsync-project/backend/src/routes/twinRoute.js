@@ -1,0 +1,27 @@
+import express from 'express';
+import { twinService } from '../services/twinService.js';
+
+const router = express.Router();
+
+router.get('/twin', (req, res, next) => {
+  try {
+    const snapshot = twinService.getTwinSnapshot();
+    res.json(snapshot);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/twin/scenario', (req, res, next) => {
+  try {
+    const result = twinService.calculateScenario({
+      cranesDown: req.body.cranesDown !== undefined ? req.body.cranesDown : (req.body.cd !== undefined ? req.body.cd : 0),
+      extraShips: req.body.extraShips !== undefined ? req.body.extraShips : (req.body.xs !== undefined ? req.body.xs : 0)
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

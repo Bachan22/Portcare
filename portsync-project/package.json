@@ -1,0 +1,13 @@
+{
+  "name": "portsync",
+  "version": "1.0.0",
+  "description": "PortSync: Port Control Platform",
+  "scripts": {
+    "start": "node backend/src/server.js",
+    "dev": "node --watch backend/src/server.js",
+    "test": "cd backend && npm test",
+    "db:migrate": "cd backend && npm run db:migrate",
+    "db:seed": "cd backend && npm run db:seed",
+    "db:reset": "cd backend && npm run db:reset"
+  }
+}

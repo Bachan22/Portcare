@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+
+# SQLite WAL and journal files
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Environment files
+.env.local
+.env.*.local
+
+# Logs
+*.log

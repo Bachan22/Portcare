@@ -1,0 +1,45 @@
+import express from 'express';
+import { fleetService } from '../services/fleetService.js';
+
+const router = express.Router();
+
+router.get('/vehicles', (req, res, next) => {
+  try {
+    const vehicles = fleetService.getAllVehicles();
+    res.json(vehicles);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/vehicles', (req, res, next) => {
+  try {
+    const created = fleetService.addVehicle({
+      fuel_pct: req.body.fuel_pct !== undefined ? req.body.fuel_pct : req.body.f,
+      health_pct: req.body.health_pct !== undefined ? req.body.health_pct : req.body.h
+    });
+    res.status(201).json({ message: `Vehicle ${created.id} added`, vehicle: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/vehicles/:id/refuel', (req, res, next) => {
+  try {
+    const updated = fleetService.refuelVehicle(req.params.id);
+    res.json({ message: `${updated.id} refuelled`, vehicle: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/vehicles/:id/toggle-service', (req, res, next) => {
+  try {
+    const updated = fleetService.toggleVehicleService(req.params.id);
+    res.json({ message: `${updated.id} is now ${updated.status}`, vehicle: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;
