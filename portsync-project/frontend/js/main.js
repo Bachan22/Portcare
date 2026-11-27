@@ -302,6 +302,32 @@ function stopPollingFallback() {
   }
 }
 
+// Dynamic script loader for lazy loading Three.js
+function loadScript(src) {
+  return new Promise(function(resolve, reject) {
+    if (document.querySelector('script[src="' + src + '"]')) {
+      resolve();
+      return;
+    }
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = reject;
+    document.head.appendChild(s);
+  });
+}
+
+var threeLoadingPromise = null;
+function ensureThreeLoaded() {
+  if (window.THREE && window.THREE.OrbitControls) return Promise.resolve();
+  if (threeLoadingPromise) return threeLoadingPromise;
+
+  threeLoadingPromise = loadScript('vendor/three.min.js').then(function() {
+    return loadScript('vendor/OrbitControls.js');
+  });
+  return threeLoadingPromise;
+}
+
 // Apply Live Updates via Keyed Morphing
 async function applyLiveUpdate() {
   if (IS_TYPING || IS_DRAGGING) {
@@ -313,6 +339,15 @@ async function applyLiveUpdate() {
   renderStageRail(r);
 
   if (r === "twin") {
+    if (window.PORT_TWIN) {
+      fetch('/api/twin')
+        .then(function(res) { return res.json(); })
+        .then(function(snap) {
+          if (window.PORT_TWIN) window.PORT_TWIN.handleLiveEvent(null, snap);
+        })
+        .catch(function() {});
+      return;
+    }
     if (typeof TW !== "undefined" && TW && TW.apply) TW.apply();
     return;
   }
@@ -336,8 +371,14 @@ function render() {
   var r = getActiveRoute();
   renderStageRail(r);
 
-  if (r !== "twin" && typeof twStop === "function") {
-    twStop();
+  if (r !== "twin") {
+    if (window.PORT_TWIN) {
+      window.PORT_TWIN.dispose();
+      window.PORT_TWIN = null;
+    }
+    if (typeof twStop === "function") {
+      twStop();
+    }
   }
 
   var viewEl = $("#view");
@@ -359,12 +400,39 @@ function render() {
 
   if (r === "yard") {
     board(val("q"));
-  } else if (r === "twin" && typeof twStart === "function") {
-    twStart();
-    var r1 = $("#r1"), r2 = $("#r2"), run = $("#run");
-    if (r1 && r2 && typeof scen === "function") r1.oninput = r2.oninput = scen;
-    if (run && typeof scen === "function") run.onclick = scen;
-    if (typeof scen === "function") scen();
+  } else if (r === "twin") {
+    var isLegacy = window.location.search.indexOf('twin=legacy') !== -1;
+    var twEl = $("#tw");
+    if (twEl) {
+      ensureThreeLoaded().then(async function() {
+        if (getActiveRoute() !== "twin") return;
+        if (isLegacy) {
+          if (typeof twStart === "function") {
+            twStart();
+          } else {
+            await loadScript("js/twin-legacy.js");
+            if (typeof twStart === "function") twStart();
+          }
+          var r1 = $("#r1"), r2 = $("#r2"), run = $("#run");
+          if (r1 && r2 && typeof scen === "function") r1.oninput = r2.oninput = scen;
+          if (run && typeof scen === "function") run.onclick = scen;
+          if (typeof scen === "function") scen();
+        } else {
+          try {
+            const { startDigitalTwin } = await import('./twin/index.js');
+            startDigitalTwin(twEl);
+          } catch (twinErr) {
+            console.error("Modern Digital Twin load error:", twinErr);
+            twEl.innerHTML = '<div class="panel-dark" style="margin:20px;padding:24px;text-align:center"><h3 style="color:#ff4d4f">3D Twin Load Error</h3><p>' + esc(twinErr.message) + '</p><button class="btn btn-primary" onclick="render()">Retry</button></div>';
+          }
+        }
+      }).catch(function(err) {
+        console.error("Three.js vendor load failed:", err);
+        if (twEl) {
+          twEl.innerHTML = '<div class="panel-dark" style="margin:20px;padding:24px;text-align:center"><h3 style="color:#ff4d4f">Engine Load Failed</h3><p>' + esc(err.message) + '</p><button class="btn btn-primary" onclick="render()">Retry</button></div>';
+        }
+      });
+    }
   }
 }
 

@@ -103,6 +103,28 @@ function renderPaletteResults(query) {
     }
   });
 
+  // 3b. Containers (Follow in 3D Digital Twin)
+  (D.containers || []).forEach(function(c) {
+    var cId = c.id || '';
+    var bol = c.bill_of_lading || '';
+    if (!query || cId.toLowerCase().includes(query) || bol.toLowerCase().includes(query)) {
+      results.push({
+        type: 'Container',
+        title: 'Follow ' + cId + ' (' + (c.cargo_type || 'General') + ')',
+        badge: 'Stage ' + c.stage + ' · 3D Track',
+        action: function() {
+          location.hash = '#twin';
+          ACT.closeModals();
+          setTimeout(function() {
+            if (window.PORT_TWIN && window.PORT_TWIN.picking) {
+              window.PORT_TWIN.picking.followContainer(cId);
+            }
+          }, 600);
+        }
+      });
+    }
+  });
+
   // 4. Quick Actions
   if (!query || query.includes('reg') || query.includes('ship')) {
     results.push({
@@ -581,6 +603,36 @@ ACT.twinPreset = function(presetKey) {
     r1.value = 2; r2.value = 2;
   }
   if (typeof scen === "function") scen();
+};
+
+window.scen = async function() {
+  var r1 = $("#r1"), r2 = $("#r2");
+  if (!r1 || !r2) return;
+  var cd = +r1.value, xs = +r2.value;
+  SC.cd = cd;
+  SC.xs = xs;
+  var v1 = $("#v1"), v2 = $("#v2");
+  if (v1) v1.textContent = cd;
+  if (v2) v2.textContent = xs;
+
+  try {
+    var res = await API.post("/api/twin/scenario", { cranesDown: cd, extraShips: xs });
+    var out = $("#out");
+    if (out) {
+      out.innerHTML = `<div style="display:flex;justify-content:space-between"><span>Turnaround without PortSync</span><b style="color:var(--status-danger,#ff4d4f)">${res.turnaroundWithoutPortSync.toFixed(1)} min</b></div>
+      <div style="display:flex;justify-content:space-between;margin:6px 0"><span>With PortSync re-planning</span><b style="color:var(--status-success,#00e5a3)">${res.turnaroundWithPortSync.toFixed(1)} min</b></div>
+      <p style="color:var(--text-dark-sec);margin:8px 0 0;font-size:12px">${res.advice}</p>`;
+    }
+  } catch (err) {
+    var w = ST.turn + 0.85 * cd + 0.55 * xs + 0.2 * cd * xs;
+    var p = ST.turn + 0.3 * cd + 0.2 * xs;
+    var out = $("#out");
+    if (out) {
+      out.innerHTML = `<div style="display:flex;justify-content:space-between"><span>Turnaround without PortSync</span><b style="color:var(--status-danger,#ff4d4f)">${w.toFixed(1)} min</b></div>
+      <div style="display:flex;justify-content:space-between;margin:6px 0"><span>With PortSync re-planning</span><b style="color:var(--status-success,#00e5a3)">${p.toFixed(1)} min</b></div>
+      <p style="color:var(--text-dark-sec);margin:8px 0 0;font-size:12px">${cd + xs === 0 ? "Normal operations. No action needed." : cd >= 3 ? "Move idle cranes to the busiest berth and hold low-priority ships at anchorage." : xs >= 3 ? "Open a free berth early and allocate high-priority ships first." : "Reassign idle cranes to cover the gap."}</p>`;
+    }
+  }
 };
 
 ACT.addShip = async function(btn) {

@@ -362,3 +362,103 @@ Starts the autonomous demo storyline.
 ### `POST /api/demo/stop`
 Stops the autonomous demo storyline.
 
+---
+
+## 10. Digital Twin & Simulation
+
+### `GET /api/twin`
+Returns the enriched compact snapshot for the 3D Digital Twin, encompassing berths with window states, all ships with container counts, cranes, vehicles with drivers, warehouses with utilization and container groupings, dispatches, and tracked containers.
+
+- **Response `200 OK`**:
+  ```json
+  {
+    "berths": [
+      { "id": "B1", "status": "Occupied", "ship": "MV Mahanadi", "ship_id": "MV Mahanadi", "dwell_seconds": 184, "window_state": "on_track" }
+    ],
+    "ships": [
+      { "id": "SHP-1", "name": "MV Mahanadi", "status": "Docked", "priority": "High", "cargo": "General", "berth": "B1", "container_count": 6 }
+    ],
+    "cranes": [
+      { "id": "QC-01", "status": "Active", "health": 92, "utilization": 78, "current_task": "Discharging vessel" }
+    ],
+    "vehicles": [
+      { "id": "TRK-101", "status": "Moving", "fuel": 84, "health": 90, "driver": "Rajesh Kumar" }
+    ],
+    "warehouses": [
+      { "id": "WH-1", "name": "WH-A (General)", "capacity": 50, "fill_pct": 68, "container_count": 14 }
+    ],
+    "dispatches": [
+      { "id": "DSP-1", "mode": "Rail", "destination": "Delhi ICD", "status": "Loading", "container_count": 18 }
+    ],
+    "trackedContainers": [
+      { "id": "C-101", "bill_of_lading": "BL-9921", "ship_id": "MV Mahanadi", "stage": 0, "priority": "High", "cargo_type": "General" }
+    ],
+    "kpis": { ... }
+  }
+  ```
+
+### `POST /api/twin/scenario`
+Evaluates a basic 2-parameter what-if turnaround comparison (maintained for backward compatibility).
+
+- **Request Body**:
+  ```json
+  {
+    "cranesDown": 2,
+    "extraShips": 1
+  }
+  ```
+- **Response `200 OK`**:
+  ```json
+  {
+    "cranesDown": 2,
+    "extraShips": 1,
+    "baseTurnaround": 6.2,
+    "turnaroundWithoutPortSync": 8.8,
+    "turnaroundWithPortSync": 7.0,
+    "advice": "Reassign idle cranes to cover the gap."
+  }
+  ```
+
+### `POST /api/twin/simulate`
+Runs a 60-minute deterministic discrete-event simulation comparing Manual First-Come-First-Served (FCFS) against PortSync algorithmic scheduling under 10 operational stress variables. Does **not** write to the database.
+
+- **Request Body**:
+  ```json
+  {
+    "cranesDown": 1,
+    "extraShips": 2,
+    "arrivalInterval": 15,
+    "trucksAvailable": 8,
+    "driversOnShift": 8,
+    "berthsClosed": 0,
+    "craneProductivity": 1.0,
+    "fuelPriceChange": 0,
+    "highPriorityPct": 20,
+    "warehouseCapacityReduction": 0
+  }
+  ```
+- **Response `200 OK`**:
+  ```json
+  {
+    "scenario": { ... },
+    "metrics": {
+      "turnaround": { "manual": 10.7, "portSync": 5.5, "unit": "min" },
+      "berthWindowSuccess": { "manual": 45, "portSync": 92, "unit": "%" },
+      "craneIdlePct": { "manual": 28, "portSync": 9, "unit": "%" },
+      "yardWaitHours": { "manual": 10.1, "portSync": 5.6, "unit": "hrs" },
+      "fuelUsedL": { "manual": 450, "portSync": 305, "unit": "L" },
+      "co2Tonnes": { "manual": 1.21, "portSync": 0.82, "unit": "t" },
+      "estimatedCostInr": { "manual": 142000, "portSync": 58000, "unit": "₹" }
+    },
+    "queueOverTime": [
+      { "minute": 0, "manual": 4, "portSync": 4 },
+      { "minute": 30, "manual": 6, "portSync": 2 },
+      { "minute": 60, "manual": 7, "portSync": 1 }
+    ],
+    "timeline": [
+      { "minute": 10, "time": "T+10m", "event": "Channel surge: 4 vessels queued...", "type": "traffic" }
+    ],
+    "explanation": "Under this scenario, PortSync reduces average vessel turnaround..."
+  }
+  ```
+
