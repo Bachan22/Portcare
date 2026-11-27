@@ -210,24 +210,12 @@ export const allocationService = {
         trips: driver.trips + 1
       }, db);
 
-      // 4. Warehouse utilization increases by ceil(containerCount * 0.8) capped at 100
+      // 4. Resolve warehouse & dispatch first so containers can be traced to both
       let targetWarehouse = null;
       if (warehouseName) {
         targetWarehouse = warehouseRepository.findByName(warehouseName, db);
-        if (targetWarehouse) {
-          const increase = Math.ceil(shipContainers.length * 0.8);
-          const newUtil = Math.min(100, Math.round(targetWarehouse.utilization_pct + increase));
-          warehouseRepository.update(targetWarehouse.name, { utilization_pct: newUtil }, db);
-        }
       }
 
-      // 5. All ship's containers move to stage 1 (Allocated), location "Berth X"
-      containerRepository.updateByShip(ship.name, {
-        stage: 1,
-        location: `Berth ${berthId}`
-      }, db);
-
-      // 6. Create dispatch (Scheduled) with chosen route
       const allDispatches = dispatchRepository.findAll(db);
       const nextDispId = `DSP-${301 + allDispatches.length}`;
       let mode = 'Road';
@@ -247,6 +235,17 @@ export const allocationService = {
         container_count: shipContainers.length,
         status: 'Scheduled'
       }, db);
+
+      // 5. All ship's containers move to stage 1 (Allocated), location "Berth X", with warehouse_id & dispatch_id
+      containerRepository.updateByShip(ship.name, {
+        stage: 1,
+        location: `Berth ${berthId}`,
+        warehouse_id: targetWarehouse ? targetWarehouse.id : null,
+        dispatch_id: nextDispId
+      }, db);
+
+      // 6. Recompute warehouse utilization by shared function
+      warehouseRepository.recomputeAllUtilizations(db);
 
       // Create allocation record
       allocationRepository.create({
@@ -290,5 +289,46 @@ export const allocationService = {
     });
 
     return result;
+  },
+
+  quickAllocate({ shipId, berthId }) {
+    const rec = this.getRecommendations(shipId);
+    const chosenBerth = berthId || rec.defaults.berth_id;
+    const chosenCrane = rec.defaults.crane_id;
+    const chosenVehicle = rec.defaults.vehicle_id;
+    const chosenDriver = rec.defaults.driver_name;
+    const chosenWarehouse = rec.defaults.warehouse_name;
+    const chosenDispatch = rec.defaults.dispatch_route;
+
+    if (!chosenBerth) {
+      const err = new Error('No vacant berth is available for quick allocation.');
+      err.status = 409;
+      throw err;
+    }
+    if (!chosenCrane) {
+      const err = new Error('No operational crane is available for quick allocation.');
+      err.status = 409;
+      throw err;
+    }
+    if (!chosenVehicle) {
+      const err = new Error('No operational vehicle is available for quick allocation.');
+      err.status = 409;
+      throw err;
+    }
+    if (!chosenDriver) {
+      const err = new Error('No available driver is ready for quick allocation.');
+      err.status = 409;
+      throw err;
+    }
+
+    return this.approveAllocation({
+      shipId: rec.ship.name,
+      berthId: chosenBerth,
+      craneId: chosenCrane,
+      vehicleId: chosenVehicle,
+      driverName: chosenDriver,
+      warehouseName: chosenWarehouse,
+      dispatchRoute: chosenDispatch
+    });
   }
 };

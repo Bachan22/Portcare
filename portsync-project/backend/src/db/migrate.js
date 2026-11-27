@@ -133,6 +133,46 @@ export function migrate(db = getDatabase()) {
     CREATE INDEX IF NOT EXISTS idx_maintenance_done ON maintenance(done);
     CREATE INDEX IF NOT EXISTS idx_alerts_dismissed ON alerts(dismissed);
   `);
+
+  // Additive v2 migrations (safe & idempotent)
+  const hasCol = (table, col) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+    return cols.some(c => c.name === col);
+  };
+
+  if (!hasCol('containers', 'warehouse_id')) {
+    db.exec('ALTER TABLE containers ADD COLUMN warehouse_id INTEGER NULL');
+  }
+  if (!hasCol('containers', 'dispatch_id')) {
+    db.exec('ALTER TABLE containers ADD COLUMN dispatch_id TEXT NULL');
+  }
+  if (!hasCol('warehouses', 'capacity_units')) {
+    db.exec('ALTER TABLE warehouses ADD COLUMN capacity_units INTEGER NOT NULL DEFAULT 50');
+  }
+  if (!hasCol('warehouses', 'base_load_units')) {
+    db.exec('ALTER TABLE warehouses ADD COLUMN base_load_units INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!hasCol('allocations', 'overrun_alerted')) {
+    db.exec('ALTER TABLE allocations ADD COLUMN overrun_alerted INTEGER NOT NULL DEFAULT 0');
+  }
+
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_containers_warehouse ON containers(warehouse_id);
+    CREATE INDEX IF NOT EXISTS idx_containers_dispatch ON containers(dispatch_id);
+  `);
+}
+
+export function rollbackV2(db = getDatabase()) {
+  db.exec(`
+    DROP INDEX IF EXISTS idx_containers_warehouse;
+    DROP INDEX IF EXISTS idx_containers_dispatch;
+  `);
+  const hasCol = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === col);
+  if (hasCol('containers', 'warehouse_id')) db.exec('ALTER TABLE containers DROP COLUMN warehouse_id');
+  if (hasCol('containers', 'dispatch_id')) db.exec('ALTER TABLE containers DROP COLUMN dispatch_id');
+  if (hasCol('warehouses', 'capacity_units')) db.exec('ALTER TABLE warehouses DROP COLUMN capacity_units');
+  if (hasCol('warehouses', 'base_load_units')) db.exec('ALTER TABLE warehouses DROP COLUMN base_load_units');
+  if (hasCol('allocations', 'overrun_alerted')) db.exec('ALTER TABLE allocations DROP COLUMN overrun_alerted');
 }
 
 // Allow direct CLI run: npm run db:migrate

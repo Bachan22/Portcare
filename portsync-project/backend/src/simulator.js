@@ -2,6 +2,9 @@ import { getDatabase } from './db/database.js';
 import { vehicleRepository } from './repositories/vehicleRepository.js';
 import { craneRepository } from './repositories/craneRepository.js';
 import { shipRepository } from './repositories/shipRepository.js';
+import { berthRepository } from './repositories/berthRepository.js';
+import { alertRepository } from './repositories/alertRepository.js';
+import { settingsRepository } from './repositories/settingsRepository.js';
 import { kpiRepository } from './repositories/kpiRepository.js';
 import { kpiService } from './services/kpiService.js';
 import { shipService } from './services/shipService.js';
@@ -47,6 +50,33 @@ export function startSimulator() {
             if (newUtil !== c.utilization) {
               craneRepository.update(c.id, { utilization: newUtil }, db);
               changed = true;
+            }
+          }
+        }
+
+        // 2b. Check berth window overruns (once per allocation)
+        const settings = settingsRepository.getAll(db);
+        const maxMin = parseFloat(settings.berth_window_max || '7');
+        const maxMs = maxMin * 60000;
+        const berths = berthRepository.findAll(db);
+        for (const b of berths) {
+          if (b.status === 'Occupied' && b.ship_id) {
+            const ship = shipRepository.findByName(b.ship_id, db);
+            if (ship && ship.docked_at) {
+              const dwellMs = Date.now() - new Date(ship.docked_at).getTime();
+              if (dwellMs > maxMs) {
+                const alloc = db.prepare('SELECT * FROM allocations WHERE ship_id = ? AND released_at IS NULL ORDER BY id DESC LIMIT 1').get(ship.name);
+                if (alloc && !alloc.overrun_alerted) {
+                  db.prepare('UPDATE allocations SET overrun_alerted = 1 WHERE id = ?').run(alloc.id);
+                  alertRepository.create({
+                    level: 'bd',
+                    message: `Berth ${b.id} exceeded ${maxMin}-min window (${ship.name}).`,
+                    created_at: new Date().toISOString(),
+                    dismissed: 0
+                  }, db);
+                  changed = true;
+                }
+              }
             }
           }
         }

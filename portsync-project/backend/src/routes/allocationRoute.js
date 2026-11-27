@@ -49,4 +49,25 @@ router.post('/allocation/approve', (req, res, next) => {
   }
 });
 
+const quickSchema = z.object({
+  shipId: z.string().min(1, 'Ship ID or name is required'),
+  berthId: z.string().optional()
+});
+
+router.post('/allocation/quick', (req, res, next) => {
+  try {
+    const payload = quickSchema.parse({
+      shipId: req.body.shipId || req.body.ship,
+      berthId: req.body.berthId || req.body.berth
+    });
+    const result = allocationService.quickAllocate(payload);
+    res.json({
+      message: `${result.ship} quick-allocated to Berth ${result.berth}`,
+      allocation: result
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

@@ -6,6 +6,7 @@ import { ZodError } from 'zod';
 import { config } from './config.js';
 import { getDatabase } from './db/database.js';
 import { migrate } from './db/migrate.js';
+import { seed } from './db/seed.js';
 import { startSimulator } from './simulator.js';
 
 // Route imports
@@ -76,7 +77,12 @@ export function createApp() {
 
     const statusCode = err.status || err.statusCode || 500;
     const message = err.message || 'Internal Server Error';
-    res.status(statusCode).json({ error: message });
+    const body = { error: message };
+    if (err.needsAllocation) {
+      body.needsAllocation = true;
+      body.shipId = err.shipId;
+    }
+    res.status(statusCode).json(body);
   });
 
   return app;
@@ -86,6 +92,10 @@ export function createApp() {
 if (process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1].includes('server'))) {
   const db = getDatabase();
   migrate(db);
+  const berthCount = db.prepare('SELECT COUNT(*) as cnt FROM berths').get().cnt;
+  if (berthCount === 0) {
+    seed(db);
+  }
 
   const app = createApp();
   const server = app.listen(config.port, () => {

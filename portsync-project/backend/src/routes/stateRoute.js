@@ -26,6 +26,7 @@ router.get('/state', (req, res, next) => {
     const rawAlerts = alertRepository.findAll();
     const rawMaint = maintenanceRepository.findAll();
     const kpis = kpiService.computeKpis();
+    const actions = kpiService.getActions();
 
     // Map to preserve both structured and frontend-expected shorthand keys
     const ships = rawShips.map(s => ({
@@ -41,7 +42,10 @@ router.get('/state', (req, res, next) => {
       status: s.status,
       st: s.status,
       berth_id: s.berth_id,
-      b: s.berth_id || '-'
+      b: s.berth_id || '-',
+      arrived_at: s.arrived_at,
+      docked_at: s.docked_at,
+      departed_at: s.departed_at
     }));
 
     const conts = rawConts.map(c => ({
@@ -59,16 +63,24 @@ router.get('/state', (req, res, next) => {
       location: c.location,
       loc: c.location,
       cargo_type: c.cargo_type,
-      c: c.cargo_type
+      c: c.cargo_type,
+      warehouse_id: c.warehouse_id,
+      dispatch_id: c.dispatch_id
     }));
 
-    const berths = rawBerths.map(b => ({
-      id: b.id,
-      status: b.status,
-      st: b.status,
-      ship_id: b.ship_id,
-      ship: b.ship_id || '-'
-    }));
+    const berths = rawBerths.map(b => {
+      const win = (kpis.berthWindows && kpis.berthWindows[b.id]) || { dwell_seconds: 0, window_state: null, docked_at: null };
+      return {
+        id: b.id,
+        status: b.status,
+        st: b.status,
+        ship_id: b.ship_id,
+        ship: b.ship_id || '-',
+        dwell_seconds: win.dwell_seconds,
+        window_state: win.window_state,
+        docked_at: win.docked_at
+      };
+    });
 
     const cranes = rawCranes.map(c => ({
       id: c.id,
@@ -113,6 +125,8 @@ router.get('/state', (req, res, next) => {
       n: w.name,
       utilization_pct: w.utilization_pct,
       u: w.utilization_pct,
+      capacity_units: w.capacity_units || 50,
+      base_load_units: w.base_load_units || 0,
       type: w.type,
       t: w.type
     }));
@@ -157,7 +171,8 @@ router.get('/state', (req, res, next) => {
       alerts,
       maint,
       maintenance: rawMaint,
-      kpis
+      kpis,
+      actions
     });
   } catch (err) {
     next(err);
