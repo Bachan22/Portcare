@@ -7,7 +7,7 @@
 
 export class ModelLibrary {
   constructor() {
-    this.THREE = window.THREE;
+    this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
     this.cache = new Map(); // url -> Promise<GLTF>
     this.clones = []; // Tracked cloned instances
     this.materialsCache = new Map(); // Shared cloned materials
@@ -149,11 +149,23 @@ export class ModelLibrary {
       const clone = this.cloneShared(quayNode);
       clone.traverse(child => {
         if (child.isMesh) {
-          if (child.name === 'mesh147904597' || (child.material && child.material.name === 'mat5')) {
+          // Hide duplicate platform slab (mesh190893547), water meshes (mesh147904597),
+          // and any cyan/blue translucent baked geometry (mat5, mat3, or transparent)
+          if (
+            child.name === 'mesh147904597' ||
+            child.name === 'mesh190893547' ||
+            (child.material && (
+              child.material.name === 'mat5' ||
+              child.material.name === 'mat3' ||
+              child.material.transparent ||
+              (child.material.color && child.material.color.getHex() === 0x2bd4e8)
+            ))
+          ) {
             child.visible = false;
           }
         }
       });
+      // Normalize remaining quay surface details so base rests exactly at y = 0
       return this.normalizeAsset(clone, { targetLength: 80.0, rotation: { y: Math.PI / 2 } });
     }
 

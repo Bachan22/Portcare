@@ -268,6 +268,19 @@ export class ShipFleet {
     return null;
   }
 
+  /**
+   * Get world-space deck bounding box for a given vessel.
+   * Vessel cargo hold spans X: [-18.0, +24.0], Z: [-5.2, +5.2], Y: [deckTop, deckTop + 14]
+   */
+  getDeckBoundingBox(shipObj) {
+    const THREE = this.THREE;
+    const center = shipObj && shipObj.group ? shipObj.group.position : (shipObj.currentPos || new THREE.Vector3());
+    return new THREE.Box3(
+      new THREE.Vector3(center.x - 18.0, center.y + 3.4, center.z - 5.2),
+      new THREE.Vector3(center.x + 24.0, center.y + 16.0, center.z + 5.2)
+    );
+  }
+
   hashCode(str) {
     let hash = 0;
     for (let i = 0; i < str.length; i++) {

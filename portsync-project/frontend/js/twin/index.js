@@ -44,11 +44,11 @@ export class PortSyncDigitalTwin {
       this.water = new HarbourWater(this.engine.scene);
 
       // 4. Instanced Containers
-      this.containers = new ContainerManager(this.engine.scene, this.assets);
+      this.containers = new ContainerManager(this.engine.scene, this.assets, this);
 
       // 5. Fleets & Cranes
       this.fleet = new ShipFleet(this.engine.scene, this.assets);
-      this.cranes = new CraneFleet(this.engine.scene, this.assets);
+      this.cranes = new CraneFleet(this.engine.scene, this.assets, this);
       this.vehicles = new VehicleFleet(this.engine.scene, this.assets);
 
       // 6. Interaction & UI
@@ -90,7 +90,7 @@ export class PortSyncDigitalTwin {
 
     if (this.water) this.water.update(this.timeSec);
     if (this.fleet) this.fleet.update(dt, this.timeSec);
-    if (this.cranes) this.cranes.update(dt, this.timeSec);
+    if (this.cranes) this.cranes.update(dt, this.timeSec, this.vehicles);
     if (this.vehicles) this.vehicles.update(dt, this.timeSec);
     if (this.ui) this.ui.updateMonsoon(dt);
   }

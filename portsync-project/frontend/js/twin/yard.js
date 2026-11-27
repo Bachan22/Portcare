@@ -336,22 +336,25 @@ export class PortYard {
   initOperationsBuilding() {
     const THREE = this.THREE;
     const towerMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
-    const glassMat = new THREE.MeshBasicMaterial({ color: 0x2bd4e8, transparent: true, opacity: 0.65 });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0x475a6c });
 
     const towerGroup = new THREE.Group();
     towerGroup.position.set(-38, 0, -50);
 
+    // Office building block (base sits exactly on ground level y = 0)
     const base = new THREE.Mesh(new THREE.BoxGeometry(18, 16, 18), towerMat);
     base.position.set(0, 8, 0);
     base.castShadow = true;
     towerGroup.add(base);
 
-    const cab = new THREE.Mesh(new THREE.CylinderGeometry(11, 9, 6, 8), glassMat);
-    cab.position.set(0, 19, 0);
-    towerGroup.add(cab);
+    // Solid equipment penthouse roof trim (no cyan translucent dome)
+    const penthouse = new THREE.Mesh(new THREE.BoxGeometry(12, 3, 12), trimMat);
+    penthouse.position.set(0, 17.5, 0);
+    penthouse.castShadow = true;
+    towerGroup.add(penthouse);
 
-    const radar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 6, 6), towerMat);
-    radar.position.set(0, 24, 0);
+    const radar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 6, 6), trimMat);
+    radar.position.set(0, 22, 0);
     towerGroup.add(radar);
 
     this.group.add(towerGroup);

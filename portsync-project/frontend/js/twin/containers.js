@@ -7,10 +7,11 @@
 import { modelLibrary } from './modelLibrary.js';
 
 export class ContainerManager {
-  constructor(scene, assets) {
+  constructor(scene, assets, app) {
     this.scene = scene;
     this.assets = assets;
-    this.THREE = window.THREE;
+    this.app = app;
+    this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
     this.berthSpacing = 85;
 
     this.maxTracked = 160;
@@ -19,12 +20,14 @@ export class ContainerManager {
     this.colorMode = 'stage'; // 'stage', 'cargo', 'priority'
     this.trackedContainers = [];
     this.trackedMap = new Map();
+    this.shipDeckInstances = new Map();
+    this.shipSlotCounts = new Map();
 
     // Reusable math objects
     this.dummy = new this.THREE.Object3D();
     this.tempColor = new this.THREE.Color();
 
-    this.initInstancedMeshes();
+    this.readyPromise = this.initInstancedMeshes();
   }
 
   async initInstancedMeshes() {
@@ -111,8 +114,18 @@ export class ContainerManager {
     const count = Math.min(this.trackedContainers.length, this.maxTracked);
     this.meshTracked.count = count;
 
+    // Build comprehensive ship map by both name and ID
     const shipLocMap = new Map();
-    (ships || []).forEach(s => shipLocMap.set(s.name, s));
+    (ships || []).forEach(s => {
+      if (s.name) shipLocMap.set(s.name, s);
+      if (s.id) shipLocMap.set(s.id, s);
+      if (s.ship_name) shipLocMap.set(s.ship_name, s);
+      if (s.ship_id) shipLocMap.set(s.ship_id, s);
+    });
+
+    // Reset onboard container slot counter per ship
+    this.shipSlotCounts = new Map();
+    this.shipDeckInstances = new Map(); // shipId -> [Vector3 positions]
 
     for (let i = 0; i < count; i++) {
       const c = this.trackedContainers[i];
@@ -120,9 +133,15 @@ export class ContainerManager {
 
       const pos = this.computeContainerPosition(c, i, shipLocMap);
 
-      this.dummy.position.copy(pos);
+      if (pos.y < -100) {
+        // Container hidden (offscreen / mid-transfer on truck bed / delivered)
+        this.dummy.position.set(0, -500, 0);
+        this.dummy.scale.set(0, 0, 0);
+      } else {
+        this.dummy.position.copy(pos);
+        this.dummy.scale.set(1, 1, 1);
+      }
       this.dummy.rotation.set(0, 0, 0);
-      this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.meshTracked.setMatrixAt(i, this.dummy.matrix);
 
@@ -136,23 +155,85 @@ export class ContainerManager {
     }
   }
 
+  /**
+   * Compute valid ship container slot strictly inside the vessel's deck bounding box.
+   * Layout: bay (along X) x row (along Z) x tier (along Y).
+   * Enforces hard clamp / assertion: zero containers may render outside the ship hull.
+   */
+  computeShipDeckSlot(ship, slotIndex, c) {
+    const THREE = this.THREE;
+    let shipCenter;
+    if (ship.group && ship.group.position) {
+      shipCenter = ship.group.position;
+    } else if (ship.currentPos) {
+      shipCenter = ship.currentPos;
+    } else if (ship.status === 'Docked' && (ship.berth_id || ship.berth)) {
+      const bIdx = parseInt(String(ship.berth_id || ship.berth).replace(/\D/g, '') || '1', 10) - 1;
+      const bx = (bIdx + 0.5) * this.berthSpacing;
+      shipCenter = new THREE.Vector3(bx, -0.2, 29.5);
+    } else if (ship.x !== undefined && ship.z !== undefined) {
+      shipCenter = new THREE.Vector3(ship.x, ship.y || -0.2, ship.z);
+    } else {
+      // Ship not localized in 3D scene; do not render floating in water
+      return new THREE.Vector3(0, -500, 0);
+    }
+
+    // 1. Deck bounding box limits:
+    // Vessel length = 76m along X, beam = 16.6m along Z.
+    // Usable cargo hold deck spans X in [-18.0, +24.0] (ahead of bridge, before bow),
+    // and Z in [-5.2, +5.2] (inside hull walls with safe coaming margin).
+    const deckMinX = shipCenter.x - 18.0;
+    const deckMaxX = shipCenter.x + 24.0;
+    const deckMinZ = shipCenter.z - 5.2;
+    const deckMaxZ = shipCenter.z + 5.2;
+
+    // 2. Compute bay x row x tier slot
+    const bay = slotIndex % 6;
+    const row = Math.floor(slotIndex / 6) % 3;
+    const tier = Math.floor(slotIndex / 18);
+
+    const localX = -15.0 + (bay * 6.0); // Spans -15.0m to +15.0m
+    const localZ = -2.6 + (row * 2.6);  // Spans -2.6m to +2.6m
+    const localY = 3.6 + 1.3 + (tier * 2.6); // Deck surface (3.6) + half container height (1.3)
+
+    let slotX = shipCenter.x + localX;
+    let slotY = shipCenter.y + localY;
+    let slotZ = shipCenter.z + localZ;
+
+    // 3. HARD CLAMP / ASSERT: If any slot falls outside deck bounds, clamp and warn
+    if (slotX < deckMinX || slotX > deckMaxX || slotZ < deckMinZ || slotZ > deckMaxZ) {
+      console.warn(`[Container Clamped] Container ${c ? c.id : slotIndex} at (${slotX.toFixed(1)}, ${slotZ.toFixed(1)}) falls outside deck bounds of ${ship.name || ship.id} [X: ${deckMinX.toFixed(1)}..${deckMaxX.toFixed(1)}, Z: ${deckMinZ.toFixed(1)}..${deckMaxZ.toFixed(1)}]. Clamping inside deck footprint.`);
+      slotX = Math.max(deckMinX + 2.0, Math.min(deckMaxX - 2.0, slotX));
+      slotZ = Math.max(deckMinZ + 1.3, Math.min(deckMaxZ - 1.3, slotZ));
+    }
+
+    const finalPos = new THREE.Vector3(slotX, slotY, slotZ);
+
+    // Record for verification audit
+    const sId = ship.name || ship.id;
+    if (!this.shipDeckInstances.has(sId)) {
+      this.shipDeckInstances.set(sId, []);
+    }
+    this.shipDeckInstances.get(sId).push(finalPos);
+
+    return finalPos;
+  }
+
   computeContainerPosition(c, index, shipLocMap) {
     const THREE = this.THREE;
     const stage = c.stage;
 
     if (stage === 0) {
-      // Stage 0: On Ship
+      // Stage 0: On Ship (Source of truth: loaded/onboard count)
       const ship = shipLocMap.get(c.ship_id);
-      if (ship && ship.status === 'Docked' && (ship.berth_id || ship.berth)) {
-        const bIdx = parseInt(String(ship.berth_id || ship.berth).replace(/\D/g, '') || '1', 10) - 1;
-        const bx = (bIdx + 0.5) * this.berthSpacing;
-        const bay = (index % 4) * 6.5;
-        const tier = Math.floor((index % 8) / 4) * 2.6;
-        return new THREE.Vector3(bx + bay - 10, 8.5 + tier, 29.5);
+      if (ship && ship.status !== 'Departed') {
+        const shipKey = ship.name || ship.id || c.ship_id;
+        const slotIdx = this.shipSlotCounts.get(shipKey) || 0;
+        this.shipSlotCounts.set(shipKey, slotIdx + 1);
+        return this.computeShipDeckSlot(ship, slotIdx, c);
       } else {
-        const bay = (index % 3) * 6.5;
-        const tier = Math.floor((index % 6) / 3) * 2.6;
-        return new THREE.Vector3(140 + bay, 8.5 + tier, 160);
+        // Ship not in active scene: hide container (NEVER render in empty water)
+        return new THREE.Vector3(0, -500, 0);
       }
     } else if (stage === 1) {
       // Stage 1: Quay Apron under crane
@@ -161,8 +242,8 @@ export class ContainerManager {
       const x = (bIdx + 0.5) * this.berthSpacing + (slot * 6.4) - 16;
       return new THREE.Vector3(x, 1.3, 12);
     } else if (stage === 2) {
-      // Stage 2: Yard Stacks in Warehouse block
-      const whNum = parseInt((c.warehouse_id || 'WH-1').replace(/\D/g, '') || '1', 10) - 1;
+      // Stage 2: Yard Stacks in Warehouse block (base sits on ground y = 0)
+      const whNum = parseInt(String(c.warehouse_id || 'WH-1').replace(/\D/g, '') || '1', 10) - 1;
       const bx = (whNum + 0.5) * this.berthSpacing;
       const slot = index % 4;
       const row = Math.floor((index % 12) / 4);

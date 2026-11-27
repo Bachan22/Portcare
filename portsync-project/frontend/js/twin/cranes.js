@@ -7,9 +7,10 @@
 import { modelLibrary } from './modelLibrary.js';
 
 export class CraneFleet {
-  constructor(scene, assets) {
+  constructor(scene, assets, app) {
     this.scene = scene;
     this.assets = assets;
+    this.app = app;
     this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
     this.berthSpacing = 85;
 
@@ -119,6 +120,17 @@ export class CraneFleet {
     beacon.position.set(0, 36, 4);
     craneGroup.add(beacon);
 
+    // Spreader-mounted Container for mid-transfer attachment (Requirement 4)
+    let spreaderContainer = null;
+    if (spreaderGroup) {
+      const spGeom = new THREE.BoxGeometry(6.06, 2.59, 2.44);
+      spreaderContainer = new THREE.Mesh(spGeom, new THREE.MeshLambertMaterial({ color: 0x134e4a }));
+      spreaderContainer.position.set(0, -1.9, 0);
+      spreaderContainer.castShadow = true;
+      spreaderContainer.visible = false;
+      spreaderGroup.add(spreaderContainer);
+    }
+
     // Position dynamically aligned with berth center along quay
     const berthX = (index + 0.5) * this.berthSpacing;
     craneGroup.position.set(berthX, 0, 10);
@@ -131,6 +143,7 @@ export class CraneFleet {
       trolleyGroup,
       spreaderGroup,
       cableMeshes,
+      spreaderContainer,
       beacon,
       data: craneData,
       cycleTime: 0,
@@ -179,7 +192,7 @@ export class CraneFleet {
     }
   }
 
-  update(dt, timeSec) {
+  update(dt, timeSec, vehiclesFleet) {
     let craneIdx = 0;
     for (const cObj of this.cranes.values()) {
       const isExtraOffline = craneIdx < this.extraCranesOffline;
@@ -187,20 +200,41 @@ export class CraneFleet {
       const berthId = `B${(craneIdx % 4) + 1}`;
       const hasActiveShip = this.dockedShipMap.get(berthId) || false;
 
+      // Check if a truck assigned to this berth/crane is at the quay transfer stop
+      let truckAtQuayStop = false;
+      const fleet = vehiclesFleet || (this.app && this.app.vehicles);
+      if (fleet && fleet.trucks) {
+        const berthX = (craneIdx + 0.5) * this.berthSpacing;
+        for (const tObj of fleet.trucks.values()) {
+          if (tObj && tObj.group) {
+            const p = tObj.group.position;
+            const dist = Math.hypot(p.x - berthX, p.z - 6.0);
+            if (dist < 12.0 && (tObj.data.status === 'Loading' || tObj.state === 'loaded' || tObj.state === 'delivering' || tObj.state === 'allocated')) {
+              truckAtQuayStop = true;
+              break;
+            }
+          }
+        }
+      }
+
       if (isMaint) {
         // Breakdown / Maintenance status: red beacon, boom raised up at 45 deg, ZERO animation
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 4.2;
         cObj.beacon.material = this.maintBeaconMat;
         cObj.beacon.visible = (Math.sin(timeSec * 8) > 0);
         cObj.cycleTime = 0; // Freeze animation
-      } else if (!hasActiveShip || cObj.data.status === 'Idle') {
-        // Idle status: boom parked at slight rest angle, steady cyan beacon, ZERO animation
+        if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+      } else if (!hasActiveShip || cObj.data.status === 'Idle' || !truckAtQuayStop) {
+        // Idle status (or no truck arrived at crane): boom parked at slight rest angle, steady cyan beacon, ZERO animation, NO container in air
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 8;
         cObj.beacon.material = this.idleBeaconMat;
         cObj.beacon.visible = true;
         cObj.cycleTime = 0; // Freeze animation
+        if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+        if (cObj.trolleyGroup) cObj.trolleyGroup.position.z = 6;
+        if (cObj.spreaderGroup) cObj.spreaderGroup.position.y = -7;
       } else {
-        // Active discharge status: animate spreader cycle
+        // Active transfer chain: animate lift -> travel -> lower cycle
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = 0;
         cObj.beacon.material = this.activeBeaconMat;
         cObj.beacon.visible = true;
@@ -230,6 +264,11 @@ export class CraneFleet {
 
         if (cObj.trolleyGroup) cObj.trolleyGroup.position.z = trolleyZ;
         if (cObj.spreaderGroup) cObj.spreaderGroup.position.y = spreaderY;
+
+        // Container attached to spreader during hoist & travel phase
+        if (cObj.spreaderContainer) {
+          cObj.spreaderContainer.visible = (phase >= 0.15 && phase <= 0.85);
+        }
 
         const cableLength = Math.max(1, -spreaderY);
         cObj.cableMeshes.forEach(cm => {
