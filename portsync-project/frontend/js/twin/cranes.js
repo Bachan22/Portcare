@@ -1,123 +1,129 @@
 /**
- * cranes.js - Ship-to-Shore (STS) Quay Cranes with Kinematic Discharge Cycle
- * A-frame legs, portal beam, hinged boom, rolling trolley, spreader on cables.
+ * cranes.js - Ship-to-Shore (STS) Quay Cranes with Dynamic Berth Placement
+ * Uses modelLibrary.getQuayCrane() with procedural fallback.
+ * Animates only while an active ship is docked at that berth, and shuts off visually when offline.
  */
+
+import { modelLibrary } from './modelLibrary.js';
 
 export class CraneFleet {
   constructor(scene, assets) {
     this.scene = scene;
     this.assets = assets;
     this.THREE = window.THREE;
+    this.berthSpacing = 85;
 
     this.group = new this.THREE.Group();
     this.group.name = 'quay_cranes';
     this.scene.add(this.group);
 
     this.cranes = new Map(); // id -> craneObject
+    this.dockedShipMap = new Map(); // berthId -> boolean
+    this.extraCranesOffline = 0;
+
     this.initCraneMaterials();
   }
 
   initCraneMaterials() {
     const THREE = this.THREE;
-
-    this.craneSteelMat = new THREE.MeshLambertMaterial({ color: 0x1f7a8c }); // Deep industrial teal
-    this.craneLegMat = new THREE.MeshLambertMaterial({ color: 0x274c5e }); // Structural grey-blue
-    this.craneCabMat = new THREE.MeshBasicMaterial({ color: 0xdff9fb }); // Glass cab
-    this.spreaderMat = new THREE.MeshLambertMaterial({ color: 0xf39c12 }); // High-vis yellow spreader
-    this.cableMat = new THREE.MeshBasicMaterial({ color: 0x111111 }); // Steel wire rope
-    this.activeBeaconMat = new THREE.MeshBasicMaterial({ color: 0x00e5a3 }); // Green active
-    this.maintBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 }); // Red maintenance
+    this.craneSteelMat = new THREE.MeshLambertMaterial({ color: 0x1f7a8c });
+    this.craneLegMat = new THREE.MeshLambertMaterial({ color: 0x274c5e });
+    this.spreaderMat = new THREE.MeshLambertMaterial({ color: 0xf39c12 });
+    this.cableMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+    this.activeBeaconMat = new THREE.MeshBasicMaterial({ color: 0x00e5a3 });
+    this.maintBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
   }
 
-  createCraneMesh(craneData, index) {
+  async createCraneMesh(craneData, index) {
     const THREE = this.THREE;
     const craneGroup = new THREE.Group();
     craneGroup.name = `crane_${craneData.id}`;
 
-    // 1. A-Frame Gantry Portal Legs (spanning quay lane from Z=0 to Z=16)
-    const legGeom = new THREE.BoxGeometry(1.6, 26, 1.6);
-    // 4 Portal Legs
-    const legPositions = [
-      [-6, 13, 0], [6, 13, 0],
-      [-6, 13, 16], [6, 13, 16]
-    ];
-    legPositions.forEach(lp => {
-      const leg = new THREE.Mesh(legGeom, this.craneLegMat);
-      leg.position.set(...lp);
-      leg.castShadow = true;
-      craneGroup.add(leg);
-    });
+    let boomPivot = null;
+    let trolleyGroup = null;
+    let spreaderGroup = null;
+    let cableMeshes = [];
 
-    // Cross-portal beams
-    const beamGeom = new THREE.BoxGeometry(14, 2.5, 2.5);
-    const beam1 = new THREE.Mesh(beamGeom, this.craneSteelMat);
-    beam1.position.set(0, 24, 0);
-    const beam2 = new THREE.Mesh(beamGeom, this.craneSteelMat);
-    beam2.position.set(0, 24, 16);
-    craneGroup.add(beam1);
-    craneGroup.add(beam2);
+    // 1. Try separated QuayCrane GLB from modelLibrary
+    const glbCrane = await modelLibrary.getQuayCrane();
+    if (glbCrane) {
+      craneGroup.add(glbCrane);
+      // Create kinematic boom pivot / trolley for animation
+      boomPivot = new THREE.Group();
+      boomPivot.position.set(0, 24, 8);
+      craneGroup.add(boomPivot);
 
-    // 2. Machine House & Upper Structure
-    const houseGeom = new THREE.BoxGeometry(16, 8, 12);
-    const house = new THREE.Mesh(houseGeom, this.craneSteelMat);
-    house.position.set(0, 28, 4);
-    house.castShadow = true;
-    craneGroup.add(house);
+      trolleyGroup = new THREE.Group();
+      boomPivot.add(trolleyGroup);
 
-    // Status Indicator Beacon on top of machinery house
+      spreaderGroup = new THREE.Group();
+      const spreader = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 2.6), this.spreaderMat);
+      spreaderGroup.add(spreader);
+      trolleyGroup.add(spreaderGroup);
+    } else {
+      // Procedural STS Quay Crane Fallback
+      const legGeom = new THREE.BoxGeometry(1.6, 26, 1.6);
+      const legPositions = [[-6, 13, 0], [6, 13, 0], [-6, 13, 16], [6, 13, 16]];
+      legPositions.forEach(lp => {
+        const leg = new THREE.Mesh(legGeom, this.craneLegMat);
+        leg.position.set(...lp);
+        leg.castShadow = true;
+        craneGroup.add(leg);
+      });
+
+      const beam1 = new THREE.Mesh(new THREE.BoxGeometry(14, 2.5, 2.5), this.craneSteelMat);
+      beam1.position.set(0, 24, 0);
+      const beam2 = new THREE.Mesh(new THREE.BoxGeometry(14, 2.5, 2.5), this.craneSteelMat);
+      beam2.position.set(0, 24, 16);
+      craneGroup.add(beam1);
+      craneGroup.add(beam2);
+
+      const house = new THREE.Mesh(new THREE.BoxGeometry(16, 8, 12), this.craneSteelMat);
+      house.position.set(0, 28, 4);
+      house.castShadow = true;
+      craneGroup.add(house);
+
+      boomPivot = new THREE.Group();
+      boomPivot.position.set(0, 26, 10);
+
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.8, 38), this.craneSteelMat);
+      boom.position.set(0, 0, 19);
+      boom.castShadow = true;
+      boomPivot.add(boom);
+
+      trolleyGroup = new THREE.Group();
+      const trolley = new THREE.Mesh(new THREE.BoxGeometry(4, 1.8, 4), this.craneSteelMat);
+      trolleyGroup.add(trolley);
+
+      spreaderGroup = new THREE.Group();
+      const spreader = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 2.6), this.spreaderMat);
+      spreaderGroup.add(spreader);
+
+      const cableGeom = new THREE.CylinderGeometry(0.04, 0.04, 1, 4);
+      const cablePositions = [[-2.8, 0, -1], [2.8, 0, -1], [-2.8, 0, 1], [2.8, 0, 1]];
+      cablePositions.forEach(cp => {
+        const cMesh = new THREE.Mesh(cableGeom, this.cableMat);
+        spreaderGroup.add(cMesh);
+        cableMeshes.push({ mesh: cMesh, offset: cp });
+      });
+
+      trolleyGroup.add(spreaderGroup);
+      boomPivot.add(trolleyGroup);
+      craneGroup.add(boomPivot);
+    }
+
+    // Status Indicator Beacon
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), this.activeBeaconMat);
-    beacon.position.set(0, 32.5, 4);
+    beacon.position.set(0, 36, 4);
     craneGroup.add(beacon);
 
-    // 3. Hinged Boom Structure
-    const boomPivot = new THREE.Group();
-    boomPivot.position.set(0, 26, 10); // Hinge point above quay face
-
-    // Boom girder extending 34m out over vessel bay
-    const boomGeom = new THREE.BoxGeometry(3.2, 2.8, 38);
-    const boom = new THREE.Mesh(boomGeom, this.craneSteelMat);
-    boom.position.set(0, 0, 19);
-    boom.castShadow = true;
-    boomPivot.add(boom);
-
-    // 4. Kinematic Rolling Trolley
-    const trolleyGroup = new THREE.Group();
-    const trolleyGeom = new THREE.BoxGeometry(4, 1.8, 4);
-    const trolley = new THREE.Mesh(trolleyGeom, this.craneSteelMat);
-    trolleyGroup.add(trolley);
-
-    // Operator cab suspended under trolley
-    const cabGeom = new THREE.BoxGeometry(2.2, 2.4, 2.5);
-    const cab = new THREE.Mesh(cabGeom, this.craneCabMat);
-    cab.position.set(0, -2, 0);
-    trolleyGroup.add(cab);
-
-    // 5. Spreader on Steel Hoist Cables
-    const spreaderGroup = new THREE.Group();
-    const spreaderGeom = new THREE.BoxGeometry(6.4, 1.2, 2.6);
-    const spreader = new THREE.Mesh(spreaderGeom, this.spreaderMat);
-    spreaderGroup.add(spreader);
-
-    // 4 Hoist wire cables
-    const cableGeom = new THREE.CylinderGeometry(0.04, 0.04, 1, 4);
-    const cablePositions = [[-2.8, 0, -1], [2.8, 0, -1], [-2.8, 0, 1], [2.8, 0, 1]];
-    const cableMeshes = [];
-    cablePositions.forEach(cp => {
-      const cMesh = new THREE.Mesh(cableGeom, this.cableMat);
-      spreaderGroup.add(cMesh);
-      cableMeshes.push({ mesh: cMesh, offset: cp });
-    });
-
-    trolleyGroup.add(spreaderGroup);
-    boomPivot.add(trolleyGroup);
-    craneGroup.add(boomPivot);
-
-    // Base position along quay rails
-    const defaultX = 15 + (index * 42);
-    craneGroup.position.set(defaultX, 0, 0);
+    // Position dynamically by berth index (X = index * berthSpacing)
+    const berthX = index * this.berthSpacing;
+    craneGroup.position.set(berthX, 0, 0);
 
     return {
       id: craneData.id,
+      index,
       group: craneGroup,
       boomPivot,
       trolleyGroup,
@@ -126,45 +132,62 @@ export class CraneFleet {
       beacon,
       data: craneData,
       cycleTime: 0,
-      cycleDuration: 7.0 // 7-second realistic discharge cycle
+      cycleDuration: 7.0
     };
   }
 
-  updateCranes(cranesData) {
-    (cranesData || []).forEach((c, i) => {
+  async updateCranes(cranesData, berthsData, shipsData) {
+    // Map active docked ships per berth
+    this.dockedShipMap.clear();
+    (shipsData || []).forEach(s => {
+      if (s.status === 'Docked' && s.berth_id) {
+        this.dockedShipMap.set(s.berth_id, true);
+      }
+    });
+
+    // Check Extra Cranes Offline slider (from global SC.cd if set)
+    this.extraCranesOffline = (window.SC && window.SC.cd) ? parseInt(window.SC.cd, 10) : 0;
+
+    for (let i = 0; i < (cranesData || []).length; i++) {
+      const c = cranesData[i];
       let cObj = this.cranes.get(c.id);
       if (!cObj) {
-        cObj = this.createCraneMesh(c, i);
+        cObj = await this.createCraneMesh(c, i);
         this.group.add(cObj.group);
         this.cranes.set(c.id, cObj);
       }
       cObj.data = c;
 
-      // Update beacon status visual
-      if (c.status === 'Active') {
-        cObj.beacon.material = this.activeBeaconMat;
-      } else if (c.status === 'Maintenance') {
-        cObj.beacon.material = this.maintBeaconMat;
-      } else {
-        cObj.beacon.material = this.activeBeaconMat;
-      }
-    });
+      // Position along rail by berth index
+      const targetX = i * this.berthSpacing;
+      cObj.group.position.x = targetX;
+    }
   }
 
   update(dt, timeSec) {
+    let craneIdx = 0;
     for (const cObj of this.cranes.values()) {
-      const status = cObj.data.status;
+      const isExtraOffline = craneIdx < this.extraCranesOffline;
+      const isMaint = (cObj.data.status === 'Maintenance') || isExtraOffline;
+      const berthId = `B${craneIdx + 1}`;
+      const hasActiveShip = this.dockedShipMap.get(berthId) || false;
 
-      if (status === 'Active') {
-        // Boom lowered horizontal over ship
-        cObj.boomPivot.rotation.x = 0;
+      if (isMaint) {
+        // Visual offline: boom raised up at 45 deg, flashing red beacon, no animation
+        if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 4.2;
+        cObj.beacon.material = this.maintBeaconMat;
+        cObj.beacon.visible = (Math.sin(timeSec * 8) > 0);
+      } else if (!hasActiveShip) {
+        // Berth has no docked ship: Idle waiting, boom slightly raised, steady green
+        if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 8;
+        cObj.beacon.material = this.activeBeaconMat;
+        cObj.beacon.visible = true;
+      } else {
+        // Ship is active at this berth & crane online: animate discharge cycle!
+        if (cObj.boomPivot) cObj.boomPivot.rotation.x = 0;
+        cObj.beacon.material = this.activeBeaconMat;
+        cObj.beacon.visible = true;
 
-        // Kinematic 7-second Discharge Animation Cycle:
-        // 0.0 - 0.3: Trolley rolls out over ship bay (Z: 10 -> 32)
-        // 0.3 - 0.45: Spreader lowers down to ship deck (Y: -3 -> -18)
-        // 0.45 - 0.55: Lock twistlocks & hoist container up (Y: -18 -> -6)
-        // 0.55 - 0.8: Trolley travels back over quay lane (Z: 32 -> 6)
-        // 0.8 - 1.0: Spreader lowers container onto chassis (Y: -6 -> -21)
         cObj.cycleTime = (cObj.cycleTime + dt) % cObj.cycleDuration;
         const phase = cObj.cycleTime / cObj.cycleDuration;
 
@@ -172,50 +195,32 @@ export class CraneFleet {
         let spreaderY = -8;
 
         if (phase < 0.3) {
-          const t = phase / 0.3;
-          trolleyZ = 8 + t * 24; // Rolling out
+          trolleyZ = 8 + (phase / 0.3) * 24;
           spreaderY = -8;
         } else if (phase < 0.45) {
           trolleyZ = 32;
-          const t = (phase - 0.3) / 0.15;
-          spreaderY = -8 - t * 10; // Lowering to ship
+          spreaderY = -8 - ((phase - 0.3) / 0.15) * 10;
         } else if (phase < 0.55) {
           trolleyZ = 32;
-          const t = (phase - 0.45) / 0.1;
-          spreaderY = -18 + t * 11; // Hoisting container
+          spreaderY = -18 + ((phase - 0.45) / 0.1) * 11;
         } else if (phase < 0.8) {
-          const t = (phase - 0.55) / 0.25;
-          trolleyZ = 32 - t * 26; // Travelling back to quay
+          trolleyZ = 32 - ((phase - 0.55) / 0.25) * 26;
           spreaderY = -7;
         } else {
           trolleyZ = 6;
-          const t = (phase - 0.8) / 0.2;
-          spreaderY = -7 - t * 14; // Lowering to tractor
+          spreaderY = -7 - ((phase - 0.8) / 0.2) * 14;
         }
 
-        cObj.trolleyGroup.position.z = trolleyZ;
-        cObj.spreaderGroup.position.y = spreaderY;
+        if (cObj.trolleyGroup) cObj.trolleyGroup.position.z = trolleyZ;
+        if (cObj.spreaderGroup) cObj.spreaderGroup.position.y = spreaderY;
 
-        // Scale hoist cables
         const cableLength = Math.max(1, -spreaderY);
         cObj.cableMeshes.forEach(cm => {
           cm.mesh.scale.set(1, cableLength, 1);
           cm.mesh.position.set(cm.offset[0], cableLength * 0.5, cm.offset[2]);
         });
-      } else if (status === 'Maintenance') {
-        // Boom raised up at 45 deg, beacon flashing red
-        cObj.boomPivot.rotation.x = -Math.PI / 4.2;
-        cObj.trolleyGroup.position.z = 6;
-        cObj.spreaderGroup.position.y = -6;
-        const flash = (Math.sin(timeSec * 8) > 0);
-        cObj.beacon.visible = flash;
-      } else {
-        // Idle: boom raised at 45 degrees, beacon steady green
-        cObj.boomPivot.rotation.x = -Math.PI / 4.2;
-        cObj.trolleyGroup.position.z = 6;
-        cObj.spreaderGroup.position.y = -6;
-        cObj.beacon.visible = true;
       }
+      craneIdx++;
     }
   }
 

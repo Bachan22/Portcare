@@ -16,6 +16,7 @@ import { TwinPicker } from './picking.js';
 import { TwinInspector } from './inspector.js';
 import { TwinScenario } from './scenario.js';
 import { TwinUI } from './ui.js';
+import { modelLibrary } from './modelLibrary.js';
 
 export class PortSyncDigitalTwin {
   constructor(containerEl) {
@@ -162,6 +163,7 @@ export class PortSyncDigitalTwin {
     if (this.cranes) this.cranes.dispose();
     if (this.vehicles) this.vehicles.dispose();
     if (this.assets) this.assets.dispose();
+    if (modelLibrary) modelLibrary.dispose();
     if (this.engine) this.engine.dispose();
 
     window.PORT_TWIN = null;

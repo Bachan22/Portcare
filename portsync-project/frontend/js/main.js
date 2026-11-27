@@ -319,11 +319,13 @@ function loadScript(src) {
 
 var threeLoadingPromise = null;
 function ensureThreeLoaded() {
-  if (window.THREE && window.THREE.OrbitControls) return Promise.resolve();
+  if (window.THREE && window.THREE.OrbitControls && window.THREE.GLTFLoader) return Promise.resolve();
   if (threeLoadingPromise) return threeLoadingPromise;
 
   threeLoadingPromise = loadScript('vendor/three.min.js').then(function() {
     return loadScript('vendor/OrbitControls.js');
+  }).then(function() {
+    return loadScript('vendor/GLTFLoader.js');
   });
   return threeLoadingPromise;
 }

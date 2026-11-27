@@ -177,6 +177,10 @@ export class TwinUI {
       btn.style.color = this.isMonsoon ? '#081826' : '';
     }
 
+    if (this.app.vehicles) {
+      this.app.vehicles.isMonsoon = this.isMonsoon;
+    }
+
     const THREE = this.THREE;
     if (this.isMonsoon) {
       // Create rain particle system

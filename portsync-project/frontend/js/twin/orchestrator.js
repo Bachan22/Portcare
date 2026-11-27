@@ -18,21 +18,31 @@ export class TwinOrchestrator {
   }
 
   // Snap-on-open: when digital twin opens, instantly synchronize scene to current DB ground truth
-  snapToSnapshot(snapshot) {
+  async snapToSnapshot(snapshot) {
     if (!snapshot) return;
 
     this.lastSyncTime = performance.now();
     this.lastDatabaseHash = this.computeStateHash(snapshot);
 
+    // Build or update dynamic docks per berth
+    if (this.app.yard && snapshot.berths) {
+      await this.app.yard.buildDocksFromBerths(snapshot.berths);
+    }
+
+    // Initialize pooled trucks (6-10 per dock)
+    if (this.app.vehicles && snapshot.berths) {
+      await this.app.vehicles.initTruckPool(snapshot.berths.length, 7);
+    }
+
     // Update fleet, cranes, vehicles, containers, yard
     if (this.app.fleet && snapshot.ships) {
-      this.app.fleet.updateFleet(snapshot.ships);
+      await this.app.fleet.updateFleet(snapshot.ships);
     }
     if (this.app.cranes && snapshot.cranes) {
-      this.app.cranes.updateCranes(snapshot.cranes);
+      await this.app.cranes.updateCranes(snapshot.cranes, snapshot.berths, snapshot.ships);
     }
     if (this.app.vehicles && snapshot.vehicles) {
-      this.app.vehicles.updateVehicles(snapshot.vehicles);
+      this.app.vehicles.updateVehicles(snapshot.vehicles, snapshot.dispatches);
     }
     if (this.app.yard && snapshot.warehouses) {
       this.app.yard.updateWarehouses(snapshot.warehouses, 0);
@@ -94,6 +104,9 @@ export class TwinOrchestrator {
     this.speed = Math.max(0.25, Math.min(4.0, multiplier));
     if (this.app.engine) {
       this.app.engine.speedMultiplier = this.speed;
+    }
+    if (this.app.vehicles) {
+      this.app.vehicles.setSpeed(this.speed);
     }
   }
 
