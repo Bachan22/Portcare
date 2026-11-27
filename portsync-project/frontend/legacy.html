@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PortSync | Port Control Platform</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="logo" id="logo-trigger" title="Shift+click to reset demo data" style="cursor:pointer">PortSync<small>Port control platform</small></div>
+  <nav id="nav" aria-label="Sections"></nav>
+  <div style="margin-top:auto;padding-top:20px">
+    <button class="btn alt sm" style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px" data-a="openAssistant">
+      <span>💬 Operator Assistant</span>
+    </button>
+  </div>
+</aside>
+<main>
+  <div class="top0">
+    <h1 id="ttl"></h1>
+    <div class="tr">
+      <span id="sse-pill" class="p ok"><i class="live-dot" id="live-dot"></i><span id="sse-text">Live</span></span>
+      <span class="p wa">Simulated data</span>
+      <span id="clk"></span>
+      <button class="btn alt sm" data-a="openAlerts">Alerts <b id="alerts-badge" style="background:var(--bd);color:#fff;border-radius:99px;padding:1px 6px;font-size:11px;display:none">0</b></button>
+    </div>
+  </div>
+  <div id="view"></div>
+</main>
+</div>
+
+<!-- Slide-over Drawer Backdrop -->
+<div class="drawer-backdrop" id="drawer-backdrop" data-a="closeDrawers"></div>
+
+<!-- Operator Assistant Drawer -->
+<div class="drawer" id="assistant-drawer" role="dialog" aria-label="Operator Assistant">
+  <div class="drawer-head">
+    <h2>💬 Operator Assistant</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+  </div>
+  <p style="font-size:12px;color:var(--mu);margin-top:0">Ask about berths, ships, cranes, fleet, container IDs or alerts from live state.</p>
+  <div class="chat" id="ch" style="flex:1"></div>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <input id="ci" style="flex:1" placeholder="e.g. which berth is free? which ships are waiting?">
+    <button class="btn" id="cs2" data-a="sendAssistant">Send</button>
+  </div>
+</div>
+
+<!-- Alerts Drawer -->
+<div class="drawer" id="alerts-drawer" role="dialog" aria-label="Active Alerts">
+  <div class="drawer-head">
+    <h2>🔔 Live Port Alerts</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+  </div>
+  <div id="alerts-drawer-list" style="flex:1;overflow-y:auto"></div>
+</div>
+
+<!-- Register Ship Drawer -->
+<div class="drawer" id="ship-drawer" role="dialog" aria-label="Register Ship">
+  <div class="drawer-head">
+    <h2>🚢 Register Arriving Ship</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <label class="f"><small>Ship name</small><input id="sn" placeholder="e.g. MV Brahmaputra"></label>
+    <label class="f"><small>Priority</small><select id="sp"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select></label>
+    <label class="f"><small>Cargo type</small><select id="sy"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select></label>
+    <label class="f"><small>Container count (1-40)</small><input id="sc" type="number" min="1" max="40" value="6"></label>
+    <label class="f"><small>Estimated arrival ETA (minutes)</small><input id="se" type="number" min="0" value="15"></label>
+    <button class="btn" style="margin-top:10px" data-a="addShip">Register Vessel</button>
+  </div>
+</div>
+
+<!-- Add Container Drawer -->
+<div class="drawer" id="container-drawer" role="dialog" aria-label="Add Container">
+  <div class="drawer-head">
+    <h2>📦 Add Container to Manifest</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <label class="f"><small>Select Vessel</small><select id="cs"></select></label>
+    <label class="f"><small>Cargo Type</small><select id="cc"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select></label>
+    <label class="f"><small>Priority</small><select id="cp"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select></label>
+    <button class="btn" style="margin-top:10px" data-a="addC">Add Container</button>
+  </div>
+</div>
+
+<!-- Quick Allocation Modal -->
+<div class="drawer-backdrop" id="quick-modal-backdrop" data-a="closeQuickModal"></div>
+<div class="card" id="quick-modal" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:102;width:min(400px,90vw);display:none;box-shadow:0 8px 32px rgba(0,0,0,.25)">
+  <div class="drawer-head" style="margin-bottom:8px">
+    <h2 id="qm-title">Direct Allocation</h2>
+    <button class="close-btn" data-a="closeQuickModal">✕</button>
+  </div>
+  <p id="qm-desc" style="font-size:13px;color:var(--mu);margin-top:0"></p>
+  <div id="qm-details" style="font-size:12px;background:var(--soft);border-radius:8px;padding:10px;margin-bottom:14px"></div>
+  <div style="display:flex;justify-content:flex-end;gap:8px">
+    <button class="btn alt sm" data-a="closeQuickModal">Cancel</button>
+    <button class="btn sm" id="qm-confirm-btn" data-a="confirmQuickAlloc">Confirm Quick Allocation</button>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/api.js"></script>
+<script src="js/data.js"></script>
+<script src="js/views.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/twin3d.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

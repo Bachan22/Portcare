@@ -1,0 +1,81 @@
+/* ===== Harbour Signal Design Tokens ===== */
+:root {
+  /* Dark Zone Palette */
+  --ink-navy: #081826;
+  --fjord-blue: #0F3552;
+  --fjord-blue-raised: #144265;
+  --fjord-line: #1D4E73;
+  --text-dark-pri: #F7FAFC;
+  --text-dark-sec: #9AB8D0;
+  --text-dark-mu: #6A8FA8;
+
+  /* Light Zone Palette */
+  --chart-paper: #EAF1F5;
+  --surface-white: #FFFFFF;
+  --surface-raised: #F7FAFC;
+  --surface-border: #D1E1EB;
+  --text-light-pri: #081826;
+  --text-light-sec: #3D5A73;
+  --text-light-mu: #68869E;
+
+  /* Signal & Live Accents */
+  --signal-orange: #FF6A1F;
+  --signal-orange-hover: #EA580C;
+  --signal-orange-active: #C2410C;
+  --signal-orange-dim: rgba(255, 106, 31, 0.12);
+  --signal-orange-focus: rgba(255, 106, 31, 0.35);
+
+  --live-cyan: #2BD4E8;
+  --live-cyan-hover: #16B8CC;
+  --live-cyan-dim: rgba(43, 212, 232, 0.14);
+
+  /* Status Tokens (Fixed everywhere, with light/dark variants for AA contrast) */
+  --status-ok: #2BBF8A;
+  --status-ok-dark: #147A53;
+  --status-ok-bg: rgba(43, 191, 138, 0.14);
+  --status-ok-border: rgba(43, 191, 138, 0.35);
+
+  --status-warning: #F5B301;
+  --status-warning-dark: #8F6600;
+  --status-warning-bg: rgba(245, 179, 1, 0.16);
+  --status-warning-border: rgba(245, 179, 1, 0.4);
+
+  --status-danger: #E5484D;
+  --status-danger-dark: #B02025;
+  --status-danger-bg: rgba(229, 72, 77, 0.14);
+  --status-danger-border: rgba(229, 72, 77, 0.35);
+
+  /* Typography Scale */
+  --font-heading: 'Bricolage Grotesque', 'Sora', -apple-system, sans-serif;
+  --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-15: 14.5px;
+  --fs-18: 18px;
+  --fs-24: 24px;
+  --fs-40: 38px;
+
+  /* Dimensions & Spacing */
+  --cmd-bar-h: 52px;
+  --stage-rail-h: 44px;
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+
+  /* Motion */
+  --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-normal: 190ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

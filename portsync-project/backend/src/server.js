@@ -26,6 +26,9 @@ import twinRoute from './routes/twinRoute.js';
 import assistantRoute from './routes/assistantRoute.js';
 import eventsRoute from './routes/eventsRoute.js';
 import adminRoute from './routes/adminRoute.js';
+import winningRoute from './routes/winningRoute.js';
+import { telemetryAdapter } from './adapters/telemetryAdapter.js';
+import { autopilotService } from './services/autopilotService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -56,6 +59,7 @@ export function createApp() {
   apiRouter.use(assistantRoute);
   apiRouter.use(eventsRoute);
   apiRouter.use(adminRoute);
+  apiRouter.use(winningRoute);
 
   app.use('/api', apiRouter);
 
@@ -102,6 +106,11 @@ if (process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1]
     console.log(`PortSync server running at http://localhost:${config.port}`);
     console.log(`Serving frontend from: ${config.frontendPath}`);
     startSimulator();
+    telemetryAdapter.start();
+    if (process.argv.includes('--demo') || process.env.PORTCARE_AUTOPILOT === '1') {
+      console.log('Autopilot demo mode enabled from CLI');
+      autopilotService.start(1);
+    }
   });
 
   // Graceful shutdown

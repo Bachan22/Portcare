@@ -1,4 +1,4 @@
-/* ===== Router, Live SSE Sync, DOM Morphing & View State ===== */
+/* ===== Main Router, Stage Rail & Real-Time SSE Diffing Engine (v2) ===== */
 
 var sseTimeout = null;
 var sseClient = null;
@@ -7,12 +7,62 @@ var maxBackoff = 16000;
 var pollInterval = null;
 var typingTimer = null;
 
-// Safe wrapper around render
+// Route Aliases map
+var ROUTE_ALIASES = {
+  dashboard: "pulse",
+  ships: "arrivals",
+  fleet: "equipment",
+  containers: "yard",
+  warehouse: "dispatch",
+  analytics: "insights"
+};
+
+function getActiveRoute() {
+  var raw = (location.hash || "#pulse").slice(1).toLowerCase();
+  var r = ROUTE_ALIASES[raw] || raw;
+  if (!V[r]) r = "pulse";
+  return r;
+}
+
 function safeRender() {
   render();
 }
 
-// Global DOM Morphing / Diffing Engine
+// Stage Rail Pipeline Renderer
+function renderStageRail(activeRoute) {
+  var rail = $("#stage-rail");
+  if (!rail) return;
+
+  var waitingCount = waiting().length;
+  var cranes = D.cranes || [];
+  var conts = D.conts || [];
+  var disp = (D.disp || []).filter(function(d) { return d.status === "Scheduled"; });
+
+  var stageCounts = {
+    pulse: (D.actions || []).length,
+    arrivals: (D.ships || []).filter(function(s) { return s.status !== "Departed"; }).length,
+    allocation: waitingCount,
+    equipment: (D.vehicles || []).length + cranes.length,
+    yard: conts.length,
+    dispatch: disp.length,
+    twin: "3D",
+    insights: "-46%"
+  };
+
+  rail.innerHTML = STAGES.map(function(s) {
+    var isCurrent = s.id === activeRoute;
+    var countVal = stageCounts[s.id] !== undefined ? stageCounts[s.id] : "";
+    var hasBottleneck = s.id === "allocation" && waitingCount >= 2;
+
+    return `<a href="#${s.id}" class="stage-tab ${isCurrent ? 'on' : ''} ${hasBottleneck ? 'has-bottleneck' : ''}">
+      <span class="stage-dot"></span>
+      <span>${esc(s.label)}</span>
+      ${countVal !== "" ? `<span class="stage-count">${countVal}</span>` : ""}
+    </a>`;
+  }).join("");
+}
+
+// DOM Morphing / Diffing Engine
 function getNodeKey(node) {
   if (!node || node.nodeType !== 1) return null;
   return node.getAttribute("data-key") ||
@@ -28,26 +78,20 @@ function morphDOM(targetParent, newHtml) {
   template.innerHTML = newHtml;
   var newRoot = template.content;
 
-  // Preserve focus & cursor on inputs
+  // Active element focus preservation
   var active = document.activeElement;
   var activeSelector = null;
   var activeSelStart = null;
   var activeSelEnd = null;
-  var activeVal = null;
   if (active && targetParent.contains(active)) {
-    if (active.id) {
-      activeSelector = "#" + active.id;
-    } else if (active.getAttribute("name")) {
-      activeSelector = `[name="${active.getAttribute("name")}"]`;
-    }
+    if (active.id) activeSelector = "#" + active.id;
     if ("selectionStart" in active) {
       activeSelStart = active.selectionStart;
       activeSelEnd = active.selectionEnd;
-      activeVal = active.value;
     }
   }
 
-  // Preserve scroll positions
+  // Scroll preservation
   var scrollMap = new Map();
   targetParent.querySelectorAll("*").forEach(function(el) {
     if (el.id && (el.scrollTop > 0 || el.scrollLeft > 0)) {
@@ -57,7 +101,7 @@ function morphDOM(targetParent, newHtml) {
 
   reconcileChildren(targetParent, newRoot);
 
-  // Restore scroll positions
+  // Restore scroll
   scrollMap.forEach(function(pos, id) {
     var el = targetParent.querySelector("#" + id);
     if (el) {
@@ -66,15 +110,13 @@ function morphDOM(targetParent, newHtml) {
     }
   });
 
-  // Restore focus if needed
+  // Restore focus
   if (activeSelector) {
     var elToFocus = targetParent.querySelector(activeSelector);
     if (elToFocus) {
       elToFocus.focus();
       if (activeSelStart !== null && "setSelectionRange" in elToFocus) {
-        try {
-          elToFocus.setSelectionRange(activeSelStart, activeSelEnd);
-        } catch(e) {}
+        try { elToFocus.setSelectionRange(activeSelStart, activeSelEnd); } catch(e) {}
       }
     }
   }
@@ -146,7 +188,6 @@ function patchNode(target, source) {
       return;
     }
 
-    // Sync attributes
     var srcAttrs = source.attributes;
     var tgtAttrs = target.attributes;
     for (var i = 0; i < srcAttrs.length; i++) {
@@ -162,12 +203,9 @@ function patchNode(target, source) {
       }
     }
 
-    // Input state preservation
     if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") {
       if (document.activeElement !== target) {
-        if (target.value !== source.value) {
-          target.value = source.value;
-        }
+        if (target.value !== source.value) target.value = source.value;
       }
       if (target.type === "checkbox" || target.type === "radio") {
         target.checked = source.checked;
@@ -190,36 +228,17 @@ function setLiveIndicator(isLive) {
   if (!pill || !dot || !txt) return;
 
   if (isLive) {
-    pill.className = "p ok";
-    dot.className = "live-dot live";
+    pill.className = "live-pill";
+    dot.className = "live-pulse-dot";
     txt.textContent = "Live";
   } else {
-    pill.className = "p wa";
-    dot.className = "live-dot reconnecting";
+    pill.className = "live-pill reconnecting";
+    dot.className = "live-pulse-dot reconnecting";
     txt.textContent = "Reconnecting";
   }
 }
 
-// SSE Connection & Fallback
-function startPollingFallback() {
-  if (pollInterval) return;
-  pollInterval = setInterval(async function() {
-    try {
-      await refresh();
-      applyLiveUpdate();
-    } catch (e) {
-      // keep polling
-    }
-  }, 5000);
-}
-
-function stopPollingFallback() {
-  if (pollInterval) {
-    clearInterval(pollInterval);
-    pollInterval = null;
-  }
-}
-
+// SSE Connection & Auto-reconnect
 function setupSSE() {
   if (!window.EventSource) {
     setLiveIndicator(false);
@@ -241,12 +260,12 @@ function setupSSE() {
       stopPollingFallback();
     };
 
-    sseClient.onmessage = function() {
+    sseClient.onmessage = function(e) {
       clearTimeout(sseTimeout);
       sseTimeout = setTimeout(async function() {
         await refresh();
         applyLiveUpdate();
-      }, 100);
+      }, 80);
     };
 
     sseClient.onerror = function() {
@@ -266,18 +285,35 @@ function setupSSE() {
   }
 }
 
-// Apply Live Updates via DOM Diffing
+function startPollingFallback() {
+  if (pollInterval) return;
+  pollInterval = setInterval(async function() {
+    try {
+      await refresh();
+      applyLiveUpdate();
+    } catch(e) {}
+  }, 5000);
+}
+
+function stopPollingFallback() {
+  if (pollInterval) {
+    clearInterval(pollInterval);
+    pollInterval = null;
+  }
+}
+
+// Apply Live Updates via Keyed Morphing
 async function applyLiveUpdate() {
   if (IS_TYPING || IS_DRAGGING) {
     PENDING_DIFF = true;
     return;
   }
 
-  var r = (location.hash || "#dashboard").slice(1);
-  if (!V[r]) r = "dashboard";
+  var r = getActiveRoute();
+  renderStageRail(r);
 
   if (r === "twin") {
-    if (TW) TW.apply();
+    if (typeof TW !== "undefined" && TW && TW.apply) TW.apply();
     return;
   }
 
@@ -287,53 +323,21 @@ async function applyLiveUpdate() {
       var newHtml = V[r]();
       morphDOM(viewEl, newHtml);
     }
-    if (r === "containers") {
+    if (r === "yard") {
       board(val("q"));
     }
-    setupChartTooltips();
   } catch (err) {
-    console.error("DOM morph error on " + r + ":", err);
-  }
-
-  // Update nav badges
-  var navEl = $("#nav");
-  if (navEl) {
-    navEl.innerHTML = Object.keys(T).map(function(k) {
-      var badge = "";
-      if (k === "allocation") {
-        var wCount = waiting().length;
-        badge = wCount ? "<b>" + wCount + "</b>" : "";
-      }
-      return `<a href="#${k}" class="${k === r ? "on" : ""}"><span>${T[k]}</span>${badge}</a>`;
-    }).join("");
+    console.error("Live morph error on " + r + ":", err);
   }
 }
 
 // Main Render Function with Safe Boundary
 function render() {
-  var r = (location.hash || "#dashboard").slice(1);
-  if (!V[r]) {
-    location.hash = "#dashboard";
-    r = "dashboard";
-  }
+  var r = getActiveRoute();
+  renderStageRail(r);
 
-  if (r !== "twin") {
+  if (r !== "twin" && typeof twStop === "function") {
     twStop();
-  }
-
-  var titleEl = $("#ttl");
-  if (titleEl) titleEl.textContent = T[r] || "PortSync";
-
-  var navEl = $("#nav");
-  if (navEl) {
-    navEl.innerHTML = Object.keys(T).map(function(k) {
-      var badge = "";
-      if (k === "allocation") {
-        var wCount = waiting().length;
-        badge = wCount ? "<b>" + wCount + "</b>" : "";
-      }
-      return `<a href="#${k}" class="${k === r ? "on" : ""}"><span>${T[k]}</span>${badge}</a>`;
-    }).join("");
   }
 
   var viewEl = $("#view");
@@ -344,63 +348,36 @@ function render() {
   } catch (err) {
     console.error("View rendering error on " + r + ":", err);
     viewEl.innerHTML = `
-      <div class="card" style="margin:24px auto;max-width:540px;text-align:center;padding:28px">
-        <div style="font-size:32px;margin-bottom:8px">⚠️</div>
-        <h3 style="color:var(--bd);margin:0 0 8px">Unable to render this view</h3>
-        <p style="color:var(--mu);margin:0 0 16px;font-size:13px">${esc(err.message || 'An unexpected rendering error occurred.')}</p>
-        <button class="btn" onclick="render()">Retry</button>
+      <div class="panel-dark" style="margin:40px auto;max-width:520px;text-align:center;padding:32px">
+        <h3 style="color:var(--status-danger);margin-bottom:8px">Unable to render view</h3>
+        <p style="color:var(--text-dark-sec);font-size:13px;margin-bottom:16px">${esc(err.message || 'An unexpected rendering error occurred.')}</p>
+        <button class="btn btn-primary" onclick="render()">Retry View</button>
       </div>
     `;
     return;
   }
 
-  if (r === "containers") {
+  if (r === "yard") {
     board(val("q"));
-  } else if (r === "twin") {
+  } else if (r === "twin" && typeof twStart === "function") {
     twStart();
     var r1 = $("#r1"), r2 = $("#r2"), run = $("#run");
-    if (r1 && r2) r1.oninput = r2.oninput = scen;
-    if (run) run.onclick = scen;
-    scen();
+    if (r1 && r2 && typeof scen === "function") r1.oninput = r2.oninput = scen;
+    if (run && typeof scen === "function") run.onclick = scen;
+    if (typeof scen === "function") scen();
   }
-
-  setupChartTooltips();
 }
 
-// SVG Chart Hover Tooltip
-function setupChartTooltips() {
-  var svg = $("#dash-chart-svg");
-  var tip = $("#chart-tooltip");
-  if (!svg || !tip) return;
-
-  var pts = svg.querySelectorAll(".chart-pt");
-  pts.forEach(function(pt) {
-    pt.onmouseenter = function(e) {
-      var val = pt.getAttribute("data-val");
-      var idx = pt.getAttribute("data-idx");
-      tip.textContent = "Shift " + (parseInt(idx, 10) + 1) + ": " + val + " min turnaround";
-      tip.style.opacity = "1";
-      tip.style.left = pt.getAttribute("cx") + "px";
-      tip.style.top = (parseFloat(pt.getAttribute("cy")) - 10) + "px";
-    };
-    pt.onmouseleave = function() {
-      tip.style.opacity = "0";
-    };
-  });
-}
-
-// Hash change routing
 window.onhashchange = function() {
   render();
   window.scrollTo(0, 0);
 };
 
-// Clock and Dwell Ticking (Ticks nodes directly, never re-renders the whole page)
+// Clock and Berth Dwell Node Ticking
 var tick = function() {
   var clk = $("#clk");
   if (clk) clk.textContent = new Date().toTimeString().slice(0, 8);
 
-  // Tick berth dwell timers
   document.querySelectorAll(".dwell-node").forEach(function(el) {
     var berthId = el.getAttribute("data-berth");
     if (!berthId) return;
@@ -409,32 +386,12 @@ var tick = function() {
 
     b.dwell_seconds = (parseInt(b.dwell_seconds, 10) || 0) + 1;
     el.textContent = formatDwell(b.dwell_seconds);
-
-    // Dynamic lane class update for closing or overrun
-    var lane = el.closest(".berth-lane");
-    if (lane) {
-      if (b.dwell_seconds >= 420) {
-        if (!lane.classList.contains("overrun")) {
-          lane.className = "berth-lane overrun";
-        }
-      } else if (b.dwell_seconds >= 300) {
-        if (!lane.classList.contains("closing") && !lane.classList.contains("overrun")) {
-          lane.className = "berth-lane closing";
-        }
-      } else {
-        if (!lane.classList.contains("on_track")) {
-          lane.className = "berth-lane on_track";
-        }
-      }
-    }
   });
 };
 
-// User Activity Event Listeners (Prevents UI jump while typing or dragging)
+// Activity & Keyboard Events
 document.addEventListener("focusin", function(e) {
-  if (e.target.matches("input, textarea, select")) {
-    IS_TYPING = true;
-  }
+  if (e.target.matches("input, textarea, select")) IS_TYPING = true;
 });
 
 document.addEventListener("focusout", function(e) {
@@ -460,26 +417,68 @@ document.addEventListener("input", function(e) {
         PENDING_DIFF = false;
         applyLiveUpdate();
       }
-    }, 1000);
+    }, 800);
   }
 });
 
-document.addEventListener("dragstart", function() {
-  IS_DRAGGING = true;
-});
-
-document.addEventListener("dragend", function() {
-  IS_DRAGGING = false;
-  if (PENDING_DIFF) {
-    PENDING_DIFF = false;
-    applyLiveUpdate();
-  }
-});
-
+// Command Palette Keyboard Navigation (Ctrl+K)
 document.addEventListener("keydown", function(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault();
+    ACT.openPalette();
+    return;
+  }
+
+  if (e.key === "Escape") {
+    ACT.closeModals();
+    ACT.closeDrawers();
+    ACT.closeTour();
+    return;
+  }
+
+  if (CMD_PALETTE_OPEN) {
+    var items = document.querySelectorAll(".cmd-item");
+    if (!items.length) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      CMD_SELECTED_IDX = (CMD_SELECTED_IDX + 1) % items.length;
+      items.forEach(function(el, i) { el.classList.toggle("selected", i === CMD_SELECTED_IDX); });
+      items[CMD_SELECTED_IDX].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      CMD_SELECTED_IDX = (CMD_SELECTED_IDX - 1 + items.length) % items.length;
+      items.forEach(function(el, i) { el.classList.toggle("selected", i === CMD_SELECTED_IDX); });
+      items[CMD_SELECTED_IDX].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (CMD_RESULTS[CMD_SELECTED_IDX] && CMD_RESULTS[CMD_SELECTED_IDX].action) {
+        CMD_RESULTS[CMD_SELECTED_IDX].action();
+      }
+    }
+  }
+
   if (e.target && e.target.id === "ci" && e.key === "Enter") {
     e.preventDefault();
     if (ACT.sendAssistant) ACT.sendAssistant();
+  }
+});
+
+// Command palette input filtering
+document.addEventListener("input", function(e) {
+  if (e.target && e.target.id === "cmd-palette-input") {
+    renderPaletteResults(e.target.value);
+  }
+});
+
+// Command item click
+document.addEventListener("click", function(e) {
+  var item = e.target.closest(".cmd-item");
+  if (item) {
+    var idx = parseInt(item.getAttribute("data-idx"), 10);
+    if (CMD_RESULTS[idx] && CMD_RESULTS[idx].action) {
+      CMD_RESULTS[idx].action();
+    }
   }
 });
 

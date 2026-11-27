@@ -312,3 +312,53 @@ Runs what-if simulation with crane failures and arrival surges.
 
 ### `POST /api/reset`
 Resets the database to initial demo state (Shift+click logo admin action).
+
+---
+
+## 9. Winning Layer Endpoints (v2)
+
+### `GET /api/forecast`
+Returns 2-hour arrivals forecast and predictive maintenance risk scores across port assets.
+- **Response `200 OK`**:
+  ```json
+  {
+    "model": "Moving Average + Wear Factor Heuristic v2",
+    "arrivalsForecast": {
+      "lookaheadMinutes": 120,
+      "intervals": [
+        { "interval": "+0m to +30m", "expectedVessels": 1, "estimatedContainerVolume": 8, "confidence": 84, "peakWindow": false }
+      ]
+    },
+    "predictiveMaintenance": {
+      "highRiskCount": 1,
+      "mediumRiskCount": 2,
+      "assets": [...]
+    }
+  }
+  ```
+
+### `GET /api/telemetry`
+Returns IoT simulated bridge status and virtual telemetry feed metadata.
+- **Response `200 OK`**:
+  ```json
+  {
+    "status": "simulated",
+    "adapter": "ready",
+    "protocol": "MQTT / Virtual IoT Bridge",
+    "sampleRateSec": 4
+  }
+  ```
+
+### `POST /api/telemetry/toggle`
+Toggles the live simulated telemetry feed on/off.
+
+### `GET /api/demo/status`
+Returns active status, step index, and logs of the demo autopilot.
+
+### `POST /api/demo/start`
+Starts the autonomous demo storyline.
+- **Body**: `{ "speed": 1 }` or `{ "speed": 3 }`
+
+### `POST /api/demo/stop`
+Stops the autonomous demo storyline.
+

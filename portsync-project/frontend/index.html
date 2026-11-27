@@ -3,107 +3,282 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PortSync | Port Control Platform</title>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<title>PortSync | Smart Port Pipeline Control Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Sora:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/styles.css">
+<script>
+// Legacy UI parameter fallback
+if (window.location.search.indexOf('ui=legacy') !== -1) {
+  window.location.replace('legacy.html' + window.location.hash);
+}
+</script>
 </head>
 <body>
-<div class="app">
-<aside>
-  <div class="logo" id="logo-trigger" title="Shift+click to reset demo data" style="cursor:pointer">PortSync<small>Port control platform</small></div>
-  <nav id="nav" aria-label="Sections"></nav>
-  <div style="margin-top:auto;padding-top:20px">
-    <button class="btn alt sm" style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px" data-a="openAssistant">
-      <span>💬 Operator Assistant</span>
+<div class="app-shell">
+  <!-- 1. Top Command Bar -->
+  <header class="cmd-bar" role="banner">
+    <div class="cmd-brand" id="logo-trigger" title="Shift+Click for Autopilot & Admin Controls">
+      <svg class="brand-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--signal-orange)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
+      <div class="brand-text">
+        <span class="brand-name">PortSync</span>
+        <span class="brand-sub">Nhava Sheva Terminal · JNPT</span>
+      </div>
+    </div>
+
+    <!-- Global Search / Command Palette Trigger -->
+    <button class="cmd-search-btn" id="open-cmd-palette-btn" data-a="openPalette" aria-label="Open command palette (Ctrl+K)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Quick jump or action...</span>
+      <kbd>Ctrl K</kbd>
     </button>
+
+    <div class="cmd-actions">
+      <!-- Judge Tour Walkthrough Button -->
+      <button class="btn btn-tertiary sm" id="start-tour-btn" data-a="startTour" title="6-step guided walkthrough">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        <span>Tour</span>
+      </button>
+
+      <!-- Autopilot Status Pill (Clickable) -->
+      <button class="btn btn-secondary sm" id="autopilot-pill-btn" data-a="openAutopilotModal" title="Autonomous demo storyline status" style="font-family:var(--font-mono);font-size:11.5px">
+        <span class="status-dot wa" id="ap-dot" style="display:none"></span>
+        <span id="ap-label">Autopilot</span>
+      </button>
+
+      <!-- Health Pill -->
+      <div class="health-pill" id="health-pill" title="Server-derived composite port health score">
+        <span class="health-val" id="hl-val">--</span>
+        <span class="health-band" id="hl-band">Port Health</span>
+      </div>
+
+      <!-- Live Connection Pill -->
+      <div class="live-pill" id="sse-pill">
+        <span class="live-pulse-dot" id="live-dot"></span>
+        <span id="sse-text">Live</span>
+      </div>
+
+      <!-- Live Monospace Clock -->
+      <time class="cmd-clock" id="clk">00:00:00</time>
+
+      <!-- Alerts Bell -->
+      <button class="cmd-icon-btn" id="alerts-toggle-btn" data-a="openAlerts" aria-label="View live alerts">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="badge" id="alerts-badge" style="display:none">0</span>
+      </button>
+
+      <!-- Control Room Assistant Trigger -->
+      <button class="btn btn-secondary sm" id="open-assistant-btn" data-a="openAssistant">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>Assistant</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 2. Stage Rail (Pipeline Flow Navigation) -->
+  <nav class="stage-rail" id="stage-rail" aria-label="Port Operational Pipeline Navigation">
+    <!-- Dynamic links rendered by main.js router -->
+  </nav>
+
+  <!-- 3. Dynamic Control Room Viewport -->
+  <main class="control-room-view" id="view" role="main"></main>
+</div>
+
+<!-- Command Palette Modal (Ctrl+K) -->
+<div class="modal-backdrop" id="cmd-palette-modal">
+  <div class="cmd-palette" role="dialog" aria-label="Quick Jump Command Palette">
+    <div class="cmd-palette-input-wrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--live-cyan)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="cmd-palette-input" id="cmd-palette-input" placeholder="Jump to vessel, container ID, equipment or action..." autocomplete="off">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="cmd-palette-results" id="cmd-palette-results"></div>
   </div>
-</aside>
-<main>
-  <div class="top0">
-    <h1 id="ttl"></h1>
-    <div class="tr">
-      <span id="sse-pill" class="p ok"><i class="live-dot" id="live-dot"></i><span id="sse-text">Live</span></span>
-      <span class="p wa">Simulated data</span>
-      <span id="clk"></span>
-      <button class="btn alt sm" data-a="openAlerts">Alerts <b id="alerts-badge" style="background:var(--bd);color:#fff;border-radius:99px;padding:1px 6px;font-size:11px;display:none">0</b></button>
+</div>
+
+<!-- Autopilot & Demo Admin Modal -->
+<div class="modal-backdrop" id="autopilot-modal">
+  <div class="panel-dark" style="width:min(480px,92vw);box-shadow:0 16px 40px rgba(0,0,0,0.6)">
+    <div class="slide-drawer-header">
+      <h3>⚡ Demo Autopilot Controller</h3>
+      <button class="cmd-icon-btn" data-a="closeModals">✕</button>
+    </div>
+    <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:14px">
+      Autonomous demonstration storyline runs live through PortSync APIs: vessel arrivals, auto-allocations, container moves, equipment alerts, and dispatches.
+    </p>
+    <div style="background:var(--fjord-blue-raised);padding:12px;border-radius:var(--radius-md);border:1px solid var(--fjord-line);margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="font-size:12px;color:var(--text-dark-sec)">Autopilot Status:</span>
+        <b id="ap-modal-status" style="font-family:var(--font-mono);color:var(--live-cyan)">Idle</b>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="font-size:12px;color:var(--text-dark-sec)">Storyline Progress:</span>
+        <b id="ap-modal-step" style="font-family:var(--font-mono)">Step 0 / 8</b>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:12px;color:var(--text-dark-sec)">Simulation Speed:</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-secondary sm" id="ap-spd-1" data-a="setAutopilotSpeed" data-i="1">1x (Real)</button>
+          <button class="btn btn-secondary sm" id="ap-spd-3" data-a="setAutopilotSpeed" data-i="3">3x (Fast)</button>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <button class="btn btn-primary" style="flex:1" data-a="startAutopilot">Start Storyline</button>
+      <button class="btn btn-secondary" style="flex:1" data-a="stopAutopilot">Stop Storyline</button>
+    </div>
+    <div style="border-top:1px solid var(--fjord-line);padding-top:12px;display:flex;justify-content:space-between;align-items:center">
+      <span style="font-size:11.5px;color:var(--text-dark-mu)">Reset to pristine demo state:</span>
+      <button class="btn btn-tertiary sm" data-a="resetDemoConfirm" style="color:var(--status-danger)">Reset Database</button>
     </div>
   </div>
-  <div id="view"></div>
-</main>
+</div>
+
+<!-- Judge Tour Spotlight Overlay -->
+<div class="modal-backdrop" id="judge-tour-overlay">
+  <div class="panel-dark" style="width:min(520px,94vw);border-left:4px solid var(--signal-orange)">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span class="badge-tag ok" id="tour-step-badge">Step 1 of 6</span>
+      <button class="cmd-icon-btn" data-a="closeTour">✕</button>
+    </div>
+    <h3 id="tour-title" style="font-family:var(--font-heading);font-size:18px;margin-bottom:8px;color:#fff"></h3>
+    <p id="tour-desc" style="font-size:13.5px;color:var(--text-dark-sec);line-height:1.5;margin-bottom:18px"></p>
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <button class="btn btn-tertiary sm" data-a="closeTour">Skip Tour</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-secondary sm" id="tour-prev-btn" data-a="tourPrev">Previous</button>
+        <button class="btn btn-primary sm" id="tour-next-btn" data-a="tourNext">Next Step →</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Slide-over Drawer Backdrop -->
 <div class="drawer-backdrop" id="drawer-backdrop" data-a="closeDrawers"></div>
 
-<!-- Operator Assistant Drawer -->
-<div class="drawer" id="assistant-drawer" role="dialog" aria-label="Operator Assistant">
-  <div class="drawer-head">
-    <h2>💬 Operator Assistant</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+<!-- Operator Assistant Drawer (with Voice Input) -->
+<aside class="slide-drawer" id="assistant-drawer" role="dialog" aria-label="Control Room Assistant">
+  <div class="slide-drawer-header">
+    <h3>💬 Control Room Assistant</h3>
+    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close">✕</button>
   </div>
-  <p style="font-size:12px;color:var(--mu);margin-top:0">Ask about berths, ships, cranes, fleet, container IDs or alerts from live state.</p>
-  <div class="chat" id="ch" style="flex:1"></div>
-  <div style="display:flex;gap:8px;margin-top:10px">
-    <input id="ci" style="flex:1" placeholder="e.g. which berth is free? which ships are waiting?">
-    <button class="btn" id="cs2" data-a="sendAssistant">Send</button>
+  <p style="font-size:12px;color:var(--text-dark-mu);margin-bottom:10px">
+    Ask live questions or execute operations via voice or text.
+  </p>
+  <!-- Question Chips -->
+  <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px">
+    <button class="btn btn-secondary sm" data-a="askChip" data-i="Which berth is free right now?">Free berths?</button>
+    <button class="btn btn-secondary sm" data-a="askChip" data-i="Recommend allocation for MV Ganga">Allocate MV Ganga</button>
+    <button class="btn btn-secondary sm" data-a="askChip" data-i="Which equipment needs maintenance?">Equipment risk?</button>
+    <button class="btn btn-secondary sm" data-a="askChip" data-i="Show carbon savings today">Carbon savings?</button>
   </div>
-</div>
+  <div id="ch" style="flex:1;overflow-y:auto;background:rgba(8,24,38,0.5);border-radius:var(--radius-md);padding:12px;border:1px solid var(--fjord-line);display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+  <div style="display:flex;gap:8px">
+    <input id="ci" style="flex:1;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px 12px;border-radius:var(--radius-md);outline:none;font-size:13.5px" placeholder="Ask question or enter command...">
+    <button class="btn btn-secondary" id="voice-btn" data-a="toggleVoice" title="Click to speak (Web Speech API)" aria-label="Voice input">
+      <svg id="mic-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+    </button>
+    <button class="btn btn-primary" id="cs2" data-a="sendAssistant">Send</button>
+  </div>
+</aside>
 
-<!-- Alerts Drawer -->
-<div class="drawer" id="alerts-drawer" role="dialog" aria-label="Active Alerts">
-  <div class="drawer-head">
-    <h2>🔔 Live Port Alerts</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+<!-- Live Alerts Drawer -->
+<aside class="slide-drawer" id="alerts-drawer" role="dialog" aria-label="Active Port Alerts">
+  <div class="slide-drawer-header">
+    <h3>🔔 Live Operational Alerts</h3>
+    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close">✕</button>
   </div>
-  <div id="alerts-drawer-list" style="flex:1;overflow-y:auto"></div>
-</div>
+  <div id="alerts-drawer-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px"></div>
+</aside>
 
 <!-- Register Ship Drawer -->
-<div class="drawer" id="ship-drawer" role="dialog" aria-label="Register Ship">
-  <div class="drawer-head">
-    <h2>🚢 Register Arriving Ship</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+<aside class="slide-drawer" id="ship-drawer" role="dialog" aria-label="Register Vessel">
+  <div class="slide-drawer-header">
+    <h3>🚢 Register Arriving Vessel</h3>
+    <button class="cmd-icon-btn" data-a="closeDrawers">✕</button>
   </div>
   <div style="display:flex;flex-direction:column;gap:12px">
-    <label class="f"><small>Ship name</small><input id="sn" placeholder="e.g. MV Brahmaputra"></label>
-    <label class="f"><small>Priority</small><select id="sp"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select></label>
-    <label class="f"><small>Cargo type</small><select id="sy"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select></label>
-    <label class="f"><small>Container count (1-40)</small><input id="sc" type="number" min="1" max="40" value="6"></label>
-    <label class="f"><small>Estimated arrival ETA (minutes)</small><input id="se" type="number" min="0" value="15"></label>
-    <button class="btn" style="margin-top:10px" data-a="addShip">Register Vessel</button>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      Vessel Name
+      <input id="sn" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)" placeholder="e.g. MV Mahanadi">
+    </label>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      Priority
+      <select id="sp" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
+    </label>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      Cargo Type
+      <select id="sy" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
+    </label>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      Container Count (1-40)
+      <input id="sc" type="number" min="1" max="40" value="6" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)">
+    </label>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      ETA (minutes from now)
+      <input id="se" type="number" min="0" value="12" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)">
+    </label>
+    <button class="btn btn-primary" style="margin-top:10px" data-a="addShip">Register Vessel</button>
   </div>
-</div>
+</aside>
 
-<!-- Add Container Drawer -->
-<div class="drawer" id="container-drawer" role="dialog" aria-label="Add Container">
-  <div class="drawer-head">
-    <h2>📦 Add Container to Manifest</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+<!-- Add Container Manifest Drawer -->
+<aside class="slide-drawer" id="container-drawer" role="dialog" aria-label="Add Container Manifest">
+  <div class="slide-drawer-header">
+    <h3>📦 Add Manifest Container</h3>
+    <button class="cmd-icon-btn" data-a="closeDrawers">✕</button>
   </div>
   <div style="display:flex;flex-direction:column;gap:12px">
-    <label class="f"><small>Select Vessel</small><select id="cs"></select></label>
-    <label class="f"><small>Cargo Type</small><select id="cc"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select></label>
-    <label class="f"><small>Priority</small><select id="cp"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select></label>
-    <button class="btn" style="margin-top:10px" data-a="addC">Add Container</button>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      Target Vessel
+      <select id="cs" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"></select>
+    </label>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      Cargo Type
+      <select id="cc" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
+    </label>
+    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+      Priority
+      <select id="cp" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
+    </label>
+    <button class="btn btn-primary" style="margin-top:10px" data-a="addC">Add Container</button>
+  </div>
+</aside>
+
+<!-- Asset / Container Detail Drawer -->
+<aside class="slide-drawer" id="detail-drawer" role="dialog" aria-label="Asset Telemetry Detail">
+  <div class="slide-drawer-header">
+    <h3 id="detail-drawer-title">Asset Detail</h3>
+    <button class="cmd-icon-btn" data-a="closeDrawers">✕</button>
+  </div>
+  <div id="detail-drawer-content" style="flex:1;overflow-y:auto"></div>
+</aside>
+
+<!-- Quick Allocation Modal (used by drag-and-drop & action list) -->
+<div class="modal-backdrop" id="quick-modal-backdrop">
+  <div class="panel-dark" id="quick-modal" style="width:min(440px,92vw);box-shadow:0 16px 40px rgba(0,0,0,0.6)">
+    <div class="slide-drawer-header">
+      <h3 id="qm-title">Direct Dock Allocation</h3>
+      <button class="cmd-icon-btn" data-a="closeQuickModal">✕</button>
+    </div>
+    <p id="qm-desc" style="font-size:13px;color:var(--text-dark-sec);margin-bottom:12px"></p>
+    <div id="qm-details" style="font-size:12.5px;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:12px;margin-bottom:16px"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      <button class="btn btn-secondary sm" data-a="closeQuickModal">Cancel</button>
+      <button class="btn btn-primary sm" id="qm-confirm-btn" data-a="confirmQuickAlloc">Confirm Allocation</button>
+    </div>
   </div>
 </div>
 
-<!-- Quick Allocation Modal -->
-<div class="drawer-backdrop" id="quick-modal-backdrop" data-a="closeQuickModal"></div>
-<div class="card" id="quick-modal" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:102;width:min(400px,90vw);display:none;box-shadow:0 8px 32px rgba(0,0,0,.25)">
-  <div class="drawer-head" style="margin-bottom:8px">
-    <h2 id="qm-title">Direct Allocation</h2>
-    <button class="close-btn" data-a="closeQuickModal">✕</button>
-  </div>
-  <p id="qm-desc" style="font-size:13px;color:var(--mu);margin-top:0"></p>
-  <div id="qm-details" style="font-size:12px;background:var(--soft);border-radius:8px;padding:10px;margin-bottom:14px"></div>
-  <div style="display:flex;justify-content:flex-end;gap:8px">
-    <button class="btn alt sm" data-a="closeQuickModal">Cancel</button>
-    <button class="btn sm" id="qm-confirm-btn" data-a="confirmQuickAlloc">Confirm Quick Allocation</button>
-  </div>
+<!-- Toast Notice -->
+<div class="toast-notice" id="toast" role="status">
+  <span id="toast-text"></span>
+  <button class="btn btn-secondary sm" id="toast-undo-btn" style="display:none;padding:2px 8px;font-size:11.5px">Undo</button>
 </div>
 
-<div id="toast" role="status"></div>
+<!-- Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="js/api.js"></script>
