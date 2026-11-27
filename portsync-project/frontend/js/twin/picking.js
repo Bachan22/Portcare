@@ -89,7 +89,12 @@ export class TwinPicker {
       // 4. Check Trucks
       const truck = this.app.vehicles.getVehicleByMesh(hit.object);
       if (truck) {
-        match = { type: 'truck', data: truck, title: `Tractor: ${truck.id}`, sub: `Status: ${truck.status} · Fuel: ${truck.fuel_pct || truck.fuel}%` };
+        match = {
+          type: 'truck',
+          data: truck,
+          title: `Tractor: ${truck.id}`,
+          sub: `Status: ${truck.status} · Container: ${truck.assigned_container || 'None'} · Dest: ${truck.destination || 'Depot'}`
+        };
         break;
       }
     }

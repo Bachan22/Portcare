@@ -49,8 +49,11 @@ const craneIndices = new Set([
 ]);
 
 const truckIndices = new Set([
-  // Truck 1:
-  50, 51, 52, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 84, 86,
+  // Truck 1 (Single, clean terminal tractor):
+  50, 51, 52, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 84, 86
+]);
+
+const truck2Indices = new Set([
   // Truck 2:
   105, 107, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130
 ]);
@@ -70,6 +73,7 @@ for (let i = 0; i < gltf.nodes.length; i++) {
     !quayIndices.has(i) &&
     !craneIndices.has(i) &&
     !truckIndices.has(i) &&
+    !truck2Indices.has(i) &&
     !warehouseIndices.has(i) &&
     !shipIndices.has(i) &&
     !bakedContainerIndices.has(i) &&
@@ -82,12 +86,13 @@ for (let i = 0; i < gltf.nodes.length; i++) {
 console.log('--- Classification Summary ---');
 console.log('Quay meshes:', quayIndices.size);
 console.log('QuayCrane meshes:', craneIndices.size);
-console.log('Truck meshes:', truckIndices.size);
+console.log('Truck meshes (Truck 1):', truckIndices.size);
+console.log('Truck 2 meshes:', truck2Indices.size);
 console.log('Warehouse meshes:', warehouseIndices.size);
 console.log('Ship meshes:', shipIndices.size);
 console.log('Baked Containers removed:', bakedContainerIndices.size);
 console.log('Baked Water removed:', bakedWaterIndices.size);
-console.log('Total accounted for:', quayIndices.size + craneIndices.size + truckIndices.size + warehouseIndices.size + shipIndices.size + bakedContainerIndices.size + bakedWaterIndices.size);
+console.log('Total accounted for:', quayIndices.size + craneIndices.size + truckIndices.size + truck2Indices.size + warehouseIndices.size + shipIndices.size + bakedContainerIndices.size + bakedWaterIndices.size);
 console.log('Unclassified meshes:', unclassified.length, unclassified);
 
 if (unclassified.length > 0) {
@@ -114,6 +119,12 @@ gltf.nodes.push({
   children: Array.from(truckIndices)
 });
 
+const truck2NodeIdx = gltf.nodes.length;
+gltf.nodes.push({
+  name: 'Truck2',
+  children: Array.from(truck2Indices)
+});
+
 const warehouseNodeIdx = gltf.nodes.length;
 gltf.nodes.push({
   name: 'Warehouse',
@@ -126,7 +137,7 @@ gltf.nodes.push({
   children: Array.from(shipIndices)
 });
 
-// Update the default scene to contain ONLY these 5 named top-level nodes
+// Update the default scene to contain ONLY these named top-level nodes
 gltf.scenes = gltf.scenes || [{}];
 const activeSceneIdx = gltf.scene || 0;
 gltf.scenes[activeSceneIdx].nodes = [
@@ -134,6 +145,7 @@ gltf.scenes[activeSceneIdx].nodes = [
   shipNodeIdx,
   craneNodeIdx,
   truckNodeIdx,
+  truck2NodeIdx,
   warehouseNodeIdx
 ];
 gltf.scenes[activeSceneIdx].name = 'SeparatedPortScene';

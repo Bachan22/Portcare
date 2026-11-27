@@ -28,9 +28,11 @@ export class CraneFleet {
     const THREE = this.THREE;
     this.craneSteelMat = new THREE.MeshLambertMaterial({ color: 0x1f7a8c });
     this.craneLegMat = new THREE.MeshLambertMaterial({ color: 0x274c5e });
+    this.craneMaintSteelMat = new THREE.MeshLambertMaterial({ color: 0xc8412f });
     this.spreaderMat = new THREE.MeshLambertMaterial({ color: 0xf39c12 });
     this.cableMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
     this.activeBeaconMat = new THREE.MeshBasicMaterial({ color: 0x00e5a3 });
+    this.idleBeaconMat = new THREE.MeshBasicMaterial({ color: 0x2bd4e8 });
     this.maintBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
   }
 
@@ -140,16 +142,21 @@ export class CraneFleet {
     // Map active docked ships per berth
     this.dockedShipMap.clear();
     (shipsData || []).forEach(s => {
-      if (s.status === 'Docked' && s.berth_id) {
-        this.dockedShipMap.set(s.berth_id, true);
+      if (s.status === 'Docked' && (s.berth_id || s.berth)) {
+        this.dockedShipMap.set(s.berth_id || s.berth, true);
       }
     });
 
     // Check Extra Cranes Offline slider (from global SC.cd if set)
     this.extraCranesOffline = (window.SC && window.SC.cd) ? parseInt(window.SC.cd, 10) : 0;
 
-    for (let i = 0; i < (cranesData || []).length; i++) {
-      const c = cranesData[i];
+    const activeIds = new Set();
+    const list = Array.isArray(cranesData) ? cranesData : [];
+
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      activeIds.add(c.id);
+
       let cObj = this.cranes.get(c.id);
       if (!cObj) {
         cObj = await this.createCraneMesh(c, i);
@@ -159,8 +166,16 @@ export class CraneFleet {
       cObj.data = c;
 
       // Position along rail by berth index
-      const targetX = i * this.berthSpacing;
+      const targetX = (i + 0.5) * (this.berthSpacing || 80);
       cObj.group.position.x = targetX;
+    }
+
+    // Prune removed cranes 1:1
+    for (const [id, cObj] of this.cranes.entries()) {
+      if (!activeIds.has(id)) {
+        this.group.remove(cObj.group);
+        this.cranes.delete(id);
+      }
     }
   }
 
@@ -169,21 +184,23 @@ export class CraneFleet {
     for (const cObj of this.cranes.values()) {
       const isExtraOffline = craneIdx < this.extraCranesOffline;
       const isMaint = (cObj.data.status === 'Maintenance') || isExtraOffline;
-      const berthId = `B${craneIdx + 1}`;
+      const berthId = `B${(craneIdx % 4) + 1}`;
       const hasActiveShip = this.dockedShipMap.get(berthId) || false;
 
       if (isMaint) {
-        // Visual offline: boom raised up at 45 deg, flashing red beacon, no animation
+        // Breakdown / Maintenance status: red beacon, boom raised up at 45 deg, ZERO animation
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 4.2;
         cObj.beacon.material = this.maintBeaconMat;
         cObj.beacon.visible = (Math.sin(timeSec * 8) > 0);
-      } else if (!hasActiveShip) {
-        // Berth has no docked ship: Idle waiting, boom slightly raised, steady green
+        cObj.cycleTime = 0; // Freeze animation
+      } else if (!hasActiveShip || cObj.data.status === 'Idle') {
+        // Idle status: boom parked at slight rest angle, steady cyan beacon, ZERO animation
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 8;
-        cObj.beacon.material = this.activeBeaconMat;
+        cObj.beacon.material = this.idleBeaconMat;
         cObj.beacon.visible = true;
+        cObj.cycleTime = 0; // Freeze animation
       } else {
-        // Ship is active at this berth & crane online: animate discharge cycle!
+        // Active discharge status: animate spreader cycle
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = 0;
         cObj.beacon.material = this.activeBeaconMat;
         cObj.beacon.visible = true;

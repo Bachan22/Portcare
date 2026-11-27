@@ -7,6 +7,7 @@ import { warehouseRepository } from '../repositories/warehouseRepository.js';
 import { containerRepository } from '../repositories/containerRepository.js';
 import { dispatchRepository } from '../repositories/dispatchRepository.js';
 import { settingsRepository } from '../repositories/settingsRepository.js';
+import { allocationRepository } from '../repositories/allocationRepository.js';
 import { kpiService } from './kpiService.js';
 import { simulationService } from './simulation.js';
 
@@ -111,19 +112,65 @@ export const twinService = {
       };
     });
 
-    // Enriched vehicles (trucks)
-    const enrichedVehicles = vehicles.map(v => ({
-      id: v.id,
-      status: v.status,
-      fuel: v.fuel_pct,
-      fuel_pct: v.fuel_pct,
-      health: v.health_pct,
-      health_pct: v.health_pct,
-      distance: v.distance_km,
-      distance_km: v.distance_km,
-      driver_id: v.driver_id,
-      driver: driverMap.get(v.driver_id) || 'Unassigned'
-    }));
+    // Active allocations
+    const activeAllocations = allocationRepository.findAll().filter(a => !a.released_at);
+    const vehicleAllocMap = new Map();
+    for (const a of activeAllocations) {
+      if (a.vehicle_id) {
+        vehicleAllocMap.set(a.vehicle_id, a);
+      }
+    }
+
+    // Enriched vehicles (trucks): real 1:1 records matching Equipment & Allocation tabs
+    const enrichedVehicles = vehicles.map(v => {
+      const alloc = vehicleAllocMap.get(v.id);
+      const assignedShip = alloc ? alloc.ship_id : null;
+      const assignedBerth = alloc ? alloc.berth_id : null;
+      const assignedCrane = alloc ? alloc.crane_id : null;
+      const assignedWarehouse = alloc ? (typeof alloc.warehouse_id === 'number' ? `WH-${alloc.warehouse_id - 130}` : alloc.warehouse_id) : null;
+      const assignedDispatch = alloc ? alloc.dispatch_id : null;
+
+      // Find active container for this allocation mission
+      let assignedContainer = null;
+      if (assignedShip) {
+        const candidate = containers.find(c => c.ship_id === assignedShip && (c.stage === 1 || c.stage === 2 || c.stage === 3));
+        if (candidate) assignedContainer = candidate.id;
+      }
+
+      // Determine human-readable destination
+      let destination = 'Parking Bay 1';
+      if (v.status === 'Loading') {
+        destination = assignedBerth ? `Berth ${assignedBerth} (${assignedCrane || 'Crane'})` : 'Quay Apron';
+      } else if (v.status === 'Moving') {
+        if (assignedWarehouse) destination = `Warehouse ${assignedWarehouse}`;
+        else if (assignedDispatch) destination = `Gate / ${assignedDispatch}`;
+        else destination = 'Yard Distribution Lane';
+      } else if (v.status === 'Maintenance') {
+        destination = 'Workshop Service Bay';
+      } else if (v.status === 'Idle' || v.status === 'Available') {
+        destination = 'Depot Staging Area';
+      }
+
+      return {
+        id: v.id,
+        status: v.status,
+        fuel: v.fuel_pct,
+        fuel_pct: v.fuel_pct,
+        health: v.health_pct,
+        health_pct: v.health_pct,
+        distance: v.distance_km,
+        distance_km: v.distance_km,
+        driver_id: (alloc && alloc.driver_id) || v.driver_id,
+        driver: driverMap.get((alloc && alloc.driver_id) || v.driver_id) || 'Unassigned',
+        assigned_ship: assignedShip,
+        assigned_berth: assignedBerth,
+        assigned_crane: assignedCrane,
+        assigned_warehouse: assignedWarehouse,
+        assigned_dispatch: assignedDispatch,
+        assigned_container: assignedContainer,
+        destination: destination
+      };
+    });
 
     // Enriched warehouses
     const enrichedWarehouses = warehouses.map(w => {
@@ -174,6 +221,7 @@ export const twinService = {
       vehicles: enrichedVehicles,
       warehouses: enrichedWarehouses,
       dispatches: enrichedDispatches,
+      allocations: activeAllocations,
       trackedContainers,
       kpis: kpiService.computeKpis()
     };

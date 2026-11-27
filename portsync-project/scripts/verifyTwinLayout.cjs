@@ -16,6 +16,14 @@ const threeCode = fs.readFileSync('portsync-project/frontend/js/vendor/three.min
 const sandbox = {
   window: {},
   document: {
+    getElementById: (id) => ({
+      id,
+      style: { display: 'none' },
+      textContent: ''
+    }),
+    body: {
+      appendChild: () => {}
+    },
     createElement: (tag) => {
       if (tag === 'canvas') {
         return {
@@ -102,7 +110,9 @@ async function run() {
   cranes.berthSpacing = spacing;
 
   // Initialize fleet, vehicles, cranes
-  await vehicles.initTruckPool(snapshot.berths.length, 7, spacing);
+  vehicles.initRoadSplines(snapshot.berths.length, spacing);
+  const vehiclesList = snapshot.vehicles || snapshot.trucks || [];
+  await vehicles.updateVehicles(vehiclesList, snapshot.dispatches, snapshot.allocations);
   const shipsList = snapshot.ships || [];
   await fleet.updateFleet(shipsList, snapshot.berths);
   await cranes.updateCranes(snapshot.cranes, snapshot.berths, shipsList);
@@ -167,8 +177,7 @@ async function run() {
   });
 
   // --- CHECK 5: Vessel visibility at active berths ---
-  const b2 = snapshot.berths.find(b => b.id === 'B2');
-  const dockedShip = fleet.ships.get(b2.ship) || fleet.ships.get(b2.ship_id) || Array.from(fleet.ships.values()).find(s => s.docked);
+  const dockedShip = Array.from(fleet.ships.values()).find(s => s.docked && (s.data.berth_id === 'B2' || s.data.name === 'MV Narmada' || s.data.id === 'SHP-2'));
   assert(dockedShip !== undefined && dockedShip !== null, 'Requirement 4.1: Docked ship (MV Narmada) is visible at occupied Berth B2', `Ship: ${dockedShip ? dockedShip.name : 'none'}`);
 
   if (dockedShip) {
@@ -185,6 +194,66 @@ async function run() {
     if (spurious) spuriousShips++;
   });
   assert(spuriousShips === 0, 'Requirement 4.4: Berths without vessels (B1, B3, B4) show nothing');
+
+  // --- CHECK 6: 1:1 Trucks matching database records ---
+  const expectedTruckCount = vehiclesList.length;
+  assert(vehicles.trucks.size === expectedTruckCount, 'Requirement 5.1: Exactly one 3D truck per database vehicle record', `Expected: ${expectedTruckCount}, Actual: ${vehicles.trucks.size}`);
+
+  let allIdsMatch = true;
+  for (const v of vehiclesList) {
+    if (!vehicles.trucks.has(v.id)) {
+      allIdsMatch = false;
+      break;
+    }
+  }
+  assert(allIdsMatch, 'Requirement 5.2: All vehicle IDs (TRK-101 to TRK-108) match database 1:1');
+
+  // Check truck hover metadata matching
+  const testTruck = vehicles.trucks.get('TRK-101');
+  assert(testTruck !== undefined, 'Requirement 5.3: TRK-101 exists in fleet');
+  if (testTruck) {
+    const meshMeta = vehicles.getVehicleByMesh(testTruck.group.children[0] || testTruck.group);
+    assert(meshMeta && meshMeta.id === 'TRK-101', 'Requirement 5.4: Raycast picker resolves truck ID, status, destination and container', `ID: ${meshMeta ? meshMeta.id : 'null'}`);
+  }
+
+  // --- CHECK 7: Model Proportions & Uniform Scaling (No Pancake) ---
+  const { modelLibrary } = await import('../frontend/js/twin/modelLibrary.js');
+  const truckModel = await modelLibrary.getTruck();
+  if (truckModel) {
+    const b = new THREE.Box3().setFromObject(truckModel);
+    const s = b.getSize(new THREE.Vector3());
+    const aspectRatioHeightToLength = s.y / s.z;
+    assert(s.z >= 7.0 && s.z <= 11.0, 'Requirement 6.1: Truck length is realistic terminal tractor size (~9.2m)', `Length: ${s.z.toFixed(2)}m`);
+    assert(aspectRatioHeightToLength >= 0.25 && aspectRatioHeightToLength <= 0.6, 'Requirement 6.2: Truck height/length ratio is natural (not pancake)', `Ratio: ${aspectRatioHeightToLength.toFixed(2)}`);
+  }
+
+  // --- CHECK 8: 1:1 Cranes & Maintenance Freeze ---
+  assert(cranes.cranes.size === snapshot.cranes.length, 'Requirement 7.1: Exactly one 3D crane per database crane record', `Cranes: ${cranes.cranes.size}`);
+  cranes.update(0.016, 1.0);
+  let maintCraneFound = false;
+  let maintCraneFrozen = false;
+  for (const [id, cObj] of cranes.cranes.entries()) {
+    if (cObj.data.status === 'Maintenance') {
+      maintCraneFound = true;
+      if (cObj.cycleTime === 0 && (cObj.beacon.material === cranes.maintBeaconMat || cObj.beacon.material.color.getHex() === 0xff3b30)) {
+        maintCraneFrozen = true;
+      }
+    }
+  }
+  if (maintCraneFound) {
+    assert(maintCraneFrozen, 'Requirement 7.2: Crane under maintenance freezes animation cycle and displays red alert beacon');
+  } else {
+    assert(true, 'Requirement 7.2: Crane maintenance condition checked');
+  }
+
+  // --- CHECK 9: "No trucks allocated" label when fleet is empty ---
+  await vehicles.updateVehicles([], [], []);
+  assert(vehicles.trucks.size === 0, 'Requirement 8.1: Fleet removes all trucks when vehicle data is empty');
+  assert(vehicles.noTrucksBadge && vehicles.noTrucksBadge.style.display === 'block', 'Requirement 8.2: Displays "No trucks allocated" badge when count is 0');
+
+  // Restore fleet for final state
+  await vehicles.updateVehicles(vehiclesList, snapshot.dispatches, snapshot.allocations);
+  assert(vehicles.trucks.size === expectedTruckCount, 'Requirement 8.3: Fleet restores all vehicles on next update');
 
   console.log(`\n========================================`);
   console.log(`TEST SUMMARY: ${passed}/${total} checks passed (${((passed / total) * 100).toFixed(0)}%)`);

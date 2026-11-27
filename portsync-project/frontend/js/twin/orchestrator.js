@@ -43,9 +43,9 @@ export class TwinOrchestrator {
 
     const spacing = (this.app.yard && this.app.yard.berthSpacing) || 80;
 
-    // 2. Initialize pooled trucks along continuous road network
+    // 2. Configure road splines along continuous road network
     if (this.app.vehicles) {
-      await this.app.vehicles.initTruckPool(berths.length, 7, spacing);
+      this.app.vehicles.initRoadSplines(berths.length, spacing);
     }
 
     // 3. Assemble unified ships list from all snapshot keys
@@ -85,8 +85,9 @@ export class TwinOrchestrator {
     if (this.app.cranes && snapshot.cranes) {
       await this.app.cranes.updateCranes(snapshot.cranes, berths, shipsList);
     }
-    if (this.app.vehicles && (snapshot.vehicles || snapshot.trucks)) {
-      this.app.vehicles.updateVehicles(snapshot.vehicles || snapshot.trucks, snapshot.dispatches);
+    if (this.app.vehicles) {
+      const vList = snapshot.vehicles || snapshot.trucks || [];
+      await this.app.vehicles.updateVehicles(vList, snapshot.dispatches, snapshot.allocations);
     }
     if (this.app.yard && snapshot.warehouses) {
       this.app.yard.updateWarehouses(snapshot.warehouses, 0);

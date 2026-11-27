@@ -80,47 +80,52 @@ export class ModelLibrary {
   }
 
   /**
-   * Normalize asset pivot to bottom-center (0, 0, 0) and scale to real-world target dimensions.
+   * Normalize asset pivot to bottom-center (0, 0, 0) and scale UNIFORMLY using ONE scale factor
+   * so proportions are NEVER distorted (eliminates "pancake" trucks / stretched meshes).
    */
-  normalizeAsset(object, targetSize, options = {}) {
+  normalizeAsset(object, options = {}) {
+    // Backward compatibility: if array passed as 2nd arg
+    let opts = options;
+    if (Array.isArray(opts)) {
+      opts = { targetSize: opts };
+    }
+
     const THREE = this.THREE || window.THREE;
     const wrapper = new THREE.Group();
 
-    // Compute bounding box
+    // 1. Orientation corrections first
+    if (opts.rotation) {
+      object.rotation.set(opts.rotation.x || 0, opts.rotation.y || 0, opts.rotation.z || 0);
+      object.updateMatrix();
+      object.updateMatrixWorld(true);
+    }
+
+    // 2. Measure bounding box
     const box = new THREE.Box3().setFromObject(object);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
     box.getSize(size);
     box.getCenter(center);
 
-    // Apply orientation corrections if requested
-    if (options.rotation) {
-      object.rotation.set(options.rotation.x || 0, options.rotation.y || 0, options.rotation.z || 0);
-      object.updateMatrix();
-      object.updateMatrixWorld(true);
-      box.setFromObject(object);
-      box.getSize(size);
-      box.getCenter(center);
-    }
-
-    // Offset pivot so base center is at (0, 0, 0)
+    // 3. Offset pivot so base center is at (0, 0, 0)
     object.position.set(-center.x, -box.min.y, -center.z);
     wrapper.add(object);
 
-    // Scale to target real-world meters
-    if (targetSize && targetSize.length === 3) {
-      const scaleX = size.x > 0 ? targetSize[0] / size.x : 1;
-      const scaleY = size.y > 0 ? targetSize[1] / size.y : 1;
-      const scaleZ = size.z > 0 ? targetSize[2] / size.z : 1;
-
-      if (options.uniformScale) {
-        const minScale = Math.min(scaleX, scaleY, scaleZ);
-        wrapper.scale.set(minScale, minScale, minScale);
-      } else {
-        wrapper.scale.set(scaleX, scaleY, scaleZ);
-      }
+    // 4. Calculate ONE strict uniform scale factor
+    let scale = 1.0;
+    if (opts.targetLength) {
+      const maxHoriz = Math.max(size.x, size.z);
+      if (maxHoriz > 0) scale = opts.targetLength / maxHoriz;
+    } else if (opts.targetHeight) {
+      if (size.y > 0) scale = opts.targetHeight / size.y;
+    } else if (Array.isArray(opts.targetSize)) {
+      const maxTarget = Math.max(...opts.targetSize);
+      const maxSource = Math.max(size.x, size.y, size.z);
+      if (maxSource > 0) scale = maxTarget / maxSource;
     }
 
+    // STRICT UNIFORM SCALING: all 3 axes receive the exact same scale factor
+    wrapper.scale.set(scale, scale, scale);
     return wrapper;
   }
 
@@ -136,13 +141,12 @@ export class ModelLibrary {
 
   /**
    * 1. Get Dock / Quay Base Section.
-   * Real-world dimensions: length along quay ~80m (X), height ~5m (Y), depth into apron ~45m (Z).
+   * Real-world dimensions: uniform scale with berth length = 80m.
    */
   async getDockBase() {
     const quayNode = await this.getSeparatedNode('Quay');
     if (quayNode) {
       const clone = this.cloneShared(quayNode);
-      // Extra safety: ensure baked water plane mesh0 or mat5 water is hidden
       clone.traverse(child => {
         if (child.isMesh) {
           if (child.name === 'mesh147904597' || (child.material && child.material.name === 'mat5')) {
@@ -150,7 +154,7 @@ export class ModelLibrary {
           }
         }
       });
-      return this.normalizeAsset(clone, [80, 5, 45], { rotation: { y: Math.PI / 2 } });
+      return this.normalizeAsset(clone, { targetLength: 80.0, rotation: { y: Math.PI / 2 } });
     }
 
     console.warn('[ModelLibrary] getDockBase: Falling back to procedural apron geometry.');
@@ -159,13 +163,13 @@ export class ModelLibrary {
 
   /**
    * 2. Get Ship-to-Shore (STS) Quay Crane.
-   * Real-world dimensions: width ~18m (X), height ~38m (Y), boom reach ~35m over water (+Z).
+   * Real-world dimensions: uniform scale with gantry height = 38m.
    */
   async getQuayCrane() {
     const craneNode = await this.getSeparatedNode('QuayCrane');
     if (craneNode) {
       const clone = this.cloneShared(craneNode);
-      return this.normalizeAsset(clone, [18, 38, 35], { rotation: { y: Math.PI / 2 } });
+      return this.normalizeAsset(clone, { targetHeight: 38.0, rotation: { y: Math.PI / 2 } });
     }
 
     console.warn('[ModelLibrary] getQuayCrane: Falling back to procedural crane geometry.');
@@ -174,7 +178,7 @@ export class ModelLibrary {
 
   /**
    * 3. Get Container Vessel Ship Model.
-   * Real-world dimensions: length ~75m along quay (X), height ~16m (Y), beam ~18m (Z).
+   * Real-world dimensions: uniform scale with vessel length = 76m parallel to quay.
    */
   async getShip() {
     const shipNode = await this.getSeparatedNode('Ship');
@@ -187,7 +191,7 @@ export class ModelLibrary {
           child.receiveShadow = true;
         }
       });
-      return this.normalizeAsset(clone, [75, 16, 18], { rotation: { y: Math.PI / 2 } });
+      return this.normalizeAsset(clone, { targetLength: 76.0, rotation: { y: Math.PI / 2 } });
     }
 
     console.warn('[ModelLibrary] getShip: Falling back to procedural lofted vessel.');
@@ -196,13 +200,13 @@ export class ModelLibrary {
 
   /**
    * 4. Get Warehouse Shed.
-   * Real-world dimensions: width ~36m (X), height ~14m (Y), depth ~28m (Z).
+   * Real-world dimensions: uniform scale with length = 36m.
    */
   async getWarehouse() {
     const whNode = await this.getSeparatedNode('Warehouse');
     if (whNode) {
       const clone = this.cloneShared(whNode);
-      return this.normalizeAsset(clone, [36, 14, 28]);
+      return this.normalizeAsset(clone, { targetLength: 36.0 });
     }
 
     console.warn('[ModelLibrary] getWarehouse: Falling back to procedural warehouse.');
@@ -211,13 +215,13 @@ export class ModelLibrary {
 
   /**
    * 5. Get Terminal Tractor / Truck.
-   * Real-world dimensions: width ~2.5m, height ~3.2m, length ~11.5m.
+   * Real-world dimensions: uniform scale with length = 9.2m (no pancaking).
    */
   async getTruck() {
     const truckNode = await this.getSeparatedNode('Truck');
     if (truckNode) {
       const clone = this.cloneShared(truckNode);
-      return this.normalizeAsset(clone, [2.5, 3.2, 11.5]);
+      return this.normalizeAsset(clone, { targetLength: 9.2 });
     }
 
     console.warn('[ModelLibrary] getTruck: Falling back to procedural tractor.');

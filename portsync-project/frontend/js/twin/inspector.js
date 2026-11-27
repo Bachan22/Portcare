@@ -164,6 +164,14 @@ export class TwinInspector {
             <span style="font-weight:600">${data.driver || 'Driver Pool'}</span>
           </div>
           <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Assigned Container</span>
+            <span style="font-family:'JetBrains Mono',monospace;color:#2bd4e8">${data.assigned_container || 'None'}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Destination</span>
+            <span style="font-weight:600;color:#ffb020">${data.destination || 'Depot Bay'}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
             <span style="color:#8a99a8">Fuel Level</span>
             <span style="font-weight:600;color:${(data.fuel_pct || data.fuel) > 30 ? '#00e5a3' : '#ff4d4f'}">${data.fuel_pct || data.fuel}%</span>
           </div>
