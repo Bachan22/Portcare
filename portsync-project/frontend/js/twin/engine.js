@@ -44,7 +44,7 @@ export class TwinEngine {
 
     // 2. Camera
     this.camera = new THREE.PerspectiveCamera(45, width / height, 1, 1200);
-    this.camera.position.set(110, 85, 130);
+    this.camera.position.set(160, 115, 160);
 
     // 3. Renderer with strict budgets
     try {
@@ -78,8 +78,8 @@ export class TwinEngine {
       this.controls.dampingFactor = 0.08;
       this.controls.maxPolarAngle = Math.PI / 2.05; // Prevent camera going under water
       this.controls.minDistance = 15;
-      this.controls.maxDistance = 500;
-      this.controls.target.set(30, 0, 10);
+      this.controls.maxDistance = 600;
+      this.controls.target.set(160, 0, 0);
       this.controls.update();
     }
 

@@ -11,7 +11,7 @@ export class VehicleFleet {
   constructor(scene, assets) {
     this.scene = scene;
     this.assets = assets;
-    this.THREE = window.THREE;
+    this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
     this.berthSpacing = 85;
 
     this.group = new this.THREE.Group();
@@ -39,33 +39,38 @@ export class VehicleFleet {
 
   /**
    * Build smooth CatmullRomCurve3 spline road network across the terminal.
+   * Tracks follow connected road ribbons at uniform y = 0.08.
    */
-  initSplinePaths(dockCount = 4) {
+  initSplinePaths(dockCount = 4, berthSpacing = 80) {
     const THREE = this.THREE;
+    this.berthSpacing = berthSpacing || this.berthSpacing;
     this.roadCurves = [];
+    const totalQuayLength = dockCount * this.berthSpacing;
 
     for (let d = 0; d < dockCount; d++) {
-      const bx = d * this.berthSpacing;
+      const bx = (d + 0.5) * this.berthSpacing;
 
-      // Closed loop for this dock zone: Gate -> Yard -> Crane Loading Stop -> Rail -> Return
+      // Closed loop for this dock zone on the continuous connected road network
       const waypoints = [
-        new THREE.Vector3(-15, 0, -45),              // Terminal Gate Entrance
-        new THREE.Vector3(bx - 20, 0, -45),          // Yard approach lane
-        new THREE.Vector3(bx, 0, -45),               // Warehouse loading bay
-        new THREE.Vector3(bx + 18, 0, -20),          // Transfer curve to quay
-        new THREE.Vector3(bx, 0, 6),                 // Quay crane loading stop!
-        new THREE.Vector3(bx - 18, 0, 6),            // Post-crane outbound lane
-        new THREE.Vector3(bx - 20, 0, -25),          // Quay departure curve
-        new THREE.Vector3(bx, 0, -68),               // Rail siding transfer
-        new THREE.Vector3(bx + 25, 0, -68),          // East rail curve
-        new THREE.Vector3(-10, 0, -60)               // Depot return lane
+        new THREE.Vector3(-35, 0.08, -45),                    // 1. Gate approach
+        new THREE.Vector3(-25, 0.08, -45),                    // 2. West perimeter connector
+        new THREE.Vector3(-25, 0.08, -30),                    // 3. Turn onto Yard distribution road
+        new THREE.Vector3(bx, 0.08, -30),                     // 4. Warehouse loading bay
+        new THREE.Vector3(bx, 0.08, -12),                     // 5. Down Berth cross lane
+        new THREE.Vector3(bx, 0.08, 6),                       // 6. Quay crane loading stop!
+        new THREE.Vector3(bx + 18, 0.08, 6),                  // 7. Post-crane outbound on Quay road
+        new THREE.Vector3(totalQuayLength + 25, 0.08, 6),     // 8. East perimeter turn
+        new THREE.Vector3(totalQuayLength + 25, 0.08, -65),   // 9. East connector to Rail road
+        new THREE.Vector3(bx, 0.08, -65),                     // 10. Rail terminal transfer stop
+        new THREE.Vector3(-25, 0.08, -65),                    // 11. West connector rail junction
+        new THREE.Vector3(-25, 0.08, -45)                     // 12. Approach gate exit
       ];
 
       const curve = new THREE.CatmullRomCurve3(waypoints, true, 'centripetal', 0.2);
       this.roadCurves.push({
         dockIndex: d,
         curve,
-        craneStopT: 0.40 // Parameter t where truck stops under the crane
+        craneStopT: 0.45 // Parameter t where truck stops under the crane at Z = 6
       });
     }
   }
@@ -128,10 +133,11 @@ export class VehicleFleet {
   /**
    * Initialize truck pool (6-10 trucks per dock) and Reach Stackers
    */
-  async initTruckPool(dockCount = 4, trucksPerDock = 7) {
+  async initTruckPool(dockCount = 4, trucksPerDock = 7, berthSpacing = 80) {
     if (this.trucks.length > 0) return;
 
-    this.initSplinePaths(dockCount);
+    this.berthSpacing = berthSpacing || this.berthSpacing;
+    this.initSplinePaths(dockCount, this.berthSpacing);
     const totalTrucks = dockCount * trucksPerDock;
 
     for (let i = 0; i < totalTrucks; i++) {
@@ -147,7 +153,7 @@ export class VehicleFleet {
   initReachStackers(dockCount) {
     const THREE = this.THREE;
     for (let d = 0; d < dockCount; d++) {
-      const bx = d * this.berthSpacing;
+      const bx = (d + 0.5) * this.berthSpacing;
       const stackerGroup = new THREE.Group();
       stackerGroup.name = `reach_stacker_${d}`;
 
@@ -165,7 +171,7 @@ export class VehicleFleet {
       spreader.position.set(6.5, 6.5, 0);
       stackerGroup.add(spreader);
 
-      stackerGroup.position.set(bx + 12, 0, -28);
+      stackerGroup.position.set(bx + 14, 0, -20);
       this.group.add(stackerGroup);
       this.reachStackers.push(stackerGroup);
     }

@@ -24,25 +24,69 @@ export class TwinOrchestrator {
     this.lastSyncTime = performance.now();
     this.lastDatabaseHash = this.computeStateHash(snapshot);
 
-    // Build or update dynamic docks per berth
-    if (this.app.yard && snapshot.berths) {
-      await this.app.yard.buildDocksFromBerths(snapshot.berths);
+    const berths = snapshot.berths || [
+      { id: 'B1', status: 'Vacant' },
+      { id: 'B2', status: 'Occupied', ship: 'MV Narmada' },
+      { id: 'B3', status: 'Maintenance' },
+      { id: 'B4', status: 'Vacant' }
+    ];
+
+    // 1. Build or update continuous land platform & docks
+    if (this.app.yard) {
+      await this.app.yard.buildDocksFromBerths(berths);
+      const spacing = this.app.yard.berthSpacing || 80;
+      if (this.app.fleet) this.app.fleet.berthSpacing = spacing;
+      if (this.app.cranes) this.app.cranes.berthSpacing = spacing;
+      if (this.app.vehicles) this.app.vehicles.berthSpacing = spacing;
+      if (this.app.containers) this.app.containers.berthSpacing = spacing;
     }
 
-    // Initialize pooled trucks (6-10 per dock)
-    if (this.app.vehicles && snapshot.berths) {
-      await this.app.vehicles.initTruckPool(snapshot.berths.length, 7);
+    const spacing = (this.app.yard && this.app.yard.berthSpacing) || 80;
+
+    // 2. Initialize pooled trucks along continuous road network
+    if (this.app.vehicles) {
+      await this.app.vehicles.initTruckPool(berths.length, 7, spacing);
     }
 
-    // Update fleet, cranes, vehicles, containers, yard
-    if (this.app.fleet && snapshot.ships) {
-      await this.app.fleet.updateFleet(snapshot.ships);
+    // 3. Assemble unified ships list from all snapshot keys
+    let shipsList = snapshot.ships && snapshot.ships.length > 0 ? [...snapshot.ships] : [];
+    if (snapshot.dockedShips && Array.isArray(snapshot.dockedShips)) {
+      snapshot.dockedShips.forEach(ds => {
+        if (!shipsList.some(s => s.id === ds.id || s.name === ds.name)) {
+          shipsList.push({
+            id: ds.id || ds.ship_id,
+            name: ds.name || ds.ship_name || ds.id,
+            status: 'Docked',
+            berth_id: ds.berth || ds.berth_id,
+            cargo_type: ds.cargo || ds.cargo_type,
+            priority: ds.priority
+          });
+        }
+      });
+    }
+    if (snapshot.queuedShips && Array.isArray(snapshot.queuedShips)) {
+      snapshot.queuedShips.forEach(qs => {
+        if (!shipsList.some(s => s.id === qs.id || s.name === qs.name)) {
+          shipsList.push({
+            id: qs.id || qs.ship_id,
+            name: qs.name || qs.ship_name || qs.id,
+            status: qs.status || 'Approaching',
+            eta_min: qs.eta || qs.eta_min || 10,
+            priority: qs.priority
+          });
+        }
+      });
+    }
+
+    // 4. Update fleet, cranes, vehicles, containers, yard
+    if (this.app.fleet) {
+      await this.app.fleet.updateFleet(shipsList, berths);
     }
     if (this.app.cranes && snapshot.cranes) {
-      await this.app.cranes.updateCranes(snapshot.cranes, snapshot.berths, snapshot.ships);
+      await this.app.cranes.updateCranes(snapshot.cranes, berths, shipsList);
     }
-    if (this.app.vehicles && snapshot.vehicles) {
-      this.app.vehicles.updateVehicles(snapshot.vehicles, snapshot.dispatches);
+    if (this.app.vehicles && (snapshot.vehicles || snapshot.trucks)) {
+      this.app.vehicles.updateVehicles(snapshot.vehicles || snapshot.trucks, snapshot.dispatches);
     }
     if (this.app.yard && snapshot.warehouses) {
       this.app.yard.updateWarehouses(snapshot.warehouses, 0);
@@ -50,8 +94,8 @@ export class TwinOrchestrator {
     if (this.app.containers && snapshot.trackedContainers) {
       this.app.containers.updateTracked(
         snapshot.trackedContainers,
-        snapshot.berths,
-        snapshot.ships
+        berths,
+        shipsList
       );
     }
   }

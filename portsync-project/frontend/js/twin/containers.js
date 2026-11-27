@@ -67,9 +67,9 @@ export class ContainerManager {
 
     // Populate yard filler stacks across 4 berths (Block 1-4)
     for (let b = 0; b < 4; b++) {
-      const bx = b * this.berthSpacing;
+      const bx = (b + 0.5) * this.berthSpacing;
       for (let r = 0; r < 4; r++) {
-        const z = -24 - (r * 3.6);
+        const z = -20 - (r * 3.6);
         for (let s = 0; s < 5; s++) {
           const x = bx - 14 + (s * 6.5);
           const stackHeight = 2 + Math.floor(Math.random() * 3);
@@ -143,12 +143,12 @@ export class ContainerManager {
     if (stage === 0) {
       // Stage 0: On Ship
       const ship = shipLocMap.get(c.ship_id);
-      if (ship && ship.status === 'Docked' && ship.berth_id) {
-        const bIdx = parseInt(ship.berth_id.replace(/\D/g, '') || '1', 10) - 1;
-        const bx = bIdx * this.berthSpacing;
+      if (ship && ship.status === 'Docked' && (ship.berth_id || ship.berth)) {
+        const bIdx = parseInt(String(ship.berth_id || ship.berth).replace(/\D/g, '') || '1', 10) - 1;
+        const bx = (bIdx + 0.5) * this.berthSpacing;
         const bay = (index % 4) * 6.5;
         const tier = Math.floor((index % 8) / 4) * 2.6;
-        return new THREE.Vector3(bx + bay - 10, 8.5 + tier, 28);
+        return new THREE.Vector3(bx + bay - 10, 8.5 + tier, 29.5);
       } else {
         const bay = (index % 3) * 6.5;
         const tier = Math.floor((index % 6) / 3) * 2.6;
@@ -158,16 +158,16 @@ export class ContainerManager {
       // Stage 1: Quay Apron under crane
       const slot = index % 6;
       const bIdx = Math.floor(index / 6) % 4;
-      const x = bIdx * this.berthSpacing + (slot * 6.4) - 12;
+      const x = (bIdx + 0.5) * this.berthSpacing + (slot * 6.4) - 16;
       return new THREE.Vector3(x, 1.3, 12);
     } else if (stage === 2) {
       // Stage 2: Yard Stacks in Warehouse block
       const whNum = parseInt((c.warehouse_id || 'WH-1').replace(/\D/g, '') || '1', 10) - 1;
-      const bx = whNum * this.berthSpacing;
+      const bx = (whNum + 0.5) * this.berthSpacing;
       const slot = index % 4;
       const row = Math.floor((index % 12) / 4);
       const tier = Math.floor(index / 12) * 2.6;
-      return new THREE.Vector3(bx + (slot * 6.5) - 6, 1.3 + tier, -14 - (row * 3.4));
+      return new THREE.Vector3(bx + (slot * 6.5) - 8, 1.3 + tier, -20 - (row * 3.4));
     } else if (stage === 3) {
       // Stage 3: In Transit on Rail Wagons
       const slot = index % 5;

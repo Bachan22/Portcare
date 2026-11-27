@@ -96,6 +96,8 @@ export class ModelLibrary {
     // Apply orientation corrections if requested
     if (options.rotation) {
       object.rotation.set(options.rotation.x || 0, options.rotation.y || 0, options.rotation.z || 0);
+      object.updateMatrix();
+      object.updateMatrixWorld(true);
       box.setFromObject(object);
       box.getSize(size);
       box.getCenter(center);
@@ -134,13 +136,21 @@ export class ModelLibrary {
 
   /**
    * 1. Get Dock / Quay Base Section.
-   * Real-world dimensions: width ~60m, height ~6m, length ~80m per berth.
+   * Real-world dimensions: length along quay ~80m (X), height ~5m (Y), depth into apron ~45m (Z).
    */
   async getDockBase() {
     const quayNode = await this.getSeparatedNode('Quay');
     if (quayNode) {
       const clone = this.cloneShared(quayNode);
-      return this.normalizeAsset(clone, [60, 6, 80]);
+      // Extra safety: ensure baked water plane mesh0 or mat5 water is hidden
+      clone.traverse(child => {
+        if (child.isMesh) {
+          if (child.name === 'mesh147904597' || (child.material && child.material.name === 'mat5')) {
+            child.visible = false;
+          }
+        }
+      });
+      return this.normalizeAsset(clone, [80, 5, 45], { rotation: { y: Math.PI / 2 } });
     }
 
     console.warn('[ModelLibrary] getDockBase: Falling back to procedural apron geometry.');
@@ -149,13 +159,13 @@ export class ModelLibrary {
 
   /**
    * 2. Get Ship-to-Shore (STS) Quay Crane.
-   * Real-world dimensions: width ~18m, height ~38m, boom length ~35m.
+   * Real-world dimensions: width ~18m (X), height ~38m (Y), boom reach ~35m over water (+Z).
    */
   async getQuayCrane() {
     const craneNode = await this.getSeparatedNode('QuayCrane');
     if (craneNode) {
       const clone = this.cloneShared(craneNode);
-      return this.normalizeAsset(clone, [18, 38, 35]);
+      return this.normalizeAsset(clone, [18, 38, 35], { rotation: { y: Math.PI / 2 } });
     }
 
     console.warn('[ModelLibrary] getQuayCrane: Falling back to procedural crane geometry.');
@@ -164,13 +174,20 @@ export class ModelLibrary {
 
   /**
    * 3. Get Container Vessel Ship Model.
-   * Real-world dimensions: width ~18m, height ~16m, length ~75m.
+   * Real-world dimensions: length ~75m along quay (X), height ~16m (Y), beam ~18m (Z).
    */
   async getShip() {
     const shipNode = await this.getSeparatedNode('Ship');
     if (shipNode) {
       const clone = this.cloneShared(shipNode);
-      return this.normalizeAsset(clone, [18, 16, 75]);
+      clone.traverse(child => {
+        if (child.isMesh) {
+          child.visible = true;
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      return this.normalizeAsset(clone, [75, 16, 18], { rotation: { y: Math.PI / 2 } });
     }
 
     console.warn('[ModelLibrary] getShip: Falling back to procedural lofted vessel.');
@@ -179,13 +196,13 @@ export class ModelLibrary {
 
   /**
    * 4. Get Warehouse Shed.
-   * Real-world dimensions: width ~32m, height ~14m, length ~45m.
+   * Real-world dimensions: width ~36m (X), height ~14m (Y), depth ~28m (Z).
    */
   async getWarehouse() {
     const whNode = await this.getSeparatedNode('Warehouse');
     if (whNode) {
       const clone = this.cloneShared(whNode);
-      return this.normalizeAsset(clone, [32, 14, 45]);
+      return this.normalizeAsset(clone, [36, 14, 28]);
     }
 
     console.warn('[ModelLibrary] getWarehouse: Falling back to procedural warehouse.');

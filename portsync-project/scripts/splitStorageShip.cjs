@@ -30,14 +30,15 @@ const binChunk = buf.subarray(binChunkOffset);
 
 console.log(`GLTF parsed. Nodes: ${gltf.nodes.length}, Meshes: ${gltf.meshes.length}`);
 
-// 18 Baked Containers to be completely removed
+// 18 Baked Containers + 1 Baked Water mesh (mesh 0) to be completely removed
 const bakedContainerIndices = new Set([
   37, 38, 45, 56, 70, 71, 72, 73, 75, 76, 79, 81, 82, 85, 91, 92, 131, 133
 ]);
+const bakedWaterIndices = new Set([0]);
 
-// Classification mapping for all 150 meshes
+// Classification mapping for all 150 meshes (Quay has NO baked water)
 const quayIndices = new Set([
-  0, 1, 2, 3, 4, 5, 6, 7, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 74, 77, 78, 80, 83, 87, 88, 89, 90, 103
+  1, 2, 3, 4, 5, 6, 7, 39, 40, 41, 42, 43, 44, 46, 47, 48, 49, 74, 77, 78, 80, 83, 87, 88, 89, 90, 103
 ]);
 
 const craneIndices = new Set([
@@ -68,7 +69,8 @@ for (let i = 0; i < gltf.nodes.length; i++) {
     !truckIndices.has(i) &&
     !warehouseIndices.has(i) &&
     !shipIndices.has(i) &&
-    !bakedContainerIndices.has(i)
+    !bakedContainerIndices.has(i) &&
+    !bakedWaterIndices.has(i)
   ) {
     unclassified.push(i);
   }
@@ -81,7 +83,8 @@ console.log('Truck meshes:', truckIndices.size);
 console.log('Warehouse meshes:', warehouseIndices.size);
 console.log('Ship meshes:', shipIndices.size);
 console.log('Baked Containers removed:', bakedContainerIndices.size);
-console.log('Total accounted for:', quayIndices.size + craneIndices.size + truckIndices.size + warehouseIndices.size + shipIndices.size + bakedContainerIndices.size);
+console.log('Baked Water removed:', bakedWaterIndices.size);
+console.log('Total accounted for:', quayIndices.size + craneIndices.size + truckIndices.size + warehouseIndices.size + shipIndices.size + bakedContainerIndices.size + bakedWaterIndices.size);
 console.log('Unclassified meshes:', unclassified.length, unclassified);
 
 if (unclassified.length > 0) {

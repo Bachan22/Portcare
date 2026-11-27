@@ -1,6 +1,8 @@
 /**
- * ships.js - Believable Container Vessels with GLB & Procedural Support
- * Docked vessels position dynamically by assigned berth index with zero hardcoded coordinates.
+ * ships.js - Believable Container Vessels with Dynamic Berth Placement
+ * Places ship alongside assigned berth on seaward side of quay edge (Z = 29.5, Y = -0.2).
+ * Correct scale relative to quay slab and STS crane; length parallel to quay face (X axis).
+ * Handles key variations (name, id, ship_id, berth, berth_id) and hides vessels from vacant berths.
  */
 
 import { modelLibrary } from './modelLibrary.js';
@@ -9,8 +11,8 @@ export class ShipFleet {
   constructor(scene, assets) {
     this.scene = scene;
     this.assets = assets;
-    this.THREE = window.THREE;
-    this.berthSpacing = 85;
+    this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
+    this.berthSpacing = 80;
 
     this.group = new this.THREE.Group();
     this.group.name = 'ship_fleet';
@@ -27,8 +29,6 @@ export class ShipFleet {
     this.bootTopMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.superstructureMat = new THREE.MeshLambertMaterial({ color: 0xedf2f7 });
     this.funnelMat = new THREE.MeshLambertMaterial({ color: 0x1f7a8c });
-    this.navPortMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
-    this.navStbdMat = new THREE.MeshBasicMaterial({ color: 0x22ff44 });
     this.wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
   }
 
@@ -37,16 +37,22 @@ export class ShipFleet {
     const shipGroup = new THREE.Group();
     shipGroup.name = `vessel_${shipData.id}`;
 
-    // 1. Try separated Ship GLB from modelLibrary
+    // 1. Try separated Ship GLB from modelLibrary (normalized to [75, 16, 18] parallel to quay)
     const glbShip = await modelLibrary.getShip();
     if (glbShip) {
+      glbShip.traverse(child => {
+        if (child.isMesh) {
+          child.visible = true;
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
       shipGroup.add(glbShip);
     } else {
-      // Procedural lofted container vessel fallback
-      const cCount = Math.max(4, shipData.container_count || 6);
-      const length = 56 + Math.min(30, cCount * 2.2);
-      const beam = 16.5;
-      const depth = 8.5;
+      // Procedural lofted container vessel fallback (length 75m along X, beam 18m along Z)
+      const length = 75;
+      const beam = 18;
+      const depth = 9;
 
       const hullUpper = new THREE.Mesh(new THREE.BoxGeometry(length, depth * 0.5, beam), this.hullTopMat);
       hullUpper.position.set(0, depth * 0.25, 0);
@@ -65,41 +71,42 @@ export class ShipFleet {
       const boot = new THREE.Mesh(new THREE.BoxGeometry(length + 0.1, 0.4, beam + 0.1), this.bootTopMat);
       shipGroup.add(boot);
 
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(10, 11, beam * 0.75), this.superstructureMat);
-      bridge.position.set(-length * 0.36, depth * 0.5 + 5.5, 0);
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(11, 12, beam * 0.75), this.superstructureMat);
+      bridge.position.set(-length * 0.35, depth * 0.5 + 6, 0);
       bridge.castShadow = true;
       shipGroup.add(bridge);
 
-      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 6.5, 8), this.funnelMat);
-      funnel.position.set(-length * 0.36 - 7, depth * 0.5 + 6.5, 0);
+      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 7, 8), this.funnelMat);
+      funnel.position.set(-length * 0.35 - 7, depth * 0.5 + 7, 0);
       shipGroup.add(funnel);
     }
 
-    // Dynamic Vessel Nameplate
-    const nameTex = this.assets.createShipNameTexture(shipData.name);
-    const nameGeom = new THREE.PlaneGeometry(8, 2);
+    // Dynamic Vessel Nameplate (both sides of hull)
+    const vesselName = shipData.name || shipData.ship_name || shipData.id || 'MV Cargo';
+    const nameTex = this.assets.createShipNameTexture(vesselName);
+    const nameGeom = new THREE.PlaneGeometry(10, 2.5);
     const nameMat = new THREE.MeshBasicMaterial({ map: nameTex, transparent: true });
 
     const portName = new THREE.Mesh(nameGeom, nameMat);
-    portName.position.set(18, 2.8, 8.5);
+    portName.position.set(18, 3.2, 9.2);
     shipGroup.add(portName);
 
     const stbdName = new THREE.Mesh(nameGeom, nameMat);
     stbdName.rotation.y = Math.PI;
-    stbdName.position.set(18, 2.8, -8.5);
+    stbdName.position.set(18, 3.2, -9.2);
     shipGroup.add(stbdName);
 
     // Wake mesh for moving vessel
     const wakeGeom = new THREE.PlaneGeometry(80, 26);
     wakeGeom.rotateX(-Math.PI / 2);
     const wake = new THREE.Mesh(wakeGeom, this.wakeMat);
-    wake.position.set(-35, -0.4, 0);
+    wake.position.set(-40, -0.4, 0);
     wake.visible = false;
     shipGroup.add(wake);
 
     return {
       id: shipData.id,
-      name: shipData.name,
+      name: vesselName,
       group: shipGroup,
       data: shipData,
       wake,
@@ -110,17 +117,61 @@ export class ShipFleet {
     };
   }
 
-  async updateFleet(shipsData) {
+  async updateFleet(shipsData, berthsData) {
     const activeIds = new Set();
+    const ships = Array.isArray(shipsData) ? [...shipsData] : [];
 
-    for (const s of (shipsData || [])) {
-      activeIds.add(s.id);
+    // 1. Cross-reference with live berths to guarantee docked vessels show up
+    if (berthsData && Array.isArray(berthsData)) {
+      berthsData.forEach((b, i) => {
+        const isOccupied = (b.status === 'Occupied');
+        const shipName = b.ship && b.ship !== '-' ? b.ship : (b.ship_id && b.ship_id !== '-' ? b.ship_id : null);
 
-      let shipObj = this.ships.get(s.id);
+        if (isOccupied && shipName) {
+          let found = ships.find(s => s.name === shipName || s.id === shipName || s.ship_name === shipName || s.ship_id === shipName);
+          if (!found) {
+            found = {
+              id: b.ship_id || `SHP-${i + 1}`,
+              name: shipName,
+              status: 'Docked',
+              berth_id: b.id
+            };
+            ships.push(found);
+          } else {
+            found.status = 'Docked';
+            found.berth_id = b.id;
+          }
+        }
+      });
+    }
+
+    // 2. Filter to active ships and update positions
+    for (const s of ships) {
+      const shipId = s.id || s.ship_id || s.name;
+      if (!shipId) continue;
+
+      // Handle key aliases
+      s.id = shipId;
+      s.name = s.name || s.ship_name || shipId;
+      s.berth_id = s.berth_id || s.berth || null;
+
+      // If marked docked, check that its assigned berth is actually occupied
+      if (s.status === 'Docked') {
+        if (berthsData && Array.isArray(berthsData)) {
+          const b = berthsData.find(b => b.id === s.berth_id);
+          if (b && b.status !== 'Occupied') {
+            continue; // Berth not occupied - do not show docked ship
+          }
+        }
+      }
+
+      activeIds.add(shipId);
+
+      let shipObj = this.ships.get(shipId);
       if (!shipObj) {
         shipObj = await this.createShipMesh(s);
         this.group.add(shipObj.group);
-        this.ships.set(s.id, shipObj);
+        this.ships.set(shipId, shipObj);
 
         const initial = this.calculateShipTargetPos(s);
         shipObj.group.position.copy(initial);
@@ -133,7 +184,7 @@ export class ShipFleet {
       shipObj.docked = (s.status === 'Docked');
     }
 
-    // Remove departed ships
+    // 3. Remove departed ships
     for (const [id, shipObj] of this.ships.entries()) {
       if (!activeIds.has(id)) {
         this.group.remove(shipObj.group);
@@ -146,22 +197,24 @@ export class ShipFleet {
     const THREE = this.THREE;
     const status = s.status;
 
-    if (status === 'Docked' && s.berth_id) {
-      // Positioned dynamically by assigned berth index
-      const bIdx = parseInt(s.berth_id.replace(/\D/g, '') || '1', 10) - 1;
-      const bx = bIdx * this.berthSpacing;
-      return new THREE.Vector3(bx, 0, 31);
+    if (status === 'Docked') {
+      const berthId = s.berth_id || s.berth || 'B1';
+      const bIdx = Math.max(0, parseInt(String(berthId).replace(/\D/g, '') || '1', 10) - 1);
+      // Center of berth slab i along X
+      const bx = (bIdx + 0.5) * this.berthSpacing;
+      // Positioned alongside the berth on seaward side of quay edge (quay edge at Z = 20, ship center at Z = 29.5)
+      return new THREE.Vector3(bx, -0.2, 29.5);
     } else if (status === 'Waiting approval') {
-      const hash = Math.abs(this.hashCode(s.name));
+      const hash = Math.abs(this.hashCode(s.name || s.id));
       const ax = 70 + (hash % 160);
-      const az = 160 + ((hash >> 4) % 60);
-      return new THREE.Vector3(ax, 0, az);
+      const az = 170 + ((hash >> 4) % 60);
+      return new THREE.Vector3(ax, -0.2, az);
     } else if (status === 'Approaching') {
       const eta = Math.max(1, s.eta_min || s.eta || 10);
-      const dist = Math.min(280, eta * 25);
-      return new THREE.Vector3(300 + dist, 0, 240);
+      const dist = Math.min(260, eta * 22);
+      return new THREE.Vector3(260 + dist, -0.2, 220);
     } else {
-      return new THREE.Vector3(-180, 0, 250);
+      return new THREE.Vector3(-160, -0.2, 240);
     }
   }
 
@@ -184,15 +237,18 @@ export class ShipFleet {
       } else {
         shipObj.wake.visible = false;
         if (shipObj.docked) {
+          // Docked parallel to quay edge (heading 0)
           shipObj.group.rotation.set(0, 0, 0);
         }
       }
 
       if (shipObj.docked) {
-        pos.y = Math.sin(timeSec * 1.5 + shipObj.bobOffset) * 0.12;
+        // Subtle harbour water bobbing while tied to berth
+        pos.y = -0.2 + Math.sin(timeSec * 1.5 + shipObj.bobOffset) * 0.12;
         shipObj.group.rotation.z = Math.sin(timeSec * 1.2 + shipObj.bobOffset) * 0.008;
       } else {
-        pos.y = Math.sin(timeSec * 1.6 + shipObj.bobOffset) * 0.45;
+        // Offshore open sea pitch and roll
+        pos.y = -0.2 + Math.sin(timeSec * 1.6 + shipObj.bobOffset) * 0.45;
         shipObj.group.rotation.x = Math.cos(timeSec * 1.1 + shipObj.bobOffset) * 0.02;
         shipObj.group.rotation.z = Math.sin(timeSec * 1.3 + shipObj.bobOffset) * 0.025;
       }
@@ -223,5 +279,15 @@ export class ShipFleet {
 
   dispose() {
     this.scene.remove(this.group);
+    this.ships.forEach(s => {
+      s.group.traverse(c => {
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) {
+          if (Array.isArray(c.material)) c.material.forEach(m => m.dispose());
+          else c.material.dispose();
+        }
+      });
+    });
+    this.ships.clear();
   }
 }

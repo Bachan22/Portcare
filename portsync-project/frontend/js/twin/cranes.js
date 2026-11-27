@@ -10,7 +10,7 @@ export class CraneFleet {
   constructor(scene, assets) {
     this.scene = scene;
     this.assets = assets;
-    this.THREE = window.THREE;
+    this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
     this.berthSpacing = 85;
 
     this.group = new this.THREE.Group();
@@ -117,9 +117,9 @@ export class CraneFleet {
     beacon.position.set(0, 36, 4);
     craneGroup.add(beacon);
 
-    // Position dynamically by berth index (X = index * berthSpacing)
-    const berthX = index * this.berthSpacing;
-    craneGroup.position.set(berthX, 0, 0);
+    // Position dynamically aligned with berth center along quay
+    const berthX = (index + 0.5) * this.berthSpacing;
+    craneGroup.position.set(berthX, 0, 10);
 
     return {
       id: craneData.id,

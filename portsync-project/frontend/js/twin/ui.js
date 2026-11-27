@@ -134,24 +134,24 @@ export class TwinUI {
 
     switch (preset) {
       case 'overview':
-        cam.position.set(130, 95, 140);
-        ctrl.target.set(30, 0, 10);
+        cam.position.set(160, 115, 160);
+        ctrl.target.set(160, 0, 0);
         break;
       case 'quay':
-        cam.position.set(70, 32, 55);
-        ctrl.target.set(70, 8, 20);
+        cam.position.set(160, 32, 62);
+        ctrl.target.set(160, 8, 20);
         break;
       case 'yard':
-        cam.position.set(90, 40, -10);
-        ctrl.target.set(80, 0, -40);
+        cam.position.set(160, 50, -10);
+        ctrl.target.set(160, 0, -35);
         break;
       case 'rail':
-        cam.position.set(180, 28, -50);
+        cam.position.set(160, 32, -45);
         ctrl.target.set(160, 0, -75);
         break;
       case 'topdown':
-        cam.position.set(130, 190, 0.1);
-        ctrl.target.set(130, 0, 0);
+        cam.position.set(160, 220, 0.1);
+        ctrl.target.set(160, 0, -25);
         break;
     }
     ctrl.update();
