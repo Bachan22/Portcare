@@ -104,6 +104,17 @@ export class ShipFleet {
     wake.visible = false;
     shipGroup.add(wake);
 
+    // Measure actual bounding box and half-beam of hull (exclude wake)
+    const bBox = new THREE.Box3();
+    shipGroup.children.forEach(child => {
+      if (child !== wake) {
+        bBox.expandByObject(child);
+      }
+    });
+    const halfBeam = Math.max(Math.abs(bBox.min.z), Math.abs(bBox.max.z));
+    const effectiveHalfBeam = (halfBeam > 0 && halfBeam < 12) ? halfBeam : (glbShip ? 8.3 : 9.0);
+    shipData.halfBeam = effectiveHalfBeam;
+
     return {
       id: shipData.id,
       name: vesselName,
@@ -113,7 +124,8 @@ export class ShipFleet {
       currentPos: new THREE.Vector3(),
       targetPos: new THREE.Vector3(),
       docked: false,
-      bobOffset: Math.random() * Math.PI * 2
+      bobOffset: Math.random() * Math.PI * 2,
+      halfBeam: effectiveHalfBeam
     };
   }
 
@@ -202,8 +214,18 @@ export class ShipFleet {
       const bIdx = Math.max(0, parseInt(String(berthId).replace(/\D/g, '') || '1', 10) - 1);
       // Center of berth slab i along X
       const bx = (bIdx + 0.5) * this.berthSpacing;
-      // Positioned alongside the berth on seaward side of quay edge (quay edge at Z = 20, ship center at Z = 29.5)
-      return new THREE.Vector3(bx, -0.2, 29.5);
+      // Dynamic seaward Z placement with realistic fender gap:
+      // Quay edge is at Z = 20.0; ship center Z = quayEdge + shipHalfBeam + fenderMargin
+      const shipObj = this.ships.get(s.id || s.ship_id || s.name);
+      let halfBeam = 8.3;
+      if (shipObj && shipObj.halfBeam) {
+        halfBeam = shipObj.halfBeam;
+      } else if (s.halfBeam) {
+        halfBeam = s.halfBeam;
+      }
+      const fenderMargin = 1.2; // 1.2m fender clearance from quay wall face (no overlap)
+      const targetZ = 20.0 + halfBeam + fenderMargin;
+      return new THREE.Vector3(bx, -0.2, targetZ);
     } else if (status === 'Waiting approval') {
       const hash = Math.abs(this.hashCode(s.name || s.id));
       const ax = 70 + (hash % 160);
@@ -270,14 +292,14 @@ export class ShipFleet {
 
   /**
    * Get world-space deck bounding box for a given vessel.
-   * Vessel cargo hold spans X: [-18.0, +24.0], Z: [-5.2, +5.2], Y: [deckTop, deckTop + 14]
+   * Vessel cargo hold spans X: [-18.0, +22.0], Z: [-4.8, +4.8], Y: [deckTop, deckTop + 14]
    */
   getDeckBoundingBox(shipObj) {
     const THREE = this.THREE;
     const center = shipObj && shipObj.group ? shipObj.group.position : (shipObj.currentPos || new THREE.Vector3());
     return new THREE.Box3(
-      new THREE.Vector3(center.x - 18.0, center.y + 3.4, center.z - 5.2),
-      new THREE.Vector3(center.x + 24.0, center.y + 16.0, center.z + 5.2)
+      new THREE.Vector3(center.x - 18.0, center.y + 3.4, center.z - 4.8),
+      new THREE.Vector3(center.x + 22.0, center.y + 16.0, center.z + 4.8)
     );
   }
 

@@ -166,15 +166,17 @@ export class VehicleFleet {
     bedContainerGroup.add(contMesh);
 
     bedContainerGroup.position.set(0, 0.8, -1.2);
+    bedContainerGroup.rotation.set(0, 0, 0);
     bedContainerGroup.visible = false;
     truckGroup.add(bedContainerGroup);
 
-    // Initial parking spot position
+    // Initial parking spot position (elevation strictly 0.08m, yaw 0, zero pitch/roll)
     const truckIdNum = parseInt(vehicleData.id.replace(/\D/g, '') || '101', 10);
     const parkIdx = truckIdNum % 8;
     const parkX = -32 + (parkIdx % 4) * 8;
     const parkZ = -52 - Math.floor(parkIdx / 4) * 8;
     truckGroup.position.set(parkX, 0.08, parkZ);
+    truckGroup.rotation.set(0, 0, 0);
 
     return {
       id: vehicleData.id,
@@ -376,8 +378,10 @@ export class VehicleFleet {
       if (tObj.stopTimer > 0) {
         tObj.stopTimer -= effectiveDt;
         tObj.currentSpeed = 0;
-        // Gentle engine idle vibration while loading
-        tObj.group.position.y = 0.08 + Math.sin(timeSec * 25) * 0.015;
+        // Engine idle on road surface (elevation 0.08m +/- 0.005m, zero pitch/roll)
+        tObj.group.position.y = 0.08 + Math.sin(timeSec * 25) * 0.004;
+        tObj.group.rotation.x = 0;
+        tObj.group.rotation.z = 0;
         continue;
       }
 
@@ -392,7 +396,7 @@ export class VehicleFleet {
 
         if (dist < 14.0) {
           // Check if other truck is ahead in our travel direction
-          const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(tObj.group.quaternion);
+          const forward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), tObj.group.rotation.y);
           const toOther = new THREE.Vector3(dX, 0, dZ).normalize();
           const dot = forward.dot(toOther);
 
@@ -423,14 +427,25 @@ export class VehicleFleet {
 
         tObj.group.position.set(pos.x, 0.08, pos.z);
 
-        // Smooth heading orientation along road tangent
+        // Yaw-only orientation on horizontal XZ plane with shortest-path angular smoothing
         if (tangent) {
-          const heading = Math.atan2(tangent.x, tangent.z);
-          tObj.group.rotation.y = heading - Math.PI / 2;
+          const targetYaw = Math.atan2(tangent.x, tangent.z);
+          let diff = targetYaw - tObj.group.rotation.y;
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff)); // Shortest angular distance [-PI, PI]
+          tObj.group.rotation.y += diff * Math.min(1, effectiveDt * 6.0);
         }
+
+        // Strict enforcement: ZERO pitch, ZERO roll
+        tObj.group.rotation.x = 0;
+        tObj.group.rotation.z = 0;
 
         // Pulse beacon while on active run
         tObj.beacon.visible = (Math.sin(timeSec * 6) > 0);
+      } else {
+        // Enforce level orientation when stopped
+        tObj.group.position.y = 0.08;
+        tObj.group.rotation.x = 0;
+        tObj.group.rotation.z = 0;
       }
     }
   }

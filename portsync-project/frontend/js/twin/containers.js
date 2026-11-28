@@ -123,6 +123,14 @@ export class ContainerManager {
       if (s.ship_id) shipLocMap.set(s.ship_id, s);
     });
 
+    // Also include live fleet 3D ship objects if available
+    if (this.app && this.app.fleet && this.app.fleet.ships) {
+      for (const [id, sObj] of this.app.fleet.ships.entries()) {
+        if (sObj.name) shipLocMap.set(sObj.name, sObj);
+        if (sObj.id) shipLocMap.set(sObj.id, sObj);
+      }
+    }
+
     // Reset onboard container slot counter per ship
     this.shipSlotCounts = new Map();
     this.shipDeckInstances = new Map(); // shipId -> [Vector3 positions]
@@ -170,7 +178,9 @@ export class ContainerManager {
     } else if (ship.status === 'Docked' && (ship.berth_id || ship.berth)) {
       const bIdx = parseInt(String(ship.berth_id || ship.berth).replace(/\D/g, '') || '1', 10) - 1;
       const bx = (bIdx + 0.5) * this.berthSpacing;
-      shipCenter = new THREE.Vector3(bx, -0.2, 29.5);
+      const halfBeam = ship.halfBeam || 8.3;
+      const shipZ = 20.0 + halfBeam + 1.2; // 1.2m fender gap outside quay edge at Z = 20
+      shipCenter = new THREE.Vector3(bx, -0.2, shipZ);
     } else if (ship.x !== undefined && ship.z !== undefined) {
       shipCenter = new THREE.Vector3(ship.x, ship.y || -0.2, ship.z);
     } else {
@@ -180,31 +190,58 @@ export class ContainerManager {
 
     // 1. Deck bounding box limits:
     // Vessel length = 76m along X, beam = 16.6m along Z.
-    // Usable cargo hold deck spans X in [-18.0, +24.0] (ahead of bridge, before bow),
-    // and Z in [-5.2, +5.2] (inside hull walls with safe coaming margin).
+    // Usable cargo hold deck spans X in [-18.0, +22.0] (ahead of bridge, before bow),
+    // and Z in [-4.8, +4.8] (inside hull walls with safe coaming margin).
     const deckMinX = shipCenter.x - 18.0;
-    const deckMaxX = shipCenter.x + 24.0;
-    const deckMinZ = shipCenter.z - 5.2;
-    const deckMaxZ = shipCenter.z + 5.2;
+    const deckMaxX = shipCenter.x + 22.0;
+    const deckMinZ = shipCenter.z - 4.8;
+    const deckMaxZ = shipCenter.z + 4.8;
 
-    // 2. Compute bay x row x tier slot
-    const bay = slotIndex % 6;
-    const row = Math.floor(slotIndex / 6) % 3;
-    const tier = Math.floor(slotIndex / 18);
+    // 2. Compute bay x row x tier slot accounting for hull narrowing:
+    // - Bay 0 (stern, localX = -12): 2 rows (localZ = -1.3, +1.3)
+    // - Bays 1, 2, 3 (midships parallel body, localX = -6, 0, +6): 3 rows (localZ = -2.6, 0, +2.6)
+    // - Bay 4 (bow, localX = +12): 2 rows (localZ = -1.3, +1.3)
+    // Total 13 slots per tier.
+    const tier = Math.floor(slotIndex / 13);
+    const subIdx = slotIndex % 13;
 
-    const localX = -15.0 + (bay * 6.0); // Spans -15.0m to +15.0m
-    const localZ = -2.6 + (row * 2.6);  // Spans -2.6m to +2.6m
+    let localX, localZ;
+    if (subIdx < 2) {
+      // Bay 0 (stern, 2 rows)
+      localX = -12.0;
+      localZ = (subIdx === 0) ? -1.3 : 1.3;
+    } else if (subIdx < 11) {
+      // Bays 1, 2, 3 (midships, 3 rows each = 9 slots)
+      const midIdx = subIdx - 2;
+      const bay = Math.floor(midIdx / 3); // 0, 1, 2 -> X: -6, 0, +6
+      const row = midIdx % 3; // 0, 1, 2 -> Z: -2.6, 0, +2.6
+      localX = -6.0 + (bay * 6.0);
+      localZ = -2.6 + (row * 2.6);
+    } else {
+      // Bay 4 (bow, 2 rows = 2 slots)
+      const bowIdx = subIdx - 11;
+      localX = 12.0;
+      localZ = (bowIdx === 0) ? -1.3 : 1.3;
+    }
+
     const localY = 3.6 + 1.3 + (tier * 2.6); // Deck surface (3.6) + half container height (1.3)
 
     let slotX = shipCenter.x + localX;
     let slotY = shipCenter.y + localY;
     let slotZ = shipCenter.z + localZ;
 
-    // 3. HARD CLAMP / ASSERT: If any slot falls outside deck bounds, clamp and warn
-    if (slotX < deckMinX || slotX > deckMaxX || slotZ < deckMinZ || slotZ > deckMaxZ) {
+    // 3. HARD CLAMP / ASSERT: If any slot corner falls outside deck bounds, clamp and warn
+    // Container half-extents: hX = 3.03, hZ = 1.22, hY = 1.30 with 0.5m coaming margin
+    const margin = 0.5;
+    const safeMinX = deckMinX + 3.03 + margin;
+    const safeMaxX = deckMaxX - 3.03 - margin;
+    const safeMinZ = deckMinZ + 1.22 + margin;
+    const safeMaxZ = deckMaxZ - 1.22 - margin;
+
+    if (slotX < safeMinX || slotX > safeMaxX || slotZ < safeMinZ || slotZ > safeMaxZ) {
       console.warn(`[Container Clamped] Container ${c ? c.id : slotIndex} at (${slotX.toFixed(1)}, ${slotZ.toFixed(1)}) falls outside deck bounds of ${ship.name || ship.id} [X: ${deckMinX.toFixed(1)}..${deckMaxX.toFixed(1)}, Z: ${deckMinZ.toFixed(1)}..${deckMaxZ.toFixed(1)}]. Clamping inside deck footprint.`);
-      slotX = Math.max(deckMinX + 2.0, Math.min(deckMaxX - 2.0, slotX));
-      slotZ = Math.max(deckMinZ + 1.3, Math.min(deckMaxZ - 1.3, slotZ));
+      slotX = Math.max(safeMinX, Math.min(safeMaxX, slotX));
+      slotZ = Math.max(safeMinZ, Math.min(safeMaxZ, slotZ));
     }
 
     const finalPos = new THREE.Vector3(slotX, slotY, slotZ);

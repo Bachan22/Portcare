@@ -113,15 +113,18 @@ export class PortYard {
       // (a) Berth Quay Slab from modelLibrary
       const glbDock = await modelLibrary.getDockBase();
       if (glbDock) {
-        // Seaward edge of slab aligns exactly with Z = 20
-        glbDock.position.set(bx, 0, 20 - slabDepth / 2);
+        // Measure dock top to guarantee walking surface top is strictly flush at y = 0
+        const dockBBox = new THREE.Box3().setFromObject(glbDock);
+        const topY = dockBBox.max.y;
+        // Seaward edge of slab aligns exactly with Z = 20, top flush at y = 0
+        glbDock.position.set(bx, -topY, 20 - slabDepth / 2);
         dockGroup.add(glbDock);
       } else {
-        // Fallback procedural apron block touching adjacent slabs
+        // Fallback procedural apron block touching adjacent slabs (flush at y = 0)
         const apronGeom = new THREE.PlaneGeometry(slabLength, slabDepth);
         apronGeom.rotateX(-Math.PI / 2);
         const apron = new THREE.Mesh(apronGeom, this.assets.materials.concreteApron);
-        apron.position.set(bx, 0.02, 20 - slabDepth / 2);
+        apron.position.set(bx, 0.0, 20 - slabDepth / 2);
         apron.receiveShadow = true;
         dockGroup.add(apron);
       }
@@ -142,7 +145,7 @@ export class PortYard {
       bGeom.rotateX(-Math.PI / 2);
       const bMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
       const bMesh = new THREE.Mesh(bGeom, bMat);
-      bMesh.position.set(bx, 0.1, 14);
+      bMesh.position.set(bx, 0.05, 14);
       dockGroup.add(bMesh);
 
       // (c) Warehouse Shed behind this Berth

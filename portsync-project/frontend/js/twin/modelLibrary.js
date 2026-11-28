@@ -107,8 +107,9 @@ export class ModelLibrary {
     box.getSize(size);
     box.getCenter(center);
 
-    // 3. Offset pivot so base center is at (0, 0, 0)
-    object.position.set(-center.x, -box.min.y, -center.z);
+    // 3. Offset pivot so base center is at (0, 0, 0) (or top at 0 if alignTop is requested)
+    const yOffset = opts.alignTop ? -box.max.y : -box.min.y;
+    object.position.set(-center.x, yOffset, -center.z);
     wrapper.add(object);
 
     // 4. Calculate ONE strict uniform scale factor
@@ -149,14 +150,17 @@ export class ModelLibrary {
       const clone = this.cloneShared(quayNode);
       clone.traverse(child => {
         if (child.isMesh) {
-          // Hide duplicate platform slab (mesh190893547), water meshes (mesh147904597),
+          // Hide duplicate platform slab (group190893547 / mat15 / mat16 / mat17), water meshes (group147904597),
           // and any cyan/blue translucent baked geometry (mat5, mat3, or transparent)
+          const name = child.name || '';
+          const matName = child.material ? child.material.name : '';
           if (
-            child.name === 'mesh147904597' ||
-            child.name === 'mesh190893547' ||
+            name.includes('147904597') ||
+            name.includes('190893547') ||
+            matName === 'mat15' ||
+            matName === 'mat5' ||
+            matName === 'mat3' ||
             (child.material && (
-              child.material.name === 'mat5' ||
-              child.material.name === 'mat3' ||
               child.material.transparent ||
               (child.material.color && child.material.color.getHex() === 0x2bd4e8)
             ))
@@ -165,8 +169,8 @@ export class ModelLibrary {
           }
         }
       });
-      // Normalize remaining quay surface details so base rests exactly at y = 0
-      return this.normalizeAsset(clone, { targetLength: 80.0, rotation: { y: Math.PI / 2 } });
+      // Normalize remaining quay surface details so top rests flush at y = 0
+      return this.normalizeAsset(clone, { targetLength: 80.0, rotation: { y: Math.PI / 2 }, alignTop: true });
     }
 
     console.warn('[ModelLibrary] getDockBase: Falling back to procedural apron geometry.');
@@ -228,12 +232,14 @@ export class ModelLibrary {
   /**
    * 5. Get Terminal Tractor / Truck.
    * Real-world dimensions: uniform scale with length = 9.2m (no pancaking).
+   * Aligns raw GLB so cab leads towards +Z (forward) with wheels bottom at y = 0.
    */
   async getTruck() {
     const truckNode = await this.getSeparatedNode('Truck');
     if (truckNode) {
       const clone = this.cloneShared(truckNode);
-      return this.normalizeAsset(clone, { targetLength: 9.2 });
+      // Raw GLB truck has cab facing -Z; rotate 180 deg around Y so cab leads towards +Z
+      return this.normalizeAsset(clone, { targetLength: 9.2, rotation: { y: Math.PI } });
     }
 
     console.warn('[ModelLibrary] getTruck: Falling back to procedural tractor.');

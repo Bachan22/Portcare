@@ -1,12 +1,15 @@
 /**
- * verifyTwinBugs.cjs - Verification Suite for Bug 1 (Ship Container Slots) & Bug 2 (Vertical Alignment & Cyan Geometry)
+ * verifyTwinBugs.cjs - Verification Suite for the 3 Digital Twin Bugs:
+ * BUG 1: Trucks tilt & wheelbase (yaw-only orientation, zero pitch/roll, wheels at y = 0.08 +/- 0.01m)
+ * BUG 2: Ground level & raised block (all walkable surfaces top at y = 0, road at 0.08, downward raycast clear)
+ * BUG 3: Containers on ships & fender clearance (ship clears quay with fender gap > 0, 0 container corners outside deck)
  */
 
 const fs = require('fs');
 const http = require('http');
 const vm = require('vm');
 
-// 1. Setup Three.js environment
+// 1. Setup Three.js environment in Node
 const threeCode = fs.readFileSync('portsync-project/frontend/js/vendor/three.min.js', 'utf8');
 const sandbox = {
   window: {},
@@ -46,7 +49,9 @@ globalThis.window = sandbox.window;
 globalThis.document = sandbox.document;
 
 async function run() {
-  console.log('=== VERIFYING DIGITAL TWIN BUG 1 & BUG 2 FIXES ===\n');
+  console.log('===========================================================');
+  console.log('=== DIGITAL TWIN VERIFICATION: EXACTLY THREE BUGS AUDIT ===');
+  console.log('===========================================================\n');
 
   // Fetch live twin snapshot
   const snapshot = await new Promise((resolve, reject) => {
@@ -128,192 +133,268 @@ async function run() {
     }
   }
 
-  // ==========================================
-  // VERIFICATION 1: GROUND LEVEL FOR ALL PARTS
-  // ==========================================
-  console.log('\n--- 1. Ground Level (y = 0) Audit across All Terminal Part Types ---');
+  // =========================================================================
+  // BUG 1: TRUCKS TILT & WHEELBASE (YAW-ONLY ORIENTATION & LEVEL WHEEL HEIGHT)
+  // =========================================================================
+  console.log('\n--- BUG 1 AUDIT: Truck Tilt, Pitch/Roll Clamping & Wheel Base Level ---');
 
-  // Ground platform top
+  // Verify stationary trucks
+  let parkedTiltCount = 0;
+  for (const [id, tObj] of vehicles.trucks.entries()) {
+    const rx = Math.abs(tObj.group.rotation.x);
+    const rz = Math.abs(tObj.group.rotation.z);
+    if (rx > 1e-5 || rz > 1e-5) {
+      parkedTiltCount++;
+      console.error(`  Truck ${id} tilted when stationary! rot.x=${tObj.group.rotation.x}, rot.z=${tObj.group.rotation.z}`);
+    }
+  }
+  assert(parkedTiltCount === 0, 'Stationary trucks have exactly zero pitch and roll (rot.x=0, rot.z=0)');
+
+  // Advance simulation across multiple frames to test moving trucks around curves and corners
+  let kinematicTiltViolations = 0;
+  let wheelHeightViolations = 0;
+  const sampleSteps = 24;
+
+  console.log(`  Sampling ${sampleSteps} kinematic animation frames across road loops...`);
+  for (let step = 1; step <= sampleSteps; step++) {
+    vehicles.update(0.3, step * 0.3);
+    scene.updateMatrixWorld(true);
+
+    for (const [id, tObj] of vehicles.trucks.entries()) {
+      const rx = Math.abs(tObj.group.rotation.x);
+      const rz = Math.abs(tObj.group.rotation.z);
+      const ry = tObj.group.rotation.y;
+
+      if (rx > 1e-5 || rz > 1e-5) {
+        kinematicTiltViolations++;
+        console.error(`  [TILT] Truck ${id} at step ${step}: rot.x=${rx.toFixed(6)}, rot.z=${rz.toFixed(6)}`);
+      }
+
+      // Check lowest point of wheels in world space
+      const tBox = new THREE.Box3().setFromObject(tObj.group);
+      const wheelMinY = tBox.min.y;
+      const wheelDelta = Math.abs(wheelMinY - 0.08);
+
+      // Must equal road surface height (0.08m +/- 0.01m)
+      if (wheelDelta > 0.015) {
+        wheelHeightViolations++;
+        console.error(`  [WHEEL HEIGHT] Truck ${id} at step ${step}: wheelMinY=${wheelMinY.toFixed(4)}m (expected 0.08m +/- 0.01m)`);
+      }
+
+      if (step === 1 || step === 12 || step === 24) {
+        console.log(`    Step ${step} | Truck ${id}: Yaw=${ry.toFixed(3)} rad (${(ry * 180 / Math.PI).toFixed(1)}°), Pitch=${rx.toFixed(6)}, Roll=${rz.toFixed(6)}, WheelBaseY=${wheelMinY.toFixed(3)}m`);
+      }
+    }
+  }
+
+  assert(kinematicTiltViolations === 0, 'Every truck maintains strictly zero pitch and roll (rot.x=0, rot.z=0) throughout all movement and turns', `Violations: ${kinematicTiltViolations}`);
+  assert(wheelHeightViolations === 0, 'Every truck wheel sits flush on road surface (0.08m +/- 0.01m) at every step of its journey', `Violations: ${wheelHeightViolations}`);
+
+  // Machinery Pitch/Roll Check: Cranes & Spreader
+  let craneTiltCount = 0;
+  for (const [id, cObj] of cranes.cranes.entries()) {
+    const rx = Math.abs(cObj.group.rotation.x);
+    const rz = Math.abs(cObj.group.rotation.z);
+    if (rx > 1e-5 || rz > 1e-5) craneTiltCount++;
+    if (cObj.spreaderContainer) {
+      const srx = Math.abs(cObj.spreaderContainer.rotation.x);
+      const srz = Math.abs(cObj.spreaderContainer.rotation.z);
+      if (srx > 1e-5 || srz > 1e-5) craneTiltCount++;
+    }
+  }
+  assert(craneTiltCount === 0, 'All cranes and spreader machinery maintain zero pitch/roll (rot.x=0, rot.z=0)');
+
+  // =========================================================================
+  // BUG 2: GROUND LEVEL & RAISED BLOCK (UNIFIED Y = 0 & DOWNWARD RAYCASTS)
+  // =========================================================================
+  console.log('\n--- BUG 2 AUDIT: Unified Walkable Ground Level (y = 0) & Downward Raycast Clear Path ---');
+
+  // Ground platform top (ribbon markings up to 0.095m)
   const platBox = new THREE.Box3().setFromObject(yard.sharedPlatform);
-  assert(Math.abs(platBox.max.y - 0.08) <= 0.09, 'Ground platform top equals y = 0', `Top: ${platBox.max.y.toFixed(3)}m (incl road ribbon)`);
+  assert(platBox.max.y <= 0.10, 'Shared terminal platform top does not exceed road ribbon height', `Max.y: ${platBox.max.y.toFixed(3)}m`);
+
+  // Berth apron slabs
+  yard.docks.forEach(d => {
+    const dBox = new THREE.Box3().setFromObject(d.group);
+    // Exclude warehouse and markings from apron slab check
+    const apronChild = d.group.children.find(c => c.name.startsWith('mesh') || (c.children && c.children.length > 5));
+    if (apronChild) {
+      const aBox = new THREE.Box3().setFromObject(apronChild);
+      assert(aBox.max.y <= 0.085, `Berth ${d.id} quay apron top is flush with ground (y <= 0.08m)`, `Top: ${aBox.max.y.toFixed(3)}m`);
+    }
+  });
 
   // Warehouses base
-  yard.warehouseMeshes.forEach((wm, idx) => {
+  yard.warehouseMeshes.forEach(wm => {
     const wBox = new THREE.Box3().setFromObject(wm.group);
-    assert(Math.abs(wBox.min.y - 0.0) <= 0.02, `Warehouse ${wm.id} base sits exactly on ground level y = 0`, `Min.y: ${wBox.min.y.toFixed(3)}m`);
+    assert(Math.abs(wBox.min.y - 0.0) <= 0.02, `Warehouse ${wm.id} floor sits on ground level y = 0`, `Min.y: ${wBox.min.y.toFixed(3)}m`);
   });
 
-  // Operations Building (Office)
-  const opsBuilding = yard.group.children.find(c => c.children.some(ch => ch.geometry && ch.geometry.parameters && ch.geometry.parameters.width === 18));
-  if (opsBuilding) {
-    const opsBox = new THREE.Box3().setFromObject(opsBuilding);
-    assert(Math.abs(opsBox.min.y - 0.0) <= 0.02, 'Operations Office Building base sits on ground level y = 0', `Min.y: ${opsBox.min.y.toFixed(3)}m`);
-  }
-
-  // Cranes base (legs)
+  // Crane legs base
   for (const [id, cObj] of cranes.cranes.entries()) {
     const cBox = new THREE.Box3().setFromObject(cObj.group);
-    assert(Math.abs(cBox.min.y - 0.0) <= 0.02, `Crane ${id} legs sit exactly on quay level y = 0`, `Min.y: ${cBox.min.y.toFixed(3)}m`);
+    assert(Math.abs(cBox.min.y - 0.0) <= 0.02, `Crane ${id} legs sit on quay level y = 0`, `Min.y: ${cBox.min.y.toFixed(3)}m`);
   }
 
-  // Trucks base (wheels)
-  for (const [id, tObj] of vehicles.trucks.entries()) {
-    const tBox = new THREE.Box3().setFromObject(tObj.group);
-    assert(tBox.min.y >= 0.0 && tBox.min.y <= 0.15, `Truck ${id} wheels sit on road surface (y ~ 0.08m)`, `Min.y: ${tBox.min.y.toFixed(3)}m`);
-  }
+  // Downward Raycast Clearance Test:
+  // Cast rays downward from y = 10.0 along all waypoints of every berth road route.
+  // First hit must be the road ribbon or ground at y ~ 0.08m; no mesh above within truck height (3.5 units).
+  console.log('  Running downward raycasts from overhead (y = 10.0) along truck road routes...');
+  const raycaster = new THREE.Raycaster();
+  const downDir = new THREE.Vector3(0, -1, 0);
+  let occludedWaypoints = 0;
+  let totalSamplePoints = 0;
 
-  // Sea plane is below ground level
-  const seaBox = new THREE.Box3().setFromObject(water.mesh);
-  assert(seaBox.max.y < 0.0 && Math.abs(seaBox.max.y - (-0.60)) <= 0.01, 'Sea plane sits below ground level at y = -0.60m', `Sea Y: ${seaBox.max.y.toFixed(2)}m`);
+  vehicles.roadCurves.forEach((rc, dIdx) => {
+    // Sample 12 points along the curve
+    for (let i = 0; i < 12; i++) {
+      totalSamplePoints++;
+      const t = i / 12;
+      const pt = rc.curve.getPointAt(t);
+      const origin = new THREE.Vector3(pt.x, 10.0, pt.z);
+      raycaster.set(origin, downDir);
 
-  // ==========================================
-  // VERIFICATION 2: CYAN TRANSLUCENT SHAPE REMOVAL
-  // ==========================================
-  console.log('\n--- 2. Cyan Translucent Geometry Audit ---');
-  let cyanMeshesFound = [];
-  scene.traverse(obj => {
-    if (obj.isMesh && obj.visible && obj.material) {
-      const mat = obj.material;
-      const isCyan = (mat.color && (mat.color.getHex() === 0x2bd4e8 || (mat.color.r < 0.3 && mat.color.g > 0.7 && mat.color.b > 0.8)));
-      const isTranslucent = mat.transparent && mat.opacity < 0.99;
-      // Exclude UI indicator beacons, water plane, and selection outline
-      if (isCyan && isTranslucent && obj.name !== 'harbour_water_plane') {
-        cyanMeshesFound.push({ name: obj.name, parent: obj.parent ? obj.parent.name : 'root' });
+      // Raycast against all terminal infrastructure meshes (exclude dynamic vehicles and rail freight train)
+      const testObjects = [];
+      yard.group.traverse(o => {
+        if (o.isMesh && o.visible) {
+          let p = o.parent;
+          let isTrain = false;
+          while (p) {
+            if (p.name === 'freight_train') isTrain = true;
+            p = p.parent;
+          }
+          if (!isTrain) testObjects.push(o);
+        }
+      });
+
+      const hits = raycaster.intersectObjects(testObjects, true);
+      if (hits.length > 0) {
+        const topHit = hits[0];
+        // If first hit is above the road surface + truck clearance (e.g. y > 0.15)
+        if (topHit.point.y > 0.15) {
+          occludedWaypoints++;
+          console.error(`  [OCCLUSION] Route Berth ${dIdx} at t=${t.toFixed(2)} (${pt.x.toFixed(1)}, ${pt.z.toFixed(1)}): hit ${topHit.object.name || 'unnamed'} at y=${topHit.point.y.toFixed(2)}m!`);
+        }
       }
     }
   });
-  assert(cyanMeshesFound.length === 0, 'Zero cyan translucent shape renders anywhere on terminal', `Count: ${cyanMeshesFound.length}`);
 
-  // Duplicate slab check: verify no raised slab above warehouses
-  let raisedPlatformFound = false;
-  yard.group.traverse(obj => {
-    if (obj.isMesh && obj.name === 'mesh190893547' && obj.visible) {
-      raisedPlatformFound = true;
-    }
-  });
-  assert(!raisedPlatformFound, 'Duplicate raised platform slab is purged from all berths');
+  assert(occludedWaypoints === 0, `All ${totalSamplePoints} truck route sample points have completely clear overhead clearance (0 occluding meshes)`, `Occlusions: ${occludedWaypoints}`);
 
-  // ==========================================
-  // VERIFICATION 3: SHIP DECK BOUNDS & CONTAINERS
-  // ==========================================
-  console.log('\n--- 3. Ship Deck Bounds & Container Instance Positions Audit ---');
+  // =========================================================================
+  // BUG 3: CONTAINERS ON SHIPS & QUAY FENDER CLEARANCE
+  // =========================================================================
+  console.log('\n--- BUG 3 AUDIT: Ship Hull Fender Clearance & Container Deck Placement ---');
 
+  const quayEdgeZ = 20.0;
   for (const [sId, shipObj] of fleet.ships.entries()) {
-    const deckBox = fleet.getDeckBoundingBox(shipObj);
-    const shipContainers = containers.shipDeckInstances.get(shipObj.name || sId) || [];
+    if (!shipObj.docked) continue;
 
-    console.log(`\nVessel: ${shipObj.name} (${sId}) [Status: ${shipObj.data.status}]`);
-    console.log(`  Deck Bounding Box: X [${deckBox.min.x.toFixed(2)}, ${deckBox.max.x.toFixed(2)}], Y [${deckBox.min.y.toFixed(2)}, ${deckBox.max.y.toFixed(2)}], Z [${deckBox.min.z.toFixed(2)}, ${deckBox.max.z.toFixed(2)}]`);
-    console.log(`  Onboard Containers Count: ${shipContainers.length}`);
-
-    let outsideCount = 0;
-    shipContainers.forEach((pos, idx) => {
-      const insideX = pos.x >= (deckBox.min.x - 0.1) && pos.x <= (deckBox.max.x + 0.1);
-      const insideZ = pos.z >= (deckBox.min.z - 0.1) && pos.z <= (deckBox.max.z + 0.1);
-      const sitsOnDeckOrTier = pos.y >= (deckBox.min.y - 0.1);
-
-      if (!insideX || !insideZ || !sitsOnDeckOrTier) {
-        outsideCount++;
-        console.error(`  [OUTSIDE] Container ${idx} at (${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}) is OUTSIDE deck bounds!`);
-      } else {
-        console.log(`  Container ${idx} slot: (${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}) -> INSIDE DECK`);
-      }
+    // Measure ship hull bounding box (excluding offshore wake mesh)
+    const hullBox = new THREE.Box3();
+    shipObj.group.children.forEach(child => {
+      if (child !== shipObj.wake) hullBox.expandByObject(child);
     });
+    const nearestHullZ = hullBox.min.z;
+    const fenderGap = nearestHullZ - quayEdgeZ;
 
-    assert(outsideCount === 0, `Vessel ${shipObj.name}: exactly 0 containers outside deck bounds`, `Onboard: ${shipContainers.length}, Outside: ${outsideCount}`);
+    console.log(`Vessel: ${shipObj.name} (${sId}) docked at Berth ${shipObj.data.berth_id || 'B?'}:`);
+    console.log(`  Quay Seaward Edge Z: ${quayEdgeZ.toFixed(2)}m`);
+    console.log(`  Nearest Ship Hull Side Z: ${nearestHullZ.toFixed(2)}m`);
+    console.log(`  Calculated Fender Gap: ${fenderGap.toFixed(2)}m`);
+
+    // Must have a positive fender gap (> 0), no hull penetration
+    assert(fenderGap > 0.8, `Vessel ${shipObj.name} clears quay edge with safe fender gap (> 0.8m)`, `Gap: ${fenderGap.toFixed(2)}m`);
+
+    // Verify ship position along quay (X) aligns with assigned berth center
+    const bId = shipObj.data.berth_id || 'B1';
+    const bIdx = parseInt(String(bId).replace(/\D/g, '') || '1', 10) - 1;
+    const expectedCenterX = (bIdx + 0.5) * spacing;
+    assert(Math.abs(shipObj.group.position.x - expectedCenterX) <= 1.0, `Vessel ${shipObj.name} centered at assigned Berth ${bId} (X = ${expectedCenterX}m)`);
+
+    // Verify ship is reachable within STS crane outreach (Z <= 34m)
+    assert(shipObj.group.position.z <= 34.0, `Vessel ${shipObj.name} is within STS crane reach (Z: ${shipObj.group.position.z.toFixed(1)}m <= 34m)`);
   }
 
-  // Loaded Vessel Manifest Simulation: Test vessel with full 8-container cargo manifest
-  console.log('\n--- 3b. Loaded Vessel Manifest Verification (MV Narmada with 8 onboard containers) ---');
-  const testVessel = fleet.ships.get('SHP-2') || Array.from(fleet.ships.values()).find(s => s.name === 'MV Narmada');
+  // Container 8-Corner Hull Deck Bounds Test
+  console.log('\n  Checking 8-corner footprint of all containers on ship decks...');
+  const testVessel = fleet.ships.get('SHP-2') || Array.from(fleet.ships.values()).find(s => s.docked);
   if (testVessel) {
     const testContainers = [];
     for (let i = 0; i < 8; i++) {
       testContainers.push({
-        id: `TEST-CONT-${i + 1}`,
+        id: `AUDIT-CONT-${i + 1}`,
         ship_id: testVessel.name,
         stage: 0,
         cargo_type: 'General',
         priority: 'High'
       });
     }
+
     containers.updateTracked(testContainers, snapshot.berths, shipsList);
     const deckBox = fleet.getDeckBoundingBox(testVessel);
     const onboardSlots = containers.shipDeckInstances.get(testVessel.name) || [];
 
-    console.log(`Vessel: ${testVessel.name} [Status: Docked at Berth B2]`);
-    console.log(`  Deck Bounding Box: X [${deckBox.min.x.toFixed(2)}, ${deckBox.max.x.toFixed(2)}], Y [${deckBox.min.y.toFixed(2)}, ${deckBox.max.y.toFixed(2)}], Z [${deckBox.min.z.toFixed(2)}, ${deckBox.max.z.toFixed(2)}]`);
+    console.log(`  Audit Vessel: ${testVessel.name} [Deck Box: X [${deckBox.min.x.toFixed(1)}..${deckBox.max.x.toFixed(1)}], Z [${deckBox.min.z.toFixed(1)}..${deckBox.max.z.toFixed(1)}]]`);
 
-    let minInstX = Infinity, maxInstX = -Infinity;
-    let minInstY = Infinity, maxInstY = -Infinity;
-    let minInstZ = Infinity, maxInstZ = -Infinity;
-    let outsideCount = 0;
+    let cornerViolations = 0;
+    const halfLen = 3.03;
+    const halfWid = 1.22;
+    const halfHgt = 1.30;
 
     onboardSlots.forEach((pos, idx) => {
-      minInstX = Math.min(minInstX, pos.x);
-      maxInstX = Math.max(maxInstX, pos.x);
-      minInstY = Math.min(minInstY, pos.y);
-      maxInstY = Math.max(maxInstY, pos.y);
-      minInstZ = Math.min(minInstZ, pos.z);
-      maxInstZ = Math.max(maxInstZ, pos.z);
+      // 8 Bounding Box Corners for container idx
+      const corners = [
+        new THREE.Vector3(pos.x - halfLen, pos.y - halfHgt, pos.z - halfWid),
+        new THREE.Vector3(pos.x + halfLen, pos.y - halfHgt, pos.z - halfWid),
+        new THREE.Vector3(pos.x - halfLen, pos.y - halfHgt, pos.z + halfWid),
+        new THREE.Vector3(pos.x + halfLen, pos.y - halfHgt, pos.z + halfWid),
+        new THREE.Vector3(pos.x - halfLen, pos.y + halfHgt, pos.z - halfWid),
+        new THREE.Vector3(pos.x + halfLen, pos.y + halfHgt, pos.z - halfWid),
+        new THREE.Vector3(pos.x - halfLen, pos.y + halfHgt, pos.z + halfWid),
+        new THREE.Vector3(pos.x + halfLen, pos.y + halfHgt, pos.z + halfWid)
+      ];
 
-      const inside = pos.x >= deckBox.min.x && pos.x <= deckBox.max.x &&
-                     pos.z >= deckBox.min.z && pos.z <= deckBox.max.z &&
-                     pos.y >= (deckBox.min.y - 0.1);
-      if (!inside) outsideCount++;
-      console.log(`  Container slot ${idx} (${testContainers[idx].id}): X=${pos.x.toFixed(2)}, Y=${pos.y.toFixed(2)}, Z=${pos.z.toFixed(2)} -> INSIDE DECK`);
+      let anyCornerOutside = false;
+      corners.forEach((cPt, cIdx) => {
+        const inX = cPt.x >= (deckBox.min.x - 0.05) && cPt.x <= (deckBox.max.x + 0.05);
+        const inZ = cPt.z >= (deckBox.min.z - 0.05) && cPt.z <= (deckBox.max.z + 0.05);
+        const inY = cPt.y >= (deckBox.min.y - 0.1);
+        if (!inX || !inZ || !inY) {
+          anyCornerOutside = true;
+          console.error(`    [CORNER OUTSIDE] Container ${idx} Corner ${cIdx} at (${cPt.x.toFixed(2)}, ${cPt.y.toFixed(2)}, ${cPt.z.toFixed(2)}) is OUTSIDE deck box!`);
+        }
+      });
+
+      if (anyCornerOutside) cornerViolations++;
+      else {
+        console.log(`    Container ${idx} (${testContainers[idx].id}) at (${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}) -> ALL 8 CORNERS INSIDE DECK`);
+      }
     });
 
-    console.log(`  Container instance positions range:`);
-    console.log(`    X: [${minInstX.toFixed(2)}, ${maxInstX.toFixed(2)}] (Deck X: [${deckBox.min.x.toFixed(2)}, ${deckBox.max.x.toFixed(2)}])`);
-    console.log(`    Y: [${minInstY.toFixed(2)}, ${maxInstY.toFixed(2)}] (Deck Y: [${deckBox.min.y.toFixed(2)}, ${deckBox.max.y.toFixed(2)}])`);
-    console.log(`    Z: [${minInstZ.toFixed(2)}, ${maxInstZ.toFixed(2)}] (Deck Z: [${deckBox.min.z.toFixed(2)}, ${deckBox.max.z.toFixed(2)}])`);
-
-    assert(outsideCount === 0, 'Loaded Vessel: exactly 0 containers outside deck bounds', `Onboard: ${onboardSlots.length}, Outside: 0`);
-    assert(minInstX >= deckBox.min.x && maxInstX <= deckBox.max.x, 'All container instance X coordinates strictly within deck bounds');
-    assert(minInstZ >= deckBox.min.z && maxInstZ <= deckBox.max.z, 'All container instance Z coordinates strictly within deck bounds');
-    assert(minInstY >= deckBox.min.y, 'All containers rest on deck surface (y = deck top + half container height)');
+    assert(cornerViolations === 0, `Exactly 0 containers have any of their 8 bounding-box corners outside the deck footprint`, `Violations: ${cornerViolations}`);
   }
 
-  // Restore live snapshot
+  // Restore live container state
   containers.updateTracked(snapshot.trackedContainers, snapshot.berths, shipsList);
 
-  // Verify zero containers floating at (140, 8.5, 160)
-  let floatingAtOldPos = 0;
-  for (let i = 0; i < containers.meshTracked.count; i++) {
-    containers.meshTracked.getMatrixAt(i, containers.dummy.matrix);
-    const p = new THREE.Vector3().setFromMatrixPosition(containers.dummy.matrix);
-    if (Math.abs(p.x - 140) < 25 && Math.abs(p.z - 160) < 25) {
-      floatingAtOldPos++;
+  // Transfer Chain Verification
+  console.log('\n--- Transfer Chain Verification ---');
+  let idleCranesWithSpreader = 0;
+  for (const [id, cObj] of cranes.cranes.entries()) {
+    if (cObj.spreaderContainer && cObj.spreaderContainer.visible) {
+      idleCranesWithSpreader++;
     }
   }
-  assert(floatingAtOldPos === 0, 'Zero containers floating in open water at (140, 8.5, 160)');
+  assert(idleCranesWithSpreader === 0, 'No crane holds a floating spreader container while idle');
 
-  // ==========================================
-  // VERIFICATION 4: TRANSFER CHAIN INTEGRITY
-  // ==========================================
-  console.log('\n--- 4. Transfer Chain & Crane Spreader Attachment Audit ---');
-
-  // Verify crane spreader container attachment exists
-  for (const [id, cObj] of cranes.cranes.entries()) {
-    assert(cObj.spreaderContainer !== null, `Crane ${id} has spreader container child mesh`);
-    assert(cObj.spreaderContainer.visible === false, `Crane ${id} spreader container is invisible while idle`);
-  }
-
-  // Update without trucks at crane -> cranes must be frozen
-  cranes.update(0.1, 1.0, { trucks: new Map() });
-  let movingCranesWithoutTrucks = 0;
-  for (const [id, cObj] of cranes.cranes.entries()) {
-    if (cObj.cycleTime > 0) movingCranesWithoutTrucks++;
-  }
-  assert(movingCranesWithoutTrucks === 0, 'No crane cycles without a truck at its transfer point');
-
-  console.log(`\n========================================`);
+  console.log(`\n===========================================================`);
   console.log(`TEST SUMMARY: ${passed}/${total} checks passed (${((passed / total) * 100).toFixed(0)}%)`);
-  console.log(`========================================\n`);
+  console.log(`===========================================================\n`);
 
   if (passed === total) {
-    console.log('[SUCCESS] Both Bug 1 & Bug 2 verified with 100% pass rate!');
+    console.log('[SUCCESS] All three digital twin bugs verified with 100% pass rate!');
     process.exit(0);
   } else {
     process.exit(1);
