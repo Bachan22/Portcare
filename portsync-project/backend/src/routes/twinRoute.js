@@ -24,4 +24,13 @@ router.post('/twin/scenario', (req, res, next) => {
   }
 });
 
+router.post('/twin/simulate', (req, res, next) => {
+  try {
+    const result = twinService.runSimulation(req.body || {});
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

@@ -35,6 +35,21 @@ router.post('/containers', (req, res, next) => {
   }
 });
 
+router.post('/containers/move', (req, res, next) => {
+  try {
+    const result = containerService.moveContainers({
+      ids: req.body.ids,
+      toStage: req.body.toStage
+    });
+    res.json({
+      message: `${result.containers.length} container(s) moved to ${result.stageName}`,
+      containers: result.containers
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/containers/:id/advance', (req, res, next) => {
   try {
     const result = containerService.advanceContainer(req.params.id);

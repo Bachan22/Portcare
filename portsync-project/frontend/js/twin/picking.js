@@ -1,0 +1,200 @@
+/**
+ * picking.js - Raycasting & Interaction with InstancedMesh & Model Support
+ * Handles hover tooltips, click selection, drag-and-drop commands, and follow-target tracking.
+ */
+
+export class TwinPicker {
+  constructor(twinApp) {
+    this.app = twinApp;
+    this.THREE = window.THREE;
+    this.raycaster = new this.THREE.Raycaster();
+    this.mouse = new this.THREE.Vector2();
+
+    this.hoveredObject = null;
+    this.selectedObject = null;
+    this.followingTarget = null;
+
+    // Drag-and-drop state
+    this.isDragging = false;
+    this.draggedEntity = null;
+
+    this.initTooltip();
+    this.initEvents();
+  }
+
+  initTooltip() {
+    this.tooltipEl = document.createElement('div');
+    this.tooltipEl.id = 'twin-hover-tooltip';
+    this.tooltipEl.style.cssText = `
+      position: absolute; display: none; z-index: 30; pointer-events: none;
+      background: rgba(8, 24, 38, 0.94); border: 1px solid #2bd4e8;
+      border-radius: 6px; padding: 6px 10px; font-family: 'JetBrains Mono', monospace;
+      font-size: 11px; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+      transform: translate(-50%, -130%); white-space: nowrap; backdrop-filter: blur(6px);
+    `;
+    this.app.container.appendChild(this.tooltipEl);
+  }
+
+  initEvents() {
+    const dom = this.app.engine.renderer.domElement;
+
+    this.onMouseMove = (e) => {
+      const rect = dom.getBoundingClientRect();
+      this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      this.checkHover(e.clientX - rect.left, e.clientY - rect.top);
+    };
+
+    this.onClick = (e) => {
+      if (this.isDragging) return;
+      this.checkClick();
+    };
+
+    dom.addEventListener('mousemove', this.onMouseMove);
+    dom.addEventListener('click', this.onClick);
+  }
+
+  checkHover(screenX, screenY) {
+    if (!this.app.engine || !this.app.engine.camera) return;
+
+    this.raycaster.setFromCamera(this.mouse, this.app.engine.camera);
+    const intersects = this.raycaster.intersectObjects(this.app.engine.scene.children, true);
+
+    let match = null;
+    for (const hit of intersects) {
+      // 1. Check Tracked Instanced Containers (both yard stacks and ship-local deck containers)
+      if ((hit.object.name === 'containers_tracked' || (hit.object.name && hit.object.name.startsWith('deck_containers_'))) && hit.instanceId !== undefined) {
+        let c = null;
+        if (hit.object.userData && hit.object.userData.containers) {
+          c = hit.object.userData.containers[hit.instanceId];
+        } else {
+          c = this.app.containers.getContainerByIndex(hit.instanceId);
+        }
+        if (c) {
+          match = { type: 'container', data: c, title: `Container ${c.id}`, sub: `Stage ${c.stage} · ${c.cargo_type} · ${c.priority}` };
+          break;
+        }
+      }
+
+      // 2. Check Vessels
+      const ship = this.app.fleet.getShipByMesh(hit.object);
+      if (ship) {
+        match = { type: 'ship', data: ship, title: `Vessel: ${ship.name}`, sub: `${ship.status} · ${ship.cargo_type || 'General'} · ${ship.container_count || 6} TEU` };
+        break;
+      }
+
+      // 3. Check Cranes
+      const crane = this.app.cranes.getCraneByMesh(hit.object);
+      if (crane) {
+        match = { type: 'crane', data: crane, title: `Quay Crane: ${crane.id}`, sub: `Status: ${crane.status} · Health: ${crane.health}%` };
+        break;
+      }
+
+      // 4. Check Trucks
+      const truck = this.app.vehicles.getVehicleByMesh(hit.object);
+      if (truck) {
+        match = {
+          type: 'truck',
+          data: truck,
+          title: `Tractor: ${truck.id}`,
+          sub: `Status: ${truck.status} · Container: ${truck.assigned_container || 'None'} · Dest: ${truck.destination || 'Depot'}`
+        };
+        break;
+      }
+    }
+
+    if (match) {
+      this.tooltipEl.style.display = 'block';
+      this.tooltipEl.style.left = `${screenX}px`;
+      this.tooltipEl.style.top = `${screenY}px`;
+      this.tooltipEl.innerHTML = `<b style="color:#2bd4e8">${match.title}</b><div style="font-size:10px;color:#a0aec0">${match.sub}</div>`;
+      dom.style.cursor = 'pointer';
+    } else {
+      this.tooltipEl.style.display = 'none';
+      dom.style.cursor = 'default';
+    }
+  }
+
+  checkClick() {
+    this.raycaster.setFromCamera(this.mouse, this.app.engine.camera);
+    const intersects = this.raycaster.intersectObjects(this.app.engine.scene.children, true);
+
+    for (const hit of intersects) {
+      // 1. Container Click
+      if ((hit.object.name === 'containers_tracked' || (hit.object.name && hit.object.name.startsWith('deck_containers_'))) && hit.instanceId !== undefined) {
+        let c = null;
+        if (hit.object.userData && hit.object.userData.containers) {
+          c = hit.object.userData.containers[hit.instanceId];
+        } else {
+          c = this.app.containers.getContainerByIndex(hit.instanceId);
+        }
+        if (c) {
+          this.selectEntity({ type: 'container', data: c });
+          this.app.containers.highlightContainer(c.id);
+          return;
+        }
+      }
+
+      // 2. Ship Click
+      const ship = this.app.fleet.getShipByMesh(hit.object);
+      if (ship) {
+        this.selectEntity({ type: 'ship', data: ship });
+        return;
+      }
+
+      // 3. Crane Click
+      const crane = this.app.cranes.getCraneByMesh(hit.object);
+      if (crane) {
+        this.selectEntity({ type: 'crane', data: crane });
+        return;
+      }
+
+      // 4. Truck Click
+      const truck = this.app.vehicles.getVehicleByMesh(hit.object);
+      if (truck) {
+        this.selectEntity({ type: 'truck', data: truck });
+        return;
+      }
+    }
+  }
+
+  selectEntity(entity) {
+    this.selectedObject = entity;
+    if (this.app.inspector) {
+      this.app.inspector.show(entity);
+    }
+  }
+
+  followContainer(containerId) {
+    if (!this.app.containers) return false;
+    const idx = this.app.containers.trackedMap.get(containerId);
+    if (idx === undefined) return false;
+
+    const c = this.app.containers.getContainerByIndex(idx);
+    if (!c) return false;
+
+    this.selectEntity({ type: 'container', data: c });
+    this.app.containers.highlightContainer(c.id);
+
+    // Smooth camera glide to container
+    const dummy = this.app.containers.dummy;
+    this.app.containers.meshTracked.getMatrixAt(idx, dummy.matrix);
+    const targetPos = new this.THREE.Vector3().setFromMatrixPosition(dummy.matrix);
+
+    if (this.app.engine.controls) {
+      this.app.engine.controls.target.copy(targetPos);
+      this.app.engine.camera.position.set(targetPos.x + 25, targetPos.y + 18, targetPos.z + 25);
+    }
+    return true;
+  }
+
+  dispose() {
+    const dom = this.app.engine.renderer.domElement;
+    dom.removeEventListener('mousemove', this.onMouseMove);
+    dom.removeEventListener('click', this.onClick);
+    if (this.tooltipEl && this.tooltipEl.parentNode) {
+      this.tooltipEl.parentNode.removeChild(this.tooltipEl);
+    }
+  }
+}

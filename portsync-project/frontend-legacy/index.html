@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PortSync | Port Control Platform</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="app">
+<aside><div class="logo">PortSync<small>Port control platform</small></div><nav id="nav" aria-label="Sections"></nav></aside>
+<main>
+<div class="top0"><h1 id="ttl"></h1><div class="tr"><span class="p wa">Simulated data</span><span id="clk"></span><button class="btn alt sm" data-a="reset">Reset demo data</button></div></div>
+<div id="view"></div>
+</main>
+</div>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="js/api.js"></script>
+<script src="js/data.js"></script>
+<script src="js/views.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/twin3d.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import { getDatabase } from '../db/database.js';
 import { dispatchRepository } from '../repositories/dispatchRepository.js';
+import { warehouseRepository } from '../repositories/warehouseRepository.js';
 import { publish } from '../events.js';
 
 export const dispatchService = {
@@ -7,7 +8,7 @@ export const dispatchService = {
     return dispatchRepository.findAll();
   },
 
-  addDispatch({ route, departs_at = '16:00', container_count = 10 }) {
+  addDispatch({ route, departs_at = '16:00', container_ids = [] }) {
     const db = getDatabase();
     const execute = db.transaction(() => {
       const all = dispatchRepository.findAll(db);
@@ -21,14 +22,24 @@ export const dispatchService = {
         to = route.slice(idx + 4);
       }
 
-      return dispatchRepository.create({
+      const linkedIds = Array.isArray(container_ids) ? container_ids : [];
+      const created = dispatchRepository.create({
         id: nextId,
         mode: mode === 'Rail' ? 'Rail' : 'Road',
         destination: to,
         departs_at,
-        container_count: parseInt(container_count, 10) || 1,
+        container_count: linkedIds.length,
         status: 'Scheduled'
       }, db);
+
+      if (linkedIds.length > 0) {
+        const stmt = db.prepare('UPDATE containers SET dispatch_id = ? WHERE id = ?');
+        for (const cid of linkedIds) {
+          stmt.run(nextId, cid);
+        }
+      }
+
+      return created;
     });
 
     const created = execute();
@@ -45,7 +56,18 @@ export const dispatchService = {
         err.status = 404;
         throw err;
       }
-      return dispatchRepository.update(id, { status: 'Departed' }, db);
+
+      const updated = dispatchRepository.update(id, { status: 'Departed' }, db);
+
+      // Move all linked containers that are not yet In transit or Delivered to stage 3 (In transit)
+      db.prepare(`
+        UPDATE containers
+        SET stage = 3, location = 'In transit'
+        WHERE dispatch_id = ? AND stage < 3
+      `).run(id);
+
+      warehouseRepository.recomputeAllUtilizations(db);
+      return updated;
     });
 
     const updated = execute();

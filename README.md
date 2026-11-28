@@ -1,203 +1,122 @@
-# PortSync (Portcare) - Smart Port Control & Digital Twin Platform
+# PortSync (Portcare) — Smart Port Control Room & Digital Twin Platform
 
 > **NavUtkarsh x Leo Hackathon 2026 — Problem Statement 02**  
-> Complete smart port operations platform, 3D interactive digital twin, resource allocation engine, and ACID database backend.
+> *"The port is a pipeline, and this is the control room."*  
+> Complete smart port operations platform, explainable resource allocation engine, reactive drag-and-drop container board, 3D interactive digital twin, and transactional SQLite backend.
 
 ---
 
 ## 📌 Executive Summary
 
-**PortSync** is an enterprise-grade digital control system and real-time digital twin designed for modern maritime port operations (specifically modeled for a GOES port). It manages the entire port operational lifecycle:
-1. **Vessel Inflow & Anchoring**: Tracking approaching ships and arrivals.
-2. **Atomic Smart Resource Allocation**: Algorithmic dock, crane, vehicle, driver, and warehouse matching with zero double-booking.
-3. **Container Logistics Pipeline**: Real-time 5-stage tracking (Waiting queue → Allocated → Loading slot → In transit → Delivered).
-4. **Fleet & Equipment Health Telemetry**: Live fuel monitoring, crane health, and preventive maintenance scheduling.
-5. **Multi-Modal Dispatch**: Rail and road dispatch planning (e.g. Delhi ICD, Ahmedabad, Pune, Nashik).
-6. **3D Interactive Digital Twin**: Built with Three.js, accurately mirroring live berths, quay cranes, and vessel movements in real time.
-7. **Simulation & What-If Scenario Engine**: Evaluates turnaround times under varying crane outages and ship surges.
-8. **Real-time Live Sync**: Built-in Server-Sent Events (SSE) that propagate all changes immediately across all views.
-9. **Analytics & Sustainability Engine**: Live CO2 emission tracking, fuel burn calculations, and benchmark comparisons against manual operations.
+**PortSync** is an enterprise-grade digital control room and real-time digital twin modeled for major container terminals (such as JNPT Nhava Sheva). It models port operations as an interconnected operational pipeline:
+$$\text{Vessel Approaching} \longrightarrow \text{Deepwater Berth} \longrightarrow \text{Quayside Crane} \longrightarrow \text{Terminal Hauler} \longrightarrow \text{Yard Block} \longrightarrow \text{Intermodal Dispatch}$$
+
+### 🏆 Winning Layer Capabilities
+1. **Harbour Signal Design System:** Built on maritime signage tokens (`tokens.css`), separating dark zones (Command Bar, Pulse, Allocation Desk, Digital Twin) from high-contrast light zones (Tables, Forms, Schedules).
+2. **Top Command Bar & Stage Rail:** Slim navigation with live port health pill, monospace clock, SSE connection pulse, and global `Ctrl+K` command palette.
+3. **Strict Berth Window Timers:** Enforces the mandatory 5–7 minute quayside operational window with animated countdown rings (`on_track`, `closing`, `overrun`) and automated overrun alerts.
+4. **Explainable Multi-Factor Allocation Desk:** Multi-variable optimization evaluating draft clearance, crane proximity, engine health, vehicle fuel, and driver shift hours, with interactive "Why?" factor scoring bars.
+5. **Reactive Drag-and-Drop Cargo Board:** Grouped vessel manifests with smooth forward stage advancement, snap-back collision protection, and quick-allocate berth drops.
+6. **Live 3D Digital Twin & Stress What-If:** Three.js physics visualization with preset stress scenarios (*Crane Breakdown*, *Peak Arrivals*, *Monsoon Delay*, *Fuel Shortage*).
+7. **Autonomous Demo Autopilot:** Deterministic, self-executing operational storyline accessible via `npm run demo` or Shift+click on the PortSync mark.
+8. **6-Step Spotlight Judge Tour:** Guided interactive walkthrough demonstrating core differentiators without leaving the page.
+9. **Voice-Enabled Control Assistant:** Natural language query responder with Web Speech API voice input and executable action proposals.
+10. **Hardware Telemetry Adapter Ready:** Simulated virtual IoT / MQTT bridge (`backend/src/adapters/telemetryAdapter.js`) streaming GPS coordinates and vehicle speed.
 
 ---
 
-## 🏛️ System Architecture
+## 🚀 Quick Start (Zero Config & No Build Step)
 
-```
-                                  BROWSER CLIENT
-          ┌─────────────────────────────────────────────────────────────┐
-          │ Vanilla JS + HTML5 + CSS3 (No build step, ultra-fast)       │
-          │ 9 Modules: Dashboard, Ships, Allocation, Fleet, Containers, │
-          │            Warehouse, Twin (Three.js), Analytics, Assistant │
-          └──────────────────────────────┬──────────────────────────────┘
-                                         │ REST API + SSE
-                                         ▼
-                               EXPRESS BACKEND (Node.js 24)
-          ┌─────────────────────────────────────────────────────────────┐
-          │ server.js               App bootstrap & static file server  │
-          │ routes/                 Thin HTTP request routers           │
-          │ services/               Pure business logic & computations  │
-          │ repositories/           Data layer abstraction              │
-          │ events.js               Server-Sent Events (SSE) live push  │
-          │ simulator.js            Background telemetry simulator      │
-          └──────────────────────────────┬──────────────────────────────┘
-                                         │ Synchronous Transactions (WAL mode)
-                                         ▼
-                               LOCAL SQLITE DATABASE
-          ┌─────────────────────────────────────────────────────────────┐
-          │ backend/data/portsync.db                                    │
-          │ 13 Tables with CHECK constraints, Foreign Keys & Indexes    │
-          └─────────────────────────────────────────────────────────────┘
-```
+PortSync requires zero database configuration, no Docker container, and no frontend bundler.
 
----
-
-## 🔍 Module-by-Module Breakdown (Har Component Ka Kaam)
-
-### 1. Operations Dashboard (`#dashboard`)
-* **Live KPI Badges**:
-  * **Port Health Score**: Composite score (0–100) weighting dock flow, fleet availability, crane health, and warehouse headroom.
-  * **Dock Occupancy**: Real-time percentage of occupied berths.
-  * **Average Turnaround**: Turnaround time computed from vessel departure histories.
-  * **Fleet Availability**: Active/idle vehicle ratio.
-  * **Idle Cranes**: Count of idle vs total quay cranes.
-* **Needs Your Action**: Live queue of awaiting ships requiring berth allocation.
-* **Berth Status**: Current occupancy and vessel assignment per berth.
-* **Turnaround Trend**: Dynamic SVG chart tracking hourly turnaround performance.
-* **Container Pipeline**: Live tally of containers across all 5 operational stages.
-
-### 2. Ships and Docks (`#ships`)
-* **Berth Overview**: Visual cards for Berths B1 through B4 with status indicators (`Occupied`, `Vacant`, `Maintenance`).
-* **Ship Registration**: Form to register new incoming vessels with priority (`High`, `Medium`, `Low`), cargo type (`General`, `Reefer`, `Hazmat`), container count, and ETA.
-* **Vessel Lifecycle Controls**:
-  * `Mark arrived`: Transitions vessel from *Approaching* to *Waiting approval*.
-  * `Allocate`: Directs vessel into the Smart Allocation engine.
-  * `Depart`: Frees berth, crane, vehicle, and driver resources atomically.
-  * `Remove`: Deletes a non-docked ship and cascades to its containers.
-  * `Set to maintenance / Reopen`: Toggles vacant berths in and out of maintenance.
-
-### 3. Smart Allocation Engine (`#allocation`)
-* **Multi-Factor Algorithmic Scoring**:
-  * **Cranes**: `0.35 * (Idle ? 1 : 0.25) + 0.35 * (health/100) + 0.30 * (1 - distance_m/40)`
-  * **Vehicles**: `0.30 * (Idle ? 1 : 0.20) + 0.25 * (fuel/100) + 0.25 * (health/100) + 0.20 * (1 - distance_km/6)`
-  * **Drivers**: `0.50 * (Available ? 1 : 0) + 0.30 * (1 - hours_today/10) + 0.20 * skill`
-* **Single-Transaction Allocation**:
-  * Validates in one atomic transaction that the berth is vacant, crane and vehicle are operational, and driver is available.
-  * Prevents double-booking via HTTP 409 conflict detection.
-  * Moves containers to *Allocated* (`Berth X`), increments warehouse utilization, and creates a scheduled dispatch.
-
-### 4. Fleet, Drivers and Equipment (`#fleet`)
-* **Vehicle Registry**: Live table of port terminal tractors (`TRK-101` to `TRK-108`) with visual fuel and health bars, distance traveled, and refuel/service toggles.
-* **Driver Management**: Roster of port drivers tracking duty status (`Available`, `On trip`, `Off duty`), hours worked today, trip counts, and skill scores.
-* **Quay Cranes**: Real-time status (`Active`, `Idle`, `Maintenance`), health percentage, and utilization meters.
-* **Maintenance Schedule**: Task queue for asset inspections and repairs with one-click completion.
-
-### 5. Container Logistics (`#containers`)
-* **Universal Search**: Multi-field search tracking containers instantly by **Container ID**, **Bill of Lading (`BL-`)**, **Booking Number (`BK-`)**, or **Ship Name**.
-* **5-Stage Kanban Board**:
-  1. *Waiting queue* (On ship)
-  2. *Allocated* (Berth / Yard)
-  3. *Loading slot* (Quay)
-  4. *In transit*
-  5. *Delivered*
-* **Container Lifecycle Advancement**: Incremental advancement with automatic location updates.
-
-### 6. Warehouse and Dispatch (`#warehouse`)
-* **Capacity Monitoring**: Utilization progress bars for General Warehouses (W1, W2), Cold Store (W3), Open Yard (Block A), and Rail Yard with early warning alerts above 85%.
-* **Rail & Road Dispatch Plan**: Multi-modal dispatch planner for freight rail to Delhi ICD, Ahmedabad, and road freight to Pune and Nashik.
-
-### 7. Digital Twin & What-If Simulation (`#twin`)
-* **Three.js 3D Port Visualization**:
-  * Rendered with Three.js r128 and OrbitControls (drag to rotate, scroll to zoom).
-  * 3D water surface, quay berths, container stacks, rail tracks, moving trucks, and animated quay cranes.
-  * Dynamic coloring: Active working cranes are teal, maintenance cranes turn red, and waiting ships hover offshore.
-* **What-If Scenario Simulation**:
-  * Interactive sliders for extra cranes down (0–4) and extra arriving ships (0–4).
-  * Computes estimated turnaround with vs without PortSync re-planning alongside dynamic tactical advice.
-
-### 8. Analytics & Sustainability (`#analytics`)
-* **Eco Metrics**: Total diesel fuel burned today and metric tons of CO2 emitted (calculated using the 2.68 kg/L diesel emissions factor).
-* **Trip Totals**: Cumulative driver trip analytics.
-* **Crane Utilization**: Breakdown across all cranes.
-* **AI Operational Insights**: Predictive demand forecasts, maintenance warnings, and fuel idling alerts.
-* **Manual vs PortSync Benchmarks**:
-  * Turnaround: 11.5 min manual vs 6.1 min PortSync (~47% faster).
-  * Crane Idle Time: 34% manual vs ~9% PortSync.
-  * Fuel & CO2 Savings: ~21-23% lower environmental impact.
-
-### 9. Operator Assistant (`#assistant`)
-* Rule-based real-time natural language query responder answering operational questions directly from live database state:
-  * "which berth is free?"
-  * "which ships are waiting?"
-  * "which cranes are idle?"
-  * "check container <ID>"
-  * "show active alerts"
-
----
-
-## 🗄️ Database Schema Summary
-
-The database uses SQLite in WAL mode with strict foreign keys and check constraints:
-
-| Table | Primary Key | Key Columns & Constraints |
-|---|---|---|
-| `ships` | `id` (TEXT) | `name` (UNIQUE), `priority` (`High`/`Medium`/`Low`), `status` (`Approaching`/`Waiting approval`/`Docked`/`Departed`), `berth_id` |
-| `containers` | `id` (TEXT) | `bill_of_lading`, `booking_no`, `ship_id` (FK -> `ships.name`), `stage` (0..4), `location`, `priority` |
-| `berths` | `id` (TEXT) | `status` (`Occupied`/`Vacant`/`Maintenance`), `ship_id` |
-| `cranes` | `id` (TEXT) | `status` (`Active`/`Idle`/`Maintenance`), `health`, `distance_m`, `utilization` |
-| `vehicles` | `id` (TEXT) | `status` (`Idle`/`Moving`/`Loading`/`Maintenance`), `fuel_pct`, `health_pct`, `distance_km`, `fuel_used_l` |
-| `drivers` | `id` (INT AUTO) | `name` (UNIQUE), `duty` (`Available`/`On trip`/`Off duty`), `hours_today`, `trips`, `skill` |
-| `warehouses` | `id` (INT AUTO) | `name` (UNIQUE), `type`, `utilization_pct` |
-| `allocations` | `id` (INT AUTO) | `ship_id`, `berth_id`, `crane_id`, `vehicle_id`, `driver_id`, `created_at`, `released_at` |
-| `dispatches` | `id` (TEXT) | `mode` (`Rail`/`Road`), `destination`, `departs_at`, `container_count`, `status` |
-| `maintenance` | `id` (INT AUTO) | `asset_id`, `task`, `scheduled_for`, `done` (BOOLEAN) |
-| `alerts` | `id` (INT AUTO) | `level` (`ok`/`wa`/`bd`), `message`, `dismissed` (BOOLEAN) |
-| `kpi_history` | `id` (INT AUTO) | `recorded_at`, `turnaround_min`, `health_score` |
-| `settings` | `key` (TEXT) | `value` (manual process baselines) |
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-* Node.js v20+ (tested on Node.js v24)
-* npm v10+
-
-### Installation & Run
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/Bachan22/Portcare.git
-   cd Portcare/portsync-project/backend
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Initialize & Seed the Database:**
-   ```bash
-   npm run db:migrate
-   npm run db:seed
-   ```
-
-4. **Start the Platform:**
-   ```bash
-   npm start
-   ```
-
-5. **Open in Browser:**
-   👉 `http://localhost:3000`
-
-### Automated Testing
-
-Run the full verification suite covering all 10 operational scenarios:
+### 1. Install & Run in Standard Mode
 ```bash
+npm install
+npm start
+```
+Open **`http://localhost:3000`** in your browser.
+
+### 2. Run with Autonomous Demo Autopilot Active
+```bash
+npm run demo
+```
+*Autopilot will immediately begin simulating arriving vessels, automatic allocations, container moves, equipment alerts, and dispatches in a continuous loop.*
+
+### 3. Run Invariant Verification & Smoke Tests
+```bash
+# Check all 7 relational consistency invariants:
+npm run check
+
+# Run 12-scenario integration smoke test suite:
+npm run smoke
+
+# Run full Node.js test suite:
 npm test
 ```
 
 ---
 
-## 🛡️ License
+## 🏛️ System Architecture
+
+```mermaid
+graph TD
+    subgraph Client ["Harbour Signal Control Room (Vanilla JS + CSS Tokens)"]
+        CmdBar["Command Bar (Ctrl+K, Health, Clock, SSE Pulse)"]
+        StageRail["Stage Rail (8 Pipeline Stages)"]
+        Views["Pulse · Arrivals · Allocation · Equipment · Yard · Dispatch · Twin · Insights"]
+        Morph["Non-Destructive Keyed Morphing (Preserves Inputs & Scroll)"]
+    end
+
+    subgraph Server ["Express Reactive Gateway (Node.js 24)"]
+        API["REST Endpoints (/api/*)"]
+        SSE["Server-Sent Events Stream (/api/events)"]
+        Engine["Multi-Factor Allocation Engine (Draft, Health, Proximity, Fuel)"]
+        Autopilot["Autonomous Demo Storyline Service"]
+        IoT["Simulated MQTT / IoT Telemetry Bridge"]
+    end
+
+    subgraph Database ["ACID Storage (SQLite in WAL Mode)"]
+        DB[(portsync.db)]
+        Invariants["7 Invariant Consistency Verifier (npm run check)"]
+    end
+
+    CmdBar --> API
+    Views --> API
+    API --> Engine
+    Engine --> DB
+    IoT --> SSE
+    DB --> Invariants
+    SSE --> Morph
+    Morph --> Views
+```
+
+---
+
+## 🧭 Pipeline Stages (Navigation)
+
+1. **Pulse (`#pulse`):** Operations command center with pipeline flow diagram, ranked operator action queue, health arc gauge, dock occupancy ring, and turnaround trend sparkline.
+2. **Arrivals & Berths (`#arrivals`):** 4 quayside berth lanes with dynamic countdown rings enforcing the 5–7 min turnaround limit, outer anchorage queue, and recent departures.
+3. **Allocation Desk (`#allocation`):** Boarding-pass style ticket optimizing berth, crane, truck, driver, warehouse, and dispatch route with "Why?" factor scoring bars.
+4. **Equipment (`#equipment`):** Live telemetry tables for Vehicles, Drivers, Cranes, and Maintenance with inline fuel and health progress bars and simulated IoT adapter feed.
+5. **Yard & Cargo (`#yard`):** Interactive drag-and-drop board with containers grouped by vessel, search highlighting, and drop-to-allocate berth targets.
+6. **Dispatch & Warehouses (`#dispatch`):** Flat schematic yard storage blocks with capacity units and airport-style intermodal departure boards.
+7. **Digital Twin (`#twin`):** Full-bleed 3D WebGL scene with preset stress testing scenarios (*Crane Breakdown*, *Peak Arrivals*, *Monsoon Delay*, *Fuel Shortage*).
+8. **Insights (`#insights`):** Quantified impact scoreboard showing a 46% turnaround reduction, 6.8 tonnes of daily CO2 avoided, 2-hour arrivals forecast, and predictive maintenance risk rankings.
+
+---
+
+## 📁 Key Project Documents
+
+- **[docs/ARCHITECTURE.md](portsync-project/docs/ARCHITECTURE.md):** Detailed system architecture, Mermaid diagrams, and scalability notes.
+- **[docs/COMPARISON.md](portsync-project/docs/COMPARISON.md):** PortSync vs Conventional Terminal Operating Systems (Navis N4, COSMOS).
+- **[docs/DEMO_SCRIPT.md](portsync-project/docs/DEMO_SCRIPT.md):** Precise 3-minute click-by-click hackathon demonstration script.
+- **[docs/JURY_QA.md](portsync-project/docs/JURY_QA.md):** 20 most likely jury questions with definitive answers.
+- **[docs/DESIGN.md](portsync-project/docs/DESIGN.md):** Harbour Signal design tokens, typography scale, and layout patterns.
+- **[docs/API.md](portsync-project/docs/API.md):** Full REST and Server-Sent Events API specification.
+
+---
+
+## 🛡️ License & Acknowledgements
 
 Developed for the **NavUtkarsh x Leo Hackathon 2026** (Problem Statement 02: PortSync).
+All rights reserved.

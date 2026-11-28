@@ -1,18 +1,20 @@
 import { getDatabase } from './database.js';
 import { migrate } from './migrate.js';
 
-let containerCounter = 1;
+let containerCounter = Math.floor(Date.now() % 100000);
 
 export function generateContainers(shipName, count, cargoType, priority, stage = 0, location = 'On ship') {
-  const prefix = shipName.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() + 'U';
+  const prefix = (shipName.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'CNT') + 'U';
   const containers = [];
   const now = new Date().toISOString();
+  const baseNum = (Date.now() % 800000);
   for (let i = 0; i < count; i++) {
     containerCounter++;
+    const uniqueNum = baseNum + (containerCounter * 37) + i;
     containers.push({
-      id: `${prefix}${1000000 + containerCounter * 37}`,
-      bill_of_lading: `BL-${88000 + containerCounter}`,
-      booking_no: `BK-${5400 + containerCounter}`,
+      id: `${prefix}${1000000 + (uniqueNum % 8900000)}`,
+      bill_of_lading: `BL-${88000 + (uniqueNum % 900000)}`,
+      booking_no: `BK-${5400 + (uniqueNum % 900000)}`,
       ship_id: shipName,
       stage: stage,
       priority: priority,
@@ -53,9 +55,9 @@ export function seed(db = getDatabase()) {
     `);
 
     const shipsData = [
-      { id: 'SHP-1', name: 'MV Kaveri', priority: 'High', cargo_type: 'General', eta_min: 0, status: 'Docked', berth_id: 'B1', arrived_at: new Date(now.getTime() - 40 * 60000).toISOString(), docked_at: new Date(now.getTime() - 30 * 60000).toISOString(), departed_at: null },
-      { id: 'SHP-2', name: 'MV Narmada', priority: 'Medium', cargo_type: 'Reefer', eta_min: 0, status: 'Docked', berth_id: 'B2', arrived_at: new Date(now.getTime() - 35 * 60000).toISOString(), docked_at: new Date(now.getTime() - 25 * 60000).toISOString(), departed_at: null },
-      { id: 'SHP-3', name: 'MV Godavari', priority: 'High', cargo_type: 'General', eta_min: 0, status: 'Waiting approval', berth_id: null, arrived_at: new Date(now.getTime() - 10 * 60000).toISOString(), docked_at: null, departed_at: null },
+      { id: 'SHP-1', name: 'MV Kaveri', priority: 'High', cargo_type: 'General', eta_min: 0, status: 'Docked', berth_id: 'B1', arrived_at: new Date(now.getTime() - 10 * 60000).toISOString(), docked_at: new Date(now.getTime() - 4 * 60000).toISOString(), departed_at: null },
+      { id: 'SHP-2', name: 'MV Narmada', priority: 'Medium', cargo_type: 'Reefer', eta_min: 0, status: 'Docked', berth_id: 'B2', arrived_at: new Date(now.getTime() - 12 * 60000).toISOString(), docked_at: new Date(now.getTime() - 5.5 * 60000).toISOString(), departed_at: null },
+      { id: 'SHP-3', name: 'MV Godavari', priority: 'High', cargo_type: 'General', eta_min: 0, status: 'Waiting approval', berth_id: null, arrived_at: new Date(now.getTime() - 2 * 60000).toISOString(), docked_at: null, departed_at: null },
       { id: 'SHP-4', name: 'MV Tapti', priority: 'Low', cargo_type: 'General', eta_min: 11, status: 'Approaching', berth_id: null, arrived_at: null, docked_at: null, departed_at: null },
       { id: 'SHP-5', name: 'MV Sutlej', priority: 'Medium', cargo_type: 'Reefer', eta_min: 19, status: 'Approaching', berth_id: null, arrived_at: null, docked_at: null, departed_at: null }
     ];
@@ -104,7 +106,7 @@ export function seed(db = getDatabase()) {
     const cranesData = [
       { id: 'QC-01', status: 'Active', health: 92, distance_m: 12, utilization: 81 },
       { id: 'QC-02', status: 'Active', health: 88, distance_m: 14, utilization: 77 },
-      { id: 'QC-03', status: 'Active', health: 95, distance_m: 10, utilization: 84 },
+      { id: 'QC-03', status: 'Idle', health: 95, distance_m: 10, utilization: 84 },
       { id: 'QC-04', status: 'Idle', health: 97, distance_m: 18, utilization: 63 },
       { id: 'QC-05', status: 'Idle', health: 90, distance_m: 9, utilization: 58 },
       { id: 'QC-06', status: 'Maintenance', health: 61, distance_m: 30, utilization: 0 }
@@ -151,32 +153,44 @@ export function seed(db = getDatabase()) {
 
     // 7. Warehouses
     const insertWarehouse = db.prepare(`
-      INSERT INTO warehouses (name, type, utilization_pct)
-      VALUES (@name, @type, @utilization_pct)
+      INSERT INTO warehouses (name, type, utilization_pct, capacity_units, base_load_units)
+      VALUES (@name, @type, @utilization_pct, @capacity_units, @base_load_units)
     `);
     const warehousesData = [
-      { name: 'Warehouse W1', type: 'General', utilization_pct: 78 },
-      { name: 'Warehouse W2', type: 'General', utilization_pct: 91 },
-      { name: 'Cold store W3', type: 'Reefer', utilization_pct: 54 },
-      { name: 'Yard block A', type: 'Open yard', utilization_pct: 66 },
-      { name: 'Rail yard', type: 'Rail load', utilization_pct: 62 }
+      { name: 'Warehouse W1', type: 'General', utilization_pct: 78, capacity_units: 50, base_load_units: 34 },
+      { name: 'Warehouse W2', type: 'General', utilization_pct: 91, capacity_units: 100, base_load_units: 87 },
+      { name: 'Cold store W3', type: 'Reefer', utilization_pct: 54, capacity_units: 50, base_load_units: 27 },
+      { name: 'Yard block A', type: 'Open yard', utilization_pct: 66, capacity_units: 50, base_load_units: 33 },
+      { name: 'Rail yard', type: 'Rail load', utilization_pct: 62, capacity_units: 50, base_load_units: 31 }
     ];
     for (const w of warehousesData) {
       insertWarehouse.run(w);
     }
 
-    // 8. Dispatches
+    // 8. Dispatches (container_count matches linked containers)
     const insertDispatch = db.prepare(`
       INSERT INTO dispatches (id, mode, destination, departs_at, container_count, status)
       VALUES (@id, @mode, @destination, @departs_at, @container_count, @status)
     `);
     const dispatchesData = [
-      { id: 'DSP-301', mode: 'Rail', destination: 'Delhi ICD', departs_at: '14:20', container_count: 42, status: 'Loading' },
-      { id: 'DSP-302', mode: 'Road', destination: 'Pune', departs_at: '14:35', container_count: 12, status: 'Scheduled' },
-      { id: 'DSP-303', mode: 'Rail', destination: 'Ahmedabad', departs_at: '15:10', container_count: 36, status: 'Scheduled' }
+      { id: 'DSP-301', mode: 'Rail', destination: 'Delhi ICD', departs_at: '14:20', container_count: 5, status: 'Loading' },
+      { id: 'DSP-302', mode: 'Road', destination: 'Pune', departs_at: '14:35', container_count: 4, status: 'Scheduled' },
+      { id: 'DSP-303', mode: 'Rail', destination: 'Ahmedabad', departs_at: '15:10', container_count: 0, status: 'Scheduled' }
     ];
     for (const disp of dispatchesData) {
       insertDispatch.run(disp);
+    }
+
+    // Link existing docked ships' containers to their warehouse & dispatch
+    const w1Row = db.prepare('SELECT id FROM warehouses WHERE name = ?').get('Warehouse W1');
+    const w2Row = db.prepare('SELECT id FROM warehouses WHERE name = ?').get('Warehouse W2');
+    if (w1Row) {
+      db.prepare('UPDATE containers SET warehouse_id = ?, dispatch_id = ? WHERE ship_id = ?')
+        .run(w1Row.id, 'DSP-301', 'MV Kaveri');
+    }
+    if (w2Row) {
+      db.prepare('UPDATE containers SET warehouse_id = ?, dispatch_id = ? WHERE ship_id = ?')
+        .run(w2Row.id, 'DSP-302', 'MV Narmada');
     }
 
     // 9. Alerts
@@ -230,7 +244,9 @@ export function seed(db = getDatabase()) {
       { key: 'manual_crane_idle_pct', value: '34' },
       { key: 'manual_yard_wait_h', value: '9.2' },
       { key: 'manual_fuel_cost_lakh', value: '1.84' },
-      { key: 'manual_co2_tonnes', value: '12.6' }
+      { key: 'manual_co2_tonnes', value: '12.6' },
+      { key: 'berth_window_min', value: '5' },
+      { key: 'berth_window_max', value: '7' }
     ];
     for (const st of settingsData) {
       insertSetting.run(st);

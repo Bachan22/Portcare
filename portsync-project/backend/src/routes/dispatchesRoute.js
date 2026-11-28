@@ -17,7 +17,7 @@ router.post('/dispatches', (req, res, next) => {
     const created = dispatchService.addDispatch({
       route: req.body.route || req.body.dr,
       departs_at: req.body.departs_at || req.body.dt || '16:00',
-      container_count: req.body.container_count || req.body.dn2 || 10
+      container_ids: req.body.container_ids || []
     });
     res.status(201).json({ message: 'Dispatch planned', dispatch: created });
   } catch (err) {

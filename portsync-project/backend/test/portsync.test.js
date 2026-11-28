@@ -174,8 +174,8 @@ test('PortSync Verification Suite - All 10 Scenarios', async (t) => {
     const crane = state.cranes.find(c => c.id === 'QC-04');
     assert.equal(crane.status, 'Maintenance');
 
-    // Idle-crane KPI reflects decrease
-    assert.equal(state.kpis.idleCranes.count, 1); // Only QC-05 is Idle now
+    // Idle-crane KPI reflects decrease (QC-03 and QC-05 are Idle)
+    assert.equal(state.kpis.idleCranes.count, 2);
 
     // Recommendation lists exclude QC-04
     const rec = (await request(app).get('/api/allocation/recommend?ship=MV%20Godavari')).body;

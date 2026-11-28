@@ -4,7 +4,7 @@ import { publish } from '../events.js';
 
 const router = express.Router();
 
-router.post('/admin/reset', (req, res, next) => {
+const handleReset = (req, res, next) => {
   try {
     reset();
     publish({ type: 'DEMO_DATA_RESET', entity: 'all' });
@@ -12,6 +12,9 @@ router.post('/admin/reset', (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/admin/reset', handleReset);
+router.post('/reset', handleReset);
 
 export default router;

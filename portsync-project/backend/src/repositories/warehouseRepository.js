@@ -20,5 +20,19 @@ export const warehouseRepository = {
     const stmt = db.prepare(`UPDATE warehouses SET ${setClause} WHERE id = @id OR name = @id`);
     stmt.run({ ...fields, id });
     return this.findById(id, db);
+  },
+
+  recomputeAllUtilizations(db = getDatabase()) {
+    const warehouses = this.findAll(db);
+    const countStmt = db.prepare('SELECT COUNT(*) as cnt FROM containers WHERE warehouse_id = ? AND stage < 4');
+    const updStmt = db.prepare('UPDATE warehouses SET utilization_pct = ? WHERE id = ?');
+    for (const w of warehouses) {
+      const assigned = countStmt.get(w.id).cnt || 0;
+      const cap = w.capacity_units || 50;
+      const base = w.base_load_units || 0;
+      const pct = Math.min(100, Math.max(0, Math.round(((base + assigned) / cap) * 100)));
+      updStmt.run(pct, w.id);
+    }
+    return this.findAll(db);
   }
 };
