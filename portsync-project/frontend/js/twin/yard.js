@@ -6,6 +6,7 @@
  */
 
 import { modelLibrary } from './modelLibrary.js';
+import { layout } from './layout.js';
 
 export class PortYard {
   constructor(scene, assets) {
@@ -17,13 +18,13 @@ export class PortYard {
     this.group.name = 'port_yard';
     this.scene.add(this.group);
 
-    this.berthSpacing = 80; // meters per berth (derived dynamically from dock bounding box)
+    this.berthSpacing = layout.berthSpacing; // Derived dynamically from dock bounding box
     this.docks = [];
     this.warehouseMeshes = [];
     this.sharedPlatform = null;
     this.railGroup = null;
 
-    this.initRailTerminal(320);
+    this.initRailTerminal(layout.totalQuayLength());
     this.initOperationsBuilding();
   }
 
@@ -52,9 +53,10 @@ export class PortYard {
       if (sz.x > 0) slabLength = Math.round(sz.x);
       if (sz.z > 0) slabDepth = Math.round(sz.z);
     }
-    this.berthSpacing = slabLength;
+    layout.setBerths(berths, slabLength);
+    this.berthSpacing = layout.berthSpacing;
 
-    const totalQuayLength = berths.length * this.berthSpacing;
+    const totalQuayLength = layout.totalQuayLength();
 
     // Clean existing dock objects if re-building
     this.docks.forEach(d => this.group.remove(d.group));

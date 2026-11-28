@@ -63,9 +63,14 @@ export class TwinPicker {
 
     let match = null;
     for (const hit of intersects) {
-      // 1. Check Tracked Instanced Containers
-      if (hit.object.name === 'containers_tracked' && hit.instanceId !== undefined) {
-        const c = this.app.containers.getContainerByIndex(hit.instanceId);
+      // 1. Check Tracked Instanced Containers (both yard stacks and ship-local deck containers)
+      if ((hit.object.name === 'containers_tracked' || (hit.object.name && hit.object.name.startsWith('deck_containers_'))) && hit.instanceId !== undefined) {
+        let c = null;
+        if (hit.object.userData && hit.object.userData.containers) {
+          c = hit.object.userData.containers[hit.instanceId];
+        } else {
+          c = this.app.containers.getContainerByIndex(hit.instanceId);
+        }
         if (c) {
           match = { type: 'container', data: c, title: `Container ${c.id}`, sub: `Stage ${c.stage} · ${c.cargo_type} · ${c.priority}` };
           break;
@@ -117,8 +122,13 @@ export class TwinPicker {
 
     for (const hit of intersects) {
       // 1. Container Click
-      if (hit.object.name === 'containers_tracked' && hit.instanceId !== undefined) {
-        const c = this.app.containers.getContainerByIndex(hit.instanceId);
+      if ((hit.object.name === 'containers_tracked' || (hit.object.name && hit.object.name.startsWith('deck_containers_'))) && hit.instanceId !== undefined) {
+        let c = null;
+        if (hit.object.userData && hit.object.userData.containers) {
+          c = hit.object.userData.containers[hit.instanceId];
+        } else {
+          c = this.app.containers.getContainerByIndex(hit.instanceId);
+        }
         if (c) {
           this.selectEntity({ type: 'container', data: c });
           this.app.containers.highlightContainer(c.id);

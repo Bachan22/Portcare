@@ -167,6 +167,9 @@ export class TwinUI {
     if (this.app.engine) {
       this.app.engine.setAtmosphere(this.isNight ? 'night' : 'day');
     }
+    if (this.app.water) {
+      this.app.water.setAtmosphere(this.isNight ? 'night' : 'day');
+    }
   }
 
   toggleMonsoon() {
@@ -179,6 +182,12 @@ export class TwinUI {
 
     if (this.app.vehicles) {
       this.app.vehicles.isMonsoon = this.isMonsoon;
+    }
+    if (this.app.water) {
+      this.app.water.setMonsoon(this.isMonsoon);
+    }
+    if (this.app.fleet) {
+      this.app.fleet.setMonsoon(this.isMonsoon);
     }
 
     const THREE = this.THREE;

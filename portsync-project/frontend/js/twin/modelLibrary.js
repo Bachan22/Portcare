@@ -13,10 +13,12 @@ export class ModelLibrary {
     this.materialsCache = new Map(); // Shared cloned materials
     this.containerGeometry = null;
     this.containerMaterial = null;
+    this.oceanMaterial = null;
     this.isDisposed = false;
 
     // Available GLB asset paths in frontend/models/
     this.paths = {
+      oceanModel: '/models/Ocean/Ocean%20by%20Poly%20by%20Google%20-%20faUostvShTI.glb',
       storageShipSeparated: '/models/Ships/storage_ship_separated.glb',
       storageShipRaw: '/models/Ships/Storage%20Ship%20by%20Alex%20Safayan%20-%20bzRjbJ74JCr.glb',
       containerDavid: '/models/Containers/Shipping%20Container%20by%20Davidlamic000%20-%2083Cai5aKxa.glb',
@@ -202,9 +204,18 @@ export class ModelLibrary {
       const clone = this.cloneShared(shipNode);
       clone.traverse(child => {
         if (child.isMesh) {
-          child.visible = true;
-          child.castShadow = true;
-          child.receiveShadow = true;
+          const matName = child.material ? child.material.name : '';
+          // Hide baked container primitives on ship deck to expose the clean deck surface
+          if (
+            ['mat12', 'mat8', 'mat5', 'mat14', 'mat10', 'mat3'].includes(matName) ||
+            (matName === 'mat21' && child.name && child.name.includes('1196106066'))
+          ) {
+            child.visible = false;
+          } else {
+            child.visible = true;
+            child.castShadow = true;
+            child.receiveShadow = true;
+          }
         }
       });
       return this.normalizeAsset(clone, { targetLength: 76.0, rotation: { y: Math.PI / 2 } });
@@ -321,6 +332,40 @@ export class ModelLibrary {
   }
 
   /**
+   * 7. Get Ocean Material from Ocean GLB (Poly by Google) or procedural fallback.
+   * Uses faceted ocean blue color palette with flatShading = true.
+   */
+  async getOceanMaterial() {
+    if (this.oceanMaterial) {
+      return this.oceanMaterial;
+    }
+
+    const THREE = this.THREE || window.THREE;
+    const gltf = await this.loadGLB(this.paths.oceanModel);
+
+    let baseColor = new THREE.Color(0.12, 0.28, 0.50); // Poly by Google baseColorFactor [0.12, 0.28, 0.5, 1]
+    if (gltf && gltf.scene) {
+      gltf.scene.traverse((child) => {
+        if (child.isMesh && child.material && child.material.color) {
+          baseColor.copy(child.material.color);
+        }
+      });
+    } else {
+      console.warn('[ModelLibrary] Ocean GLB not loaded. Using procedural ocean material.');
+    }
+
+    this.oceanMaterial = new THREE.MeshLambertMaterial({
+      color: baseColor,
+      flatShading: true,
+      transparent: true,
+      opacity: 0.90,
+      roughness: 1.0
+    });
+
+    return this.oceanMaterial;
+  }
+
+  /**
    * Clean up all loaded GLTF resources, clones, and shared materials.
    */
   dispose() {
@@ -330,6 +375,11 @@ export class ModelLibrary {
       mat.dispose();
     }
     this.materialsCache.clear();
+
+    if (this.oceanMaterial) {
+      this.oceanMaterial.dispose();
+      this.oceanMaterial = null;
+    }
 
     if (this.containerGeometry) {
       this.containerGeometry.dispose();

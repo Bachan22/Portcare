@@ -31,10 +31,14 @@ export class PortSyncDigitalTwin {
     try {
       // 1. WebGL Engine
       this.engine = new TwinEngine(this.container, {
-        onUpdate: (dt, now) => this.onFrameUpdate(dt, now),
+        onUpdate: (dt, now, realTimeSec) => this.onFrameUpdate(dt, now, realTimeSec),
         onContextLost: () => this.handleContextLost(),
         onContextRestored: () => this.handleContextRestored()
       });
+      this.engine.onTierChange = (tier) => {
+        if (this.water) this.water.setQualityTier(tier);
+        if (this.fleet) this.fleet.setQualityTier(tier);
+      };
 
       // 2. Procedural Assets
       this.assets = new TwinAssets();
@@ -85,11 +89,12 @@ export class PortSyncDigitalTwin {
     }
   }
 
-  onFrameUpdate(dt, now) {
+  onFrameUpdate(dt, now, realTimeSec) {
     this.timeSec += dt;
+    const waveTime = (realTimeSec !== undefined) ? realTimeSec : this.timeSec;
 
-    if (this.water) this.water.update(this.timeSec);
-    if (this.fleet) this.fleet.update(dt, this.timeSec);
+    if (this.water) this.water.update(waveTime);
+    if (this.fleet) this.fleet.update(dt, waveTime);
     if (this.cranes) this.cranes.update(dt, this.timeSec, this.vehicles);
     if (this.vehicles) this.vehicles.update(dt, this.timeSec);
     if (this.ui) this.ui.updateMonsoon(dt);

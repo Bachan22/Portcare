@@ -7,13 +7,14 @@
  */
 
 import { modelLibrary } from './modelLibrary.js';
+import { layout } from './layout.js';
 
 export class VehicleFleet {
   constructor(scene, assets) {
     this.scene = scene;
     this.assets = assets;
     this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
-    this.berthSpacing = 80;
+    this.berthSpacing = layout.berthSpacing;
 
     this.group = new this.THREE.Group();
     this.group.name = 'vehicle_fleet';
@@ -72,14 +73,14 @@ export class VehicleFleet {
    * Build smooth CatmullRomCurve3 road paths on the connected road ribbons.
    * Path elevations strictly uniform at y = 0.08.
    */
-  initRoadSplines(dockCount = 4, berthSpacing = 80) {
+  initRoadSplines(dockCount = layout.getBerthCount(), berthSpacing = layout.berthSpacing) {
     const THREE = this.THREE;
-    this.berthSpacing = berthSpacing || this.berthSpacing;
+    this.berthSpacing = layout.berthSpacing;
     this.roadCurves = [];
-    const totalQuayLength = dockCount * this.berthSpacing;
+    const totalQuayLength = layout.totalQuayLength();
 
     for (let d = 0; d < dockCount; d++) {
-      const bx = (d + 0.5) * this.berthSpacing;
+      const bx = layout.berthCenterX(d);
 
       // Closed loop for Berth d:
       // Gate (X=-35, Z=-45) -> West connector (X=-25) -> Yard road (Z=-30) ->
@@ -301,10 +302,10 @@ export class VehicleFleet {
     }
   }
 
-  initReachStackers(dockCount) {
+  initReachStackers(dockCount = layout.getBerthCount()) {
     const THREE = this.THREE;
     for (let d = 0; d < dockCount; d++) {
-      const bx = (d + 0.5) * this.berthSpacing;
+      const bx = layout.berthCenterX(d);
       const stackerGroup = new THREE.Group();
       stackerGroup.name = `reach_stacker_${d}`;
 

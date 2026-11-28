@@ -19,6 +19,7 @@ export class TwinEngine {
     this.highFpsDuration = 0;
     this.isPaused = false;
     this.isDisposed = false;
+    this.realTimeSec = 0;
     this.rafId = null;
     this.speedMultiplier = 1;
     this.showStats = false;
@@ -38,12 +39,12 @@ export class TwinEngine {
     // 1. Scene
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xdcebf5);
-    this.fogDay = new THREE.FogExp2(0xdcebf5, 0.0022);
-    this.fogNight = new THREE.FogExp2(0x06111c, 0.0028);
+    this.fogDay = new THREE.FogExp2(0xdcebf5, 0.0015);
+    this.fogNight = new THREE.FogExp2(0x06111c, 0.0020);
     this.scene.fog = this.fogDay;
 
-    // 2. Camera
-    this.camera = new THREE.PerspectiveCamera(45, width / height, 1, 1200);
+    // 2. Camera: far plane covers expansive 3000m+ ocean basin smoothly fading into fog
+    this.camera = new THREE.PerspectiveCamera(45, width / height, 1, 3500);
     this.camera.position.set(160, 115, 160);
 
     // 3. Renderer with strict budgets
@@ -148,7 +149,9 @@ export class TwinEngine {
 
     if (!this.isPaused) {
       const dtMs = now - this.lastFrameTime;
-      const dt = Math.min(0.1, (dtMs / 1000) * this.speedMultiplier);
+      const realDt = Math.min(0.1, dtMs / 1000);
+      this.realTimeSec += realDt;
+      const dt = Math.min(0.1, realDt * this.speedMultiplier);
       this.lastFrameTime = now;
 
       // Calculate rolling FPS
@@ -165,9 +168,9 @@ export class TwinEngine {
       // Smooth camera controls update
       if (this.controls) this.controls.update();
 
-      // Application update hook
+      // Application update hook with dt and unscaled real-time for physical waves
       try {
-        this.onUpdate(dt, now);
+        this.onUpdate(dt, now, this.realTimeSec);
       } catch (err) {
         console.error('Twin render update error:', err);
       }

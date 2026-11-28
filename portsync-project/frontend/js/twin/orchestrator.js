@@ -4,6 +4,8 @@
  * Implements snap-on-open, speed control (x1, x2, x4, Pause), and backpressure limits.
  */
 
+import { layout } from './layout.js';
+
 export class TwinOrchestrator {
   constructor(twinApp) {
     this.app = twinApp;
@@ -34,18 +36,18 @@ export class TwinOrchestrator {
     // 1. Build or update continuous land platform & docks
     if (this.app.yard) {
       await this.app.yard.buildDocksFromBerths(berths);
-      const spacing = this.app.yard.berthSpacing || 80;
+      const spacing = layout.berthSpacing;
       if (this.app.fleet) this.app.fleet.berthSpacing = spacing;
       if (this.app.cranes) this.app.cranes.berthSpacing = spacing;
       if (this.app.vehicles) this.app.vehicles.berthSpacing = spacing;
       if (this.app.containers) this.app.containers.berthSpacing = spacing;
     }
 
-    const spacing = (this.app.yard && this.app.yard.berthSpacing) || 80;
+    const spacing = layout.berthSpacing;
 
     // 2. Configure road splines along continuous road network
     if (this.app.vehicles) {
-      this.app.vehicles.initRoadSplines(berths.length, spacing);
+      this.app.vehicles.initRoadSplines(layout.getBerthCount(), spacing);
     }
 
     // 3. Assemble unified ships list from all snapshot keys

@@ -2,9 +2,11 @@
  * containers.js - High-Performance InstancedMesh Container Manager
  * Uses container geometry from frontend/models/Containers/ GLBs.
  * Supports setColorAt for live stage, cargo, and priority color modes.
+ * Features stable slot assignment per ship and transfer event emission.
  */
 
 import { modelLibrary } from './modelLibrary.js';
+import { layout } from './layout.js';
 
 export class ContainerManager {
   constructor(scene, assets, app) {
@@ -12,16 +14,22 @@ export class ContainerManager {
     this.assets = assets;
     this.app = app;
     this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
-    this.berthSpacing = 85;
 
     this.maxTracked = 160;
-    this.maxFiller = 800;
 
     this.colorMode = 'stage'; // 'stage', 'cargo', 'priority'
     this.trackedContainers = [];
     this.trackedMap = new Map();
     this.shipDeckInstances = new Map();
-    this.shipSlotCounts = new Map();
+
+    // Stable slot assignment: shipKey -> Map(containerId, slotIndex)
+    this.shipSlotAssignments = new Map();
+    this.shipSlotOccupancy = new Map();
+
+    // Previous stages for diffing and event emission
+    this.previousStages = new Map();
+    this.isFirstLoad = true;
+    this.carriedContainers = new Set(); // Containers currently held by crane spreader
 
     // Reusable math objects
     this.dummy = new this.THREE.Object3D();
@@ -45,76 +53,78 @@ export class ContainerManager {
     this.meshTracked.count = 0;
     this.scene.add(this.meshTracked);
 
-    // 2. InstancedMesh for Cosmetic Filler Containers on Ship & Yard
-    this.meshFiller = new THREE.InstancedMesh(geometry, material, this.maxFiller);
-    this.meshFiller.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    this.meshFiller.castShadow = true;
-    this.meshFiller.receiveShadow = true;
-    this.meshFiller.name = 'containers_filler';
-    this.meshFiller.count = 0;
-    this.scene.add(this.meshFiller);
-
-    // 3. Selection outline
+    // 2. Selection outline
     const wireGeom = new THREE.BoxGeometry(6.4, 2.8, 2.6);
     this.selectionOutline = new THREE.Mesh(wireGeom, this.assets.materials.trackedGlow);
     this.selectionOutline.visible = false;
     this.scene.add(this.selectionOutline);
-
-    this.initFillerStacks();
   }
 
-  initFillerStacks() {
-    const THREE = this.THREE;
-    const mutedPalette = [0x2b547e, 0x9e2a2b, 0xc85a17, 0x4a5d4e, 0x6b7a82, 0xdce1e3];
-    let idx = 0;
+  /**
+   * Stable slot assignment: gets existing assigned slot or assigns lowest available slot (tier 0 first).
+   * A slot is freed ONLY when that container leaves the ship. Zero re-packing.
+   */
+  getAssignedSlot(shipKey, containerId) {
+    if (!this.shipSlotAssignments.has(shipKey)) {
+      this.shipSlotAssignments.set(shipKey, new Map());
+      this.shipSlotOccupancy.set(shipKey, new Set());
+    }
+    const assignments = this.shipSlotAssignments.get(shipKey);
+    const occupied = this.shipSlotOccupancy.get(shipKey);
 
-    // Populate yard filler stacks across 4 berths (Block 1-4)
-    for (let b = 0; b < 4; b++) {
-      const bx = (b + 0.5) * this.berthSpacing;
-      for (let r = 0; r < 4; r++) {
-        const z = -20 - (r * 3.6);
-        for (let s = 0; s < 5; s++) {
-          const x = bx - 14 + (s * 6.5);
-          const stackHeight = 2 + Math.floor(Math.random() * 3);
-          for (let h = 0; h < stackHeight; h++) {
-            if (idx >= this.maxFiller) break;
-
-            const y = 1.3 + (h * 2.6);
-            const jx = (Math.random() - 0.5) * 0.06;
-            const jz = (Math.random() - 0.5) * 0.06;
-
-            this.dummy.position.set(x + jx, y, z + jz);
-            this.dummy.rotation.set(0, 0, 0);
-            this.dummy.scale.set(1, 1, 1);
-            this.dummy.updateMatrix();
-
-            this.meshFiller.setMatrixAt(idx, this.dummy.matrix);
-
-            const baseHex = mutedPalette[Math.floor(Math.random() * mutedPalette.length)];
-            this.tempColor.setHex(baseHex);
-            this.meshFiller.setColorAt(idx, this.tempColor);
-
-            idx++;
-          }
-        }
-      }
+    if (assignments.has(containerId)) {
+      return assignments.get(containerId);
     }
 
-    this.meshFiller.count = idx;
-    this.meshFiller.instanceMatrix.needsUpdate = true;
-    if (this.meshFiller.instanceColor) this.meshFiller.instanceColor.needsUpdate = true;
+    // Find lowest free slot index (tier 0: 0..14, then tier 1: 15..29)
+    let slotIndex = -1;
+    for (let i = 0; i < 30; i++) {
+      if (!occupied.has(i)) {
+        slotIndex = i;
+        break;
+      }
+    }
+    if (slotIndex === -1) slotIndex = 0; // Fallback if full
+
+    occupied.add(slotIndex);
+    assignments.set(containerId, slotIndex);
+    return slotIndex;
+  }
+
+  freeAssignedSlot(shipKey, containerId) {
+    if (this.shipSlotAssignments.has(shipKey)) {
+      const assignments = this.shipSlotAssignments.get(shipKey);
+      const occupied = this.shipSlotOccupancy.get(shipKey);
+      if (assignments.has(containerId)) {
+        const slot = assignments.get(containerId);
+        occupied.delete(slot);
+        assignments.delete(containerId);
+      }
+    }
+  }
+
+  setContainerCarried(containerId, isCarried) {
+    if (isCarried) {
+      this.carriedContainers.add(containerId);
+    } else {
+      this.carriedContainers.delete(containerId);
+    }
+    // Refresh visual state
+    if (this.trackedContainers.length > 0) {
+      this.updateTracked(this.trackedContainers, null, null);
+    }
   }
 
   updateTracked(containers, berths, ships) {
     if (!this.meshTracked) return;
 
-    this.trackedContainers = containers || [];
+    if (containers) this.trackedContainers = containers;
     this.trackedMap.clear();
 
     const count = Math.min(this.trackedContainers.length, this.maxTracked);
     this.meshTracked.count = count;
 
-    // Build comprehensive ship map by both name and ID
+    // Build comprehensive ship map by name and ID
     const shipLocMap = new Map();
     (ships || []).forEach(s => {
       if (s.name) shipLocMap.set(s.name, s);
@@ -123,7 +133,6 @@ export class ContainerManager {
       if (s.ship_id) shipLocMap.set(s.ship_id, s);
     });
 
-    // Also include live fleet 3D ship objects if available
     if (this.app && this.app.fleet && this.app.fleet.ships) {
       for (const [id, sObj] of this.app.fleet.ships.entries()) {
         if (sObj.name) shipLocMap.set(sObj.name, sObj);
@@ -131,18 +140,84 @@ export class ContainerManager {
       }
     }
 
-    // Reset onboard container slot counter per ship
-    this.shipSlotCounts = new Map();
-    this.shipDeckInstances = new Map(); // shipId -> [Vector3 positions]
+    this.shipDeckInstances.clear();
 
+    // Reset deck containers count on all active fleet vessels
+    if (this.app && this.app.fleet && this.app.fleet.ships) {
+      for (const sObj of this.app.fleet.ships.values()) {
+        if (sObj.deckContainersMesh) {
+          sObj.deckContainersMesh.count = 0;
+          if (!sObj.deckContainersMesh.userData) sObj.deckContainersMesh.userData = {};
+          sObj.deckContainersMesh.userData.containers = [];
+        }
+      }
+    }
+
+    // Stage diffing and Transfer Event emission (Requirement D)
+    if (!this.isFirstLoad && this.app && this.app.cranes) {
+      for (const c of this.trackedContainers) {
+        const prevStage = this.previousStages.get(c.id);
+        if (prevStage !== undefined && prevStage !== c.stage) {
+          const ship = shipLocMap.get(c.ship_id);
+          const shipKey = ship ? (ship.name || ship.id || c.ship_id) : c.ship_id;
+          const berthId = ship ? (ship.data && (ship.data.berth_id || ship.data.berth) || ship.berth_id || ship.berth || 'B1') : 'B1';
+          const slotIndex = this.shipSlotAssignments.has(shipKey) ? (this.shipSlotAssignments.get(shipKey).get(c.id) || 0) : 0;
+
+          if (prevStage === 0 && c.stage === 1) {
+            // DISCHARGE: Ship to Truck / Apron
+            this.app.cranes.queueTransfer({
+              type: 'DISCHARGE',
+              containerId: c.id,
+              containerData: c,
+              shipId: c.ship_id,
+              shipObj: ship,
+              berthId,
+              slotIndex,
+              from: 'SHIP',
+              to: 'TRUCK',
+              truckId: c.truck_id || null
+            });
+          } else if (prevStage === 1 && c.stage === 0) {
+            // LOAD: Truck / Apron to Ship
+            this.app.cranes.queueTransfer({
+              type: 'LOAD',
+              containerId: c.id,
+              containerData: c,
+              shipId: c.ship_id,
+              shipObj: ship,
+              berthId,
+              slotIndex,
+              from: 'TRUCK',
+              to: 'SHIP',
+              truckId: c.truck_id || null
+            });
+          }
+        }
+      }
+    }
+
+    // Update previous stages map and cleanup vacated slots
+    for (const c of this.trackedContainers) {
+      this.previousStages.set(c.id, c.stage);
+      if (c.stage !== 0) {
+        for (const [shipKey, assignments] of this.shipSlotAssignments.entries()) {
+          if (assignments.has(c.id)) {
+            this.freeAssignedSlot(shipKey, c.id);
+          }
+        }
+      }
+    }
+    this.isFirstLoad = false;
+
+    // Render tracked containers in appropriate locations
     for (let i = 0; i < count; i++) {
       const c = this.trackedContainers[i];
       this.trackedMap.set(c.id, i);
 
       const pos = this.computeContainerPosition(c, i, shipLocMap);
 
-      if (pos.y < -100) {
-        // Container hidden (offscreen / mid-transfer on truck bed / delivered)
+      if (pos.y < -100 || this.carriedContainers.has(c.id)) {
+        // Container hidden (mid-transfer on spreader / carried on truck bed / delivered / rendered in ship local deck)
         this.dummy.position.set(0, -500, 0);
         this.dummy.scale.set(0, 0, 0);
       } else {
@@ -161,99 +236,92 @@ export class ContainerManager {
     if (this.meshTracked.instanceColor) {
       this.meshTracked.instanceColor.needsUpdate = true;
     }
+
+    // Flush updates to ship-local deck containers
+    if (this.app && this.app.fleet && this.app.fleet.ships) {
+      for (const sObj of this.app.fleet.ships.values()) {
+        if (sObj.deckContainersMesh && sObj.deckContainersMesh.count > 0) {
+          sObj.deckContainersMesh.instanceMatrix.needsUpdate = true;
+          if (sObj.deckContainersMesh.instanceColor) {
+            sObj.deckContainersMesh.instanceColor.needsUpdate = true;
+          }
+        }
+      }
+    }
   }
 
   /**
-   * Compute valid ship container slot strictly inside the vessel's deck bounding box.
-   * Layout: bay (along X) x row (along Z) x tier (along Y).
-   * Enforces hard clamp / assertion: zero containers may render outside the ship hull.
+   * Compute valid ship container slot strictly inside the vessel's usable deck cargo area.
+   * Layout: 5 bays (along X: -6.4, 0.0, 6.4, 12.8, 19.2m) x 3 rows (along Z: -2.6, 0.0, 2.6m) x 2 tiers.
+   * Usable area: length = 31.66m (X: -9.43 to +22.23m), width = 7.64m (Z: -3.82 to +3.82m).
    */
   computeShipDeckSlot(ship, slotIndex, c) {
     const THREE = this.THREE;
-    let shipCenter;
-    if (ship.group && ship.group.position) {
-      shipCenter = ship.group.position;
-    } else if (ship.currentPos) {
-      shipCenter = ship.currentPos;
-    } else if (ship.status === 'Docked' && (ship.berth_id || ship.berth)) {
-      const bIdx = parseInt(String(ship.berth_id || ship.berth).replace(/\D/g, '') || '1', 10) - 1;
-      const bx = (bIdx + 0.5) * this.berthSpacing;
-      const halfBeam = ship.halfBeam || 8.3;
-      const shipZ = 20.0 + halfBeam + 1.2; // 1.2m fender gap outside quay edge at Z = 20
-      shipCenter = new THREE.Vector3(bx, -0.2, shipZ);
-    } else if (ship.x !== undefined && ship.z !== undefined) {
-      shipCenter = new THREE.Vector3(ship.x, ship.y || -0.2, ship.z);
-    } else {
-      // Ship not localized in 3D scene; do not render floating in water
+    const maxSlots = 30; // 5 bays * 3 rows * 2 tiers
+
+    if (slotIndex >= maxSlots) {
+      console.warn(`[Ship Cargo] Vessel ${ship.name || ship.id} cargo count exceeded deck capacity (${slotIndex} >= ${maxSlots}). Dropping container ${c ? c.id : slotIndex}.`);
       return new THREE.Vector3(0, -500, 0);
     }
 
-    // 1. Deck bounding box limits:
-    // Vessel length = 76m along X, beam = 16.6m along Z.
-    // Usable cargo hold deck spans X in [-18.0, +22.0] (ahead of bridge, before bow),
-    // and Z in [-4.8, +4.8] (inside hull walls with safe coaming margin).
-    const deckMinX = shipCenter.x - 18.0;
-    const deckMaxX = shipCenter.x + 22.0;
-    const deckMinZ = shipCenter.z - 4.8;
-    const deckMaxZ = shipCenter.z + 4.8;
+    const tier = Math.floor(slotIndex / 15);
+    const subIdx = slotIndex % 15;
+    const bayIdx = Math.floor(subIdx / 3); // 0..4
+    const rowIdx = subIdx % 3; // 0..2
 
-    // 2. Compute bay x row x tier slot accounting for hull narrowing:
-    // - Bay 0 (stern, localX = -12): 2 rows (localZ = -1.3, +1.3)
-    // - Bays 1, 2, 3 (midships parallel body, localX = -6, 0, +6): 3 rows (localZ = -2.6, 0, +2.6)
-    // - Bay 4 (bow, localX = +12): 2 rows (localZ = -1.3, +1.3)
-    // Total 13 slots per tier.
-    const tier = Math.floor(slotIndex / 13);
-    const subIdx = slotIndex % 13;
+    const bays = [-6.4, 0.0, 6.4, 12.8, 19.2];
+    const rows = [-2.6, 0.0, 2.6];
 
-    let localX, localZ;
-    if (subIdx < 2) {
-      // Bay 0 (stern, 2 rows)
-      localX = -12.0;
-      localZ = (subIdx === 0) ? -1.3 : 1.3;
-    } else if (subIdx < 11) {
-      // Bays 1, 2, 3 (midships, 3 rows each = 9 slots)
-      const midIdx = subIdx - 2;
-      const bay = Math.floor(midIdx / 3); // 0, 1, 2 -> X: -6, 0, +6
-      const row = midIdx % 3; // 0, 1, 2 -> Z: -2.6, 0, +2.6
-      localX = -6.0 + (bay * 6.0);
-      localZ = -2.6 + (row * 2.6);
+    const localX = bays[bayIdx];
+    const localZ = rows[rowIdx];
+    const deckY = (ship.deckY !== undefined) ? ship.deckY : 11.41;
+    const localY = deckY + 1.30 + (tier * 2.59); // Deck surface + half container height + tier offset
+
+    // If container is currently held by crane spreader, do not render on ship deck
+    const isCarried = c && this.carriedContainers.has(c.id);
+
+    // If ship has child deckContainersMesh, place directly into ship's local coordinate space
+    if (ship.deckContainersMesh && !isCarried) {
+      const instIdx = ship.deckContainersMesh.count;
+      if (instIdx < 32) {
+        this.dummy.position.set(localX, localY, localZ);
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.set(1, 1, 1);
+        this.dummy.updateMatrix();
+        ship.deckContainersMesh.setMatrixAt(instIdx, this.dummy.matrix);
+
+        const col = this.getContainerColor(c);
+        ship.deckContainersMesh.setColorAt(instIdx, col);
+        ship.deckContainersMesh.count = instIdx + 1;
+
+        if (!ship.deckContainersMesh.userData) ship.deckContainersMesh.userData = {};
+        if (!ship.deckContainersMesh.userData.containers) ship.deckContainersMesh.userData.containers = [];
+        ship.deckContainersMesh.userData.containers.push(c);
+      }
+    }
+
+    // Compute exact world position for verification audit and crane tracking
+    let worldPos;
+    if (ship.group) {
+      this.dummy.position.set(localX, localY, localZ);
+      this.dummy.updateMatrix();
+      worldPos = this.dummy.position.clone().applyMatrix4(ship.group.matrixWorld);
     } else {
-      // Bay 4 (bow, 2 rows = 2 slots)
-      const bowIdx = subIdx - 11;
-      localX = 12.0;
-      localZ = (bowIdx === 0) ? -1.3 : 1.3;
+      const shipCenter = layout.getShipCenter(ship);
+      worldPos = new THREE.Vector3(shipCenter.x + localX, shipCenter.y + localY, shipCenter.z + localZ);
     }
 
-    const localY = 3.6 + 1.3 + (tier * 2.6); // Deck surface (3.6) + half container height (1.3)
-
-    let slotX = shipCenter.x + localX;
-    let slotY = shipCenter.y + localY;
-    let slotZ = shipCenter.z + localZ;
-
-    // 3. HARD CLAMP / ASSERT: If any slot corner falls outside deck bounds, clamp and warn
-    // Container half-extents: hX = 3.03, hZ = 1.22, hY = 1.30 with 0.5m coaming margin
-    const margin = 0.5;
-    const safeMinX = deckMinX + 3.03 + margin;
-    const safeMaxX = deckMaxX - 3.03 - margin;
-    const safeMinZ = deckMinZ + 1.22 + margin;
-    const safeMaxZ = deckMaxZ - 1.22 - margin;
-
-    if (slotX < safeMinX || slotX > safeMaxX || slotZ < safeMinZ || slotZ > safeMaxZ) {
-      console.warn(`[Container Clamped] Container ${c ? c.id : slotIndex} at (${slotX.toFixed(1)}, ${slotZ.toFixed(1)}) falls outside deck bounds of ${ship.name || ship.id} [X: ${deckMinX.toFixed(1)}..${deckMaxX.toFixed(1)}, Z: ${deckMinZ.toFixed(1)}..${deckMaxZ.toFixed(1)}]. Clamping inside deck footprint.`);
-      slotX = Math.max(safeMinX, Math.min(safeMaxX, slotX));
-      slotZ = Math.max(safeMinZ, Math.min(safeMaxZ, slotZ));
-    }
-
-    const finalPos = new THREE.Vector3(slotX, slotY, slotZ);
-
-    // Record for verification audit
     const sId = ship.name || ship.id;
     if (!this.shipDeckInstances.has(sId)) {
       this.shipDeckInstances.set(sId, []);
     }
-    this.shipDeckInstances.get(sId).push(finalPos);
+    this.shipDeckInstances.get(sId).push(worldPos);
 
-    return finalPos;
+    if (ship.deckContainersMesh || isCarried) {
+      return new THREE.Vector3(0, -500, 0);
+    }
+
+    return worldPos;
   }
 
   computeContainerPosition(c, index, shipLocMap) {
@@ -265,23 +333,21 @@ export class ContainerManager {
       const ship = shipLocMap.get(c.ship_id);
       if (ship && ship.status !== 'Departed') {
         const shipKey = ship.name || ship.id || c.ship_id;
-        const slotIdx = this.shipSlotCounts.get(shipKey) || 0;
-        this.shipSlotCounts.set(shipKey, slotIdx + 1);
+        const slotIdx = this.getAssignedSlot(shipKey, c.id);
         return this.computeShipDeckSlot(ship, slotIdx, c);
       } else {
-        // Ship not in active scene: hide container (NEVER render in empty water)
         return new THREE.Vector3(0, -500, 0);
       }
     } else if (stage === 1) {
       // Stage 1: Quay Apron under crane
       const slot = index % 6;
-      const bIdx = Math.floor(index / 6) % 4;
-      const x = (bIdx + 0.5) * this.berthSpacing + (slot * 6.4) - 16;
+      const bIdx = layout.berthIndexById(c.berth_id || c.berth || (Math.floor(index / 6) % layout.getBerthCount()));
+      const x = layout.berthCenterX(bIdx) + (slot * 6.4) - 16;
       return new THREE.Vector3(x, 1.3, 12);
     } else if (stage === 2) {
-      // Stage 2: Yard Stacks in Warehouse block (base sits on ground y = 0)
-      const whNum = parseInt(String(c.warehouse_id || 'WH-1').replace(/\D/g, '') || '1', 10) - 1;
-      const bx = (whNum + 0.5) * this.berthSpacing;
+      // Stage 2: Yard Stacks in Warehouse block
+      const whNum = layout.berthIndexById(c.warehouse_id || 'WH-1');
+      const bx = layout.berthCenterX(whNum);
       const slot = index % 4;
       const row = Math.floor((index % 12) / 4);
       const tier = Math.floor(index / 12) * 2.6;
@@ -332,6 +398,19 @@ export class ContainerManager {
     if (this.meshTracked.instanceColor) {
       this.meshTracked.instanceColor.needsUpdate = true;
     }
+
+    if (this.app && this.app.fleet && this.app.fleet.ships) {
+      for (const sObj of this.app.fleet.ships.values()) {
+        const dMesh = sObj.deckContainersMesh;
+        if (dMesh && dMesh.userData && dMesh.userData.containers) {
+          dMesh.userData.containers.forEach((c, idx) => {
+            const color = this.getContainerColor(c);
+            dMesh.setColorAt(idx, color);
+          });
+          if (dMesh.instanceColor) dMesh.instanceColor.needsUpdate = true;
+        }
+      }
+    }
   }
 
   highlightContainer(id) {
@@ -351,10 +430,8 @@ export class ContainerManager {
 
   dispose() {
     this.scene.remove(this.meshTracked);
-    this.scene.remove(this.meshFiller);
     this.scene.remove(this.selectionOutline);
     if (this.meshTracked) this.meshTracked.dispose();
-    if (this.meshFiller) this.meshFiller.dispose();
     if (this.selectionOutline) this.selectionOutline.geometry.dispose();
   }
 }

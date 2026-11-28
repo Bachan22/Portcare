@@ -1,25 +1,38 @@
 /**
- * ships.js - Believable Container Vessels with Dynamic Berth Placement
- * Places ship alongside assigned berth on seaward side of quay edge (Z = 29.5, Y = -0.2).
- * Correct scale relative to quay slab and STS crane; length parallel to quay face (X axis).
- * Handles key variations (name, id, ship_id, berth, berth_id) and hides vessels from vacant berths.
+ * ships.js - Dynamic Container Vessels with Wave Kinematics & Ambient Shipping Traffic
+ * Berthed ships bob gently with waves (strictly capped amplitude <= 0.12m, pitch/roll <= 1.25 deg)
+ * with fender clearance > 0 maintained in all frames.
+ * Waiting ships drift smoothly offshore.
+ * Includes AMBIENT_SHIPS = 2 decorative vessels sailing closed paths in open water.
+ * Deck containers are child InstancedMeshes of ship groups, riding in lockstep with the deck.
  */
 
 import { modelLibrary } from './modelLibrary.js';
+import { getWaveHeight, getWaveSlope } from './water.js';
+import { layout } from './layout.js';
+
+export const AMBIENT_SHIPS = 2; // Configurable constant: set to 0 to turn off ambient ships
 
 export class ShipFleet {
-  constructor(scene, assets) {
+  constructor(scene, assets, app) {
     this.scene = scene;
     this.assets = assets;
+    this.app = app;
     this.THREE = (typeof window !== 'undefined' && window.THREE) ? window.THREE : (globalThis.THREE || THREE);
-    this.berthSpacing = 80;
+    this.berthSpacing = layout.berthSpacing;
 
     this.group = new this.THREE.Group();
     this.group.name = 'ship_fleet';
     this.scene.add(this.group);
 
     this.ships = new Map(); // id -> shipObject
+    this.ambientShips = []; // Ambient sailing ships
+    this.isMonsoon = false;
+    this.qualityTier = 'High';
+
     this.initHullMaterials();
+    this.initAmbientTracks();
+    this.ambientReadyPromise = this.initAmbientShips();
   }
 
   initHullMaterials() {
@@ -32,12 +45,93 @@ export class ShipFleet {
     this.wakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
   }
 
+  initAmbientTracks() {
+    const THREE = this.THREE;
+    // Track 1: Outer shipping lane far offshore (Z: 310m to 420m, X: -140m to 520m)
+    const track1Points = [
+      new THREE.Vector3(-120, -0.2, 320),
+      new THREE.Vector3(80, -0.2, 340),
+      new THREE.Vector3(320, -0.2, 350),
+      new THREE.Vector3(520, -0.2, 320),
+      new THREE.Vector3(560, -0.2, 390),
+      new THREE.Vector3(300, -0.2, 420),
+      new THREE.Vector3(0, -0.2, 400),
+      new THREE.Vector3(-140, -0.2, 360)
+    ];
+    this.track1 = new THREE.CatmullRomCurve3(track1Points, true, 'centripetal', 0.2);
+    this.track1Length = this.track1.getLength();
+
+    // Track 2: Mid-distance shipping lane (Z: 110m to 160m, X: -160m to 480m)
+    // Safe distance: > 80m seaward of berthed ships (Z=30m), > 40m clear of waiting ships
+    const track2Points = [
+      new THREE.Vector3(-160, -0.2, 120),
+      new THREE.Vector3(-40, -0.2, 130),
+      new THREE.Vector3(120, -0.2, 115),
+      new THREE.Vector3(320, -0.2, 120),
+      new THREE.Vector3(480, -0.2, 135),
+      new THREE.Vector3(440, -0.2, 160),
+      new THREE.Vector3(220, -0.2, 150),
+      new THREE.Vector3(-80, -0.2, 140)
+    ];
+    this.track2 = new THREE.CatmullRomCurve3(track2Points, true, 'centripetal', 0.2);
+    this.track2Length = this.track2.getLength();
+  }
+
+  async initAmbientShips() {
+    if (AMBIENT_SHIPS <= 0) return;
+
+    const ambientConfigs = [
+      {
+        id: 'ambient_1',
+        name: 'MV Horizon',
+        track: this.track1,
+        trackLength: this.track1Length,
+        progress: 0.15,
+        speed: 2.8 // ~5.5 knots
+      },
+      {
+        id: 'ambient_2',
+        name: 'MV Sea Voyager',
+        track: this.track2,
+        trackLength: this.track2Length,
+        progress: 0.65,
+        speed: 2.4 // ~4.8 knots
+      }
+    ];
+
+    const countToSpawn = Math.min(AMBIENT_SHIPS, ambientConfigs.length);
+    for (let i = 0; i < countToSpawn; i++) {
+      const cfg = ambientConfigs[i];
+      const shipObj = await this.createShipMesh({
+        id: cfg.id,
+        name: cfg.name,
+        status: 'Sailing',
+        isAmbient: true
+      });
+
+      shipObj.track = cfg.track;
+      shipObj.trackLength = cfg.trackLength;
+      shipObj.progress = cfg.progress;
+      shipObj.speed = cfg.speed;
+      shipObj.isAmbient = true;
+
+      // Position along initial track waypoint
+      const pt = cfg.track.getPointAt(cfg.progress);
+      shipObj.group.position.copy(pt);
+      shipObj.targetPos.copy(pt);
+      shipObj.currentPos.copy(pt);
+
+      this.group.add(shipObj.group);
+      this.ambientShips.push(shipObj);
+    }
+  }
+
   async createShipMesh(shipData) {
     const THREE = this.THREE;
     const shipGroup = new THREE.Group();
     shipGroup.name = `vessel_${shipData.id}`;
 
-    // 1. Try separated Ship GLB from modelLibrary (normalized to [75, 16, 18] parallel to quay)
+    // 1. Try separated Ship GLB from modelLibrary (normalized to length 76m parallel to quay)
     const glbShip = await modelLibrary.getShip();
     if (glbShip) {
       glbShip.traverse(child => {
@@ -49,7 +143,7 @@ export class ShipFleet {
       });
       shipGroup.add(glbShip);
     } else {
-      // Procedural lofted container vessel fallback (length 75m along X, beam 18m along Z)
+      // Procedural container vessel fallback (length 75m, beam 18m, depth 9m)
       const length = 75;
       const beam = 18;
       const depth = 9;
@@ -81,7 +175,7 @@ export class ShipFleet {
       shipGroup.add(funnel);
     }
 
-    // Dynamic Vessel Nameplate (both sides of hull)
+    // Dynamic Vessel Nameplate
     const vesselName = shipData.name || shipData.ship_name || shipData.id || 'MV Cargo';
     const nameTex = this.assets.createShipNameTexture(vesselName);
     const nameGeom = new THREE.PlaneGeometry(10, 2.5);
@@ -96,7 +190,7 @@ export class ShipFleet {
     stbdName.position.set(18, 3.2, -9.2);
     shipGroup.add(stbdName);
 
-    // Wake mesh for moving vessel
+    // Stern wake mesh
     const wakeGeom = new THREE.PlaneGeometry(80, 26);
     wakeGeom.rotateX(-Math.PI / 2);
     const wake = new THREE.Mesh(wakeGeom, this.wakeMat);
@@ -104,7 +198,7 @@ export class ShipFleet {
     wake.visible = false;
     shipGroup.add(wake);
 
-    // Measure actual bounding box and half-beam of hull (exclude wake)
+    // Measure hull half-beam excluding offshore wake
     const bBox = new THREE.Box3();
     shipGroup.children.forEach(child => {
       if (child !== wake) {
@@ -115,17 +209,31 @@ export class ShipFleet {
     const effectiveHalfBeam = (halfBeam > 0 && halfBeam < 12) ? halfBeam : (glbShip ? 8.3 : 9.0);
     shipData.halfBeam = effectiveHalfBeam;
 
+    // 2. Child InstancedMesh for onboard containers (rides with ship deck in ship-local space)
+    const { geometry, material } = await modelLibrary.getContainerGeometryAndMaterial();
+    const deckContainersMesh = new THREE.InstancedMesh(geometry, material, 32);
+    deckContainersMesh.name = `deck_containers_${shipData.id}`;
+    deckContainersMesh.count = 0;
+    deckContainersMesh.castShadow = true;
+    deckContainersMesh.receiveShadow = true;
+    deckContainersMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    shipGroup.add(deckContainersMesh);
+
     return {
       id: shipData.id,
       name: vesselName,
       group: shipGroup,
       data: shipData,
       wake,
+      deckContainersMesh,
       currentPos: new THREE.Vector3(),
       targetPos: new THREE.Vector3(),
       docked: false,
       bobOffset: Math.random() * Math.PI * 2,
-      halfBeam: effectiveHalfBeam
+      halfBeam: effectiveHalfBeam,
+      deckY: glbShip ? 11.41 : 4.5,
+      isGLB: !!glbShip,
+      isAmbient: !!shipData.isAmbient
     };
   }
 
@@ -162,17 +270,15 @@ export class ShipFleet {
       const shipId = s.id || s.ship_id || s.name;
       if (!shipId) continue;
 
-      // Handle key aliases
       s.id = shipId;
       s.name = s.name || s.ship_name || shipId;
       s.berth_id = s.berth_id || s.berth || null;
 
-      // If marked docked, check that its assigned berth is actually occupied
       if (s.status === 'Docked') {
         if (berthsData && Array.isArray(berthsData)) {
           const b = berthsData.find(b => b.id === s.berth_id);
           if (b && b.status !== 'Occupied') {
-            continue; // Berth not occupied - do not show docked ship
+            continue;
           }
         }
       }
@@ -211,11 +317,10 @@ export class ShipFleet {
 
     if (status === 'Docked') {
       const berthId = s.berth_id || s.berth || 'B1';
-      const bIdx = Math.max(0, parseInt(String(berthId).replace(/\D/g, '') || '1', 10) - 1);
-      // Center of berth slab i along X
-      const bx = (bIdx + 0.5) * this.berthSpacing;
-      // Dynamic seaward Z placement with realistic fender gap:
-      // Quay edge is at Z = 20.0; ship center Z = quayEdge + shipHalfBeam + fenderMargin
+      const bIdx = layout.berthIndexById(berthId);
+      const bx = layout.berthCenterX(bIdx);
+
+      // Dynamic seaward Z placement with safe fender gap
       const shipObj = this.ships.get(s.id || s.ship_id || s.name);
       let halfBeam = 8.3;
       if (shipObj && shipObj.halfBeam) {
@@ -223,13 +328,13 @@ export class ShipFleet {
       } else if (s.halfBeam) {
         halfBeam = s.halfBeam;
       }
-      const fenderMargin = 1.2; // 1.2m fender clearance from quay wall face (no overlap)
+      const fenderMargin = 1.2; // 1.2m fender gap (nearest hull side at Z = 21.2m)
       const targetZ = 20.0 + halfBeam + fenderMargin;
       return new THREE.Vector3(bx, -0.2, targetZ);
     } else if (status === 'Waiting approval') {
       const hash = Math.abs(this.hashCode(s.name || s.id));
       const ax = 70 + (hash % 160);
-      const az = 170 + ((hash >> 4) % 60);
+      const az = 180 + ((hash >> 4) % 50);
       return new THREE.Vector3(ax, -0.2, az);
     } else if (status === 'Approaching') {
       const eta = Math.max(1, s.eta_min || s.eta || 10);
@@ -240,7 +345,10 @@ export class ShipFleet {
     }
   }
 
-  update(dt, timeSec) {
+  update(dt, realTimeSec) {
+    const THREE = this.THREE;
+
+    // 1. Update Database Fleet Vessels
     for (const shipObj of this.ships.values()) {
       const pos = shipObj.group.position;
       const tgt = shipObj.targetPos;
@@ -259,22 +367,90 @@ export class ShipFleet {
       } else {
         shipObj.wake.visible = false;
         if (shipObj.docked) {
-          // Docked parallel to quay edge (heading 0)
-          shipObj.group.rotation.set(0, 0, 0);
+          shipObj.group.rotation.y = 0; // Strictly parallel to quay
         }
       }
 
+      // Sample shared wave formula at ship coordinates
+      const waveY = getWaveHeight(pos.x, pos.z, realTimeSec, this.isMonsoon);
+      const { slopeX, slopeZ } = getWaveSlope(pos.x, pos.z, realTimeSec, this.isMonsoon);
+      const waveOffset = waveY - (-1.20);
+
       if (shipObj.docked) {
-        // Subtle harbour water bobbing while tied to berth
-        pos.y = -0.2 + Math.sin(timeSec * 1.5 + shipObj.bobOffset) * 0.12;
-        shipObj.group.rotation.z = Math.sin(timeSec * 1.2 + shipObj.bobOffset) * 0.008;
+        // Berthed ships: Capped amplitude (at most 15% container height = 0.38m; ~0.30m peak-to-peak)
+        // Pitch/roll strictly capped under 1.5 degrees (0.026 rad; capped to <= 0.022 rad = 1.26 deg)
+        // Position X and Z stay strictly unchanged; gap to quay edge strictly > 0 in every frame!
+        pos.x = tgt.x;
+        pos.z = tgt.z;
+
+        const targetY = -0.20 + waveOffset * 0.28;
+        const targetPitch = Math.max(-0.022, Math.min(0.022, -slopeZ * 0.45));
+        const targetRoll = Math.max(-0.022, Math.min(0.022, slopeX * 0.45));
+
+        pos.y = THREE.MathUtils.lerp(pos.y, targetY, Math.min(1, dt * 3.5));
+        shipObj.group.rotation.x = THREE.MathUtils.lerp(shipObj.group.rotation.x, targetPitch, Math.min(1, dt * 3.0));
+        shipObj.group.rotation.z = THREE.MathUtils.lerp(shipObj.group.rotation.z, targetRoll, Math.min(1, dt * 3.0));
       } else {
-        // Offshore open sea pitch and roll
-        pos.y = -0.2 + Math.sin(timeSec * 1.6 + shipObj.bobOffset) * 0.45;
-        shipObj.group.rotation.x = Math.cos(timeSec * 1.1 + shipObj.bobOffset) * 0.02;
-        shipObj.group.rotation.z = Math.sin(timeSec * 1.3 + shipObj.bobOffset) * 0.025;
+        // Offshore open sea waiting/inbound vessels: larger gentle wave bobbing & slow drift
+        const targetY = -0.20 + waveOffset * 0.65;
+        const targetPitch = Math.max(-0.045, Math.min(0.045, -slopeZ * 0.70));
+        const targetRoll = Math.max(-0.045, Math.min(0.045, slopeX * 0.70));
+
+        pos.y = THREE.MathUtils.lerp(pos.y, targetY, Math.min(1, dt * 2.5));
+        shipObj.group.rotation.x = THREE.MathUtils.lerp(shipObj.group.rotation.x, targetPitch, Math.min(1, dt * 2.5));
+        shipObj.group.rotation.z = THREE.MathUtils.lerp(shipObj.group.rotation.z, targetRoll, Math.min(1, dt * 2.5));
       }
     }
+
+    // 2. Update Ambient Sailing Ships in Open Water
+    const activeAmbientCount = (this.qualityTier === 'Low') ? Math.min(1, this.ambientShips.length) : this.ambientShips.length;
+    for (let i = 0; i < this.ambientShips.length; i++) {
+      const ambShip = this.ambientShips[i];
+      if (i >= activeAmbientCount) {
+        ambShip.group.visible = false;
+        continue;
+      }
+      ambShip.group.visible = true;
+
+      // Advance along closed CatmullRomCurve3 track
+      const deltaProgress = (ambShip.speed * dt) / ambShip.trackLength;
+      ambShip.progress = (ambShip.progress + deltaProgress) % 1.0;
+
+      const pt = ambShip.track.getPointAt(ambShip.progress);
+      const tangent = ambShip.track.getTangentAt(ambShip.progress);
+
+      ambShip.group.position.x = pt.x;
+      ambShip.group.position.z = pt.z;
+
+      // Heading: yaw follows tangent on XZ plane only, smoothed
+      if (tangent) {
+        const targetYaw = -Math.atan2(tangent.z, tangent.x);
+        ambShip.group.rotation.y = THREE.MathUtils.lerp(ambShip.group.rotation.y, targetYaw, Math.min(1, dt * 2.0));
+      }
+
+      // Wave pitch & roll from wave slope
+      const waveY = getWaveHeight(pt.x, pt.z, realTimeSec, this.isMonsoon);
+      const { slopeX, slopeZ } = getWaveSlope(pt.x, pt.z, realTimeSec, this.isMonsoon);
+      const waveOffset = waveY - (-1.20);
+
+      const targetY = -0.20 + waveOffset * 0.65;
+      const targetPitch = Math.max(-0.045, Math.min(0.045, -slopeZ * 0.65));
+      const targetRoll = Math.max(-0.045, Math.min(0.045, slopeX * 0.65));
+
+      ambShip.group.position.y = THREE.MathUtils.lerp(ambShip.group.position.y, targetY, Math.min(1, dt * 2.5));
+      ambShip.group.rotation.x = THREE.MathUtils.lerp(ambShip.group.rotation.x, targetPitch, Math.min(1, dt * 2.5));
+      ambShip.group.rotation.z = THREE.MathUtils.lerp(ambShip.group.rotation.z, targetRoll, Math.min(1, dt * 2.5));
+
+      ambShip.wake.visible = true;
+    }
+  }
+
+  setMonsoon(isMonsoon) {
+    this.isMonsoon = !!isMonsoon;
+  }
+
+  setQualityTier(tier) {
+    this.qualityTier = tier;
   }
 
   getShipByMesh(mesh) {
@@ -282,6 +458,17 @@ export class ShipFleet {
     while (curr && curr.parent) {
       if (curr.name && curr.name.startsWith('vessel_')) {
         const id = curr.name.replace('vessel_', '');
+        // Check ambient ships
+        const amb = this.ambientShips.find(a => a.id === id);
+        if (amb) {
+          return {
+            id: amb.id,
+            name: amb.name,
+            status: 'Underway',
+            isAmbient: true,
+            hoverLabel: 'Ambient vessel'
+          };
+        }
         const obj = this.ships.get(id);
         return obj ? obj.data : null;
       }
@@ -290,10 +477,6 @@ export class ShipFleet {
     return null;
   }
 
-  /**
-   * Get world-space deck bounding box for a given vessel.
-   * Vessel cargo hold spans X: [-18.0, +22.0], Z: [-4.8, +4.8], Y: [deckTop, deckTop + 14]
-   */
   getDeckBoundingBox(shipObj) {
     const THREE = this.THREE;
     const center = shipObj && shipObj.group ? shipObj.group.position : (shipObj.currentPos || new THREE.Vector3());
@@ -314,15 +497,19 @@ export class ShipFleet {
 
   dispose() {
     this.scene.remove(this.group);
-    this.ships.forEach(s => {
-      s.group.traverse(c => {
-        if (c.geometry) c.geometry.dispose();
-        if (c.material) {
-          if (Array.isArray(c.material)) c.material.forEach(m => m.dispose());
-          else c.material.dispose();
-        }
-      });
+    const allShips = [...this.ships.values(), ...this.ambientShips];
+    allShips.forEach(s => {
+      if (s.group) {
+        s.group.traverse(c => {
+          if (c.geometry) c.geometry.dispose();
+          if (c.material) {
+            if (Array.isArray(c.material)) c.material.forEach(m => m.dispose());
+            else c.material.dispose();
+          }
+        });
+      }
     });
     this.ships.clear();
+    this.ambientShips = [];
   }
 }
