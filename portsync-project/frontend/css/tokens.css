@@ -69,6 +69,7 @@
   --cmd-bar-h: 56px;
   --sidebar-w: 250px;
   --stage-rail-h: 46px;
+  --total-nav-h: calc(var(--cmd-bar-h) + var(--stage-rail-h));
   --radius-sm: 6px;
   --radius-md: 9px;
   --radius-lg: 14px;

@@ -41,9 +41,9 @@ V.home = function() {
   var idleVehicles = vehicles.filter(function(v) { return v.status === "Idle" || v.status === "Available"; }).length;
 
   return `<div class="landing-page-wrap">
-    <!-- HERO SECTION -->
+    <!-- FULL-SCREEN CINEMATIC HERO SECTION -->
     <section class="landing-hero">
-      <div class="landing-container">
+      <div class="landing-container landing-container-hero">
         <div class="landing-pill">
           <span class="landing-dot"></span>
           <span>Next-Generation Maritime OS · PortSync Enterprise 2.0</span>
@@ -51,12 +51,11 @@ V.home = function() {
 
         <h1 class="landing-title">
           Intelligent Port Operations.<br>
-          <span class="gradient-text">Seamlessly Connected.</span>
+          <span class="landing-title-sub">Seamlessly Connected.</span>
         </h1>
 
-        <p class="landing-subtitle">
-          "Connecting Every Move. Optimizing Every Operation." Orchestrate vessels, berths, quay cranes, terminal trucks, certified drivers, and intermodal corridors into one continuous, self-optimizing maritime pipeline.
-        </p>
+        <p class="landing-tagline">"Connecting Every Move. Optimizing Every Operation."</p>
+        <p class="landing-desc">Orchestrate vessels, berths, quay cranes, terminal trucks, certified drivers, and intermodal corridors into one continuous maritime pipeline.</p>
 
         <!-- 3 Value Proposition Highlights -->
         <div class="landing-hero-highlights">
@@ -85,13 +84,13 @@ V.home = function() {
 
         <!-- Action CTAs -->
         <div class="landing-actions">
-          <a href="#pulse" class="btn btn-primary lg" style="gap:8px">
+          <a href="#pulse" class="btn btn-primary lg landing-cta-primary" style="gap:8px">
             ${iconSvg("bolt", 18)} <span>Launch Operations Center</span>
           </a>
-          <a href="#twin" class="btn btn-secondary lg" style="gap:8px">
+          <a href="#twin" class="btn btn-secondary lg landing-cta-secondary" style="gap:8px">
             ${iconSvg("ship", 18)} <span>Explore 3D Digital Twin</span>
           </a>
-          <button class="btn btn-tertiary lg" data-a="startTour" style="gap:8px">
+          <button class="btn btn-tertiary lg landing-cta-tour" data-a="startTour" style="gap:8px">
             ${iconSvg("clock", 18)} <span>Guided Terminal Tour</span>
           </button>
         </div>
