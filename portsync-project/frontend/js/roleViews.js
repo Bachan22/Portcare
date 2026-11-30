@@ -9,25 +9,25 @@ function escH(s) {
 }
 
 // 1. ===== CENTRAL ADMIN DASHBOARD (MAIN CONTROL CENTER) =====
-V.admin = function() {
+V.admin = function () {
   var ships = D.ships || [];
-  var approaching = ships.filter(function(s) { return s.status === "Approaching"; });
-  var docked = ships.filter(function(s) { return s.status === "Docked"; });
+  var approaching = ships.filter(function (s) { return s.status === "Approaching"; });
+  var docked = ships.filter(function (s) { return s.status === "Docked"; });
   var waitingVessels = waiting();
   var berths = D.berths || [];
-  var occupiedBerths = berths.filter(function(b) { return b.status === "Occupied"; });
-  var vacantBerths = berths.filter(function(b) { return b.status === "Vacant"; });
+  var occupiedBerths = berths.filter(function (b) { return b.status === "Occupied"; });
+  var vacantBerths = berths.filter(function (b) { return b.status === "Vacant"; });
   var cranes = D.cranes || [];
-  var activeCranes = cranes.filter(function(c) { return c.status === "Active"; });
+  var activeCranes = cranes.filter(function (c) { return c.status === "Active"; });
   var vehicles = D.vehicles || [];
-  var activeVehicles = vehicles.filter(function(v) { return v.status === "Loading" || v.status === "Moving"; });
+  var activeVehicles = vehicles.filter(function (v) { return v.status === "Loading" || v.status === "Moving"; });
   var drivers = D.drivers || [];
-  var availDrivers = drivers.filter(function(d) { return (d.duty || d.status) === "Available"; });
+  var availDrivers = drivers.filter(function (d) { return (d.duty || d.status) === "Available"; });
   var conts = D.conts || [];
-  var transitConts = conts.filter(function(c) { return c.stage === 1 || c.stage === 2; });
+  var transitConts = conts.filter(function (c) { return c.stage === 1 || c.stage === 2; });
   var wh = D.wh || D.warehouses || [];
   var alerts = D.alerts || [];
-  var critAlerts = alerts.filter(function(a) { return a.level === 'bd' || a.level === 'wa'; });
+  var critAlerts = alerts.filter(function (a) { return a.level === 'bd' || a.level === 'wa'; });
   var k = D.kpis || { portHealthScore: 84, healthBand: "Optimal", avgTurnaround: 5.8 };
   var users = D.users || [];
   var auditLogs = D.auditLogs || [];
@@ -39,7 +39,7 @@ V.admin = function() {
     <div class="page-header">
       <div class="page-summary">
         <div style="display:flex;align-items:center;gap:10px">
-          <span style="font-size:20px">👑</span>
+          <span style="font-size:20px"></span>
           <div>
             <h2 style="margin:0;font-size:22px;color:#fff">Central Administrator Command Center</h2>
             <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Full operational oversight, departmental governance, staff RBAC permissions, and system audit logs</p>
@@ -150,8 +150,8 @@ V.admin = function() {
                 </tr>
               </thead>
               <tbody>
-                ${ships.map(function(s) {
-                  return `<tr>
+                ${ships.map(function (s) {
+    return `<tr>
                     <td><b>${escH(s.name)}</b></td>
                     <td><span class="badge-tag ${s.priority === 'High' ? 'bd' : 'ok'}">${escH(s.priority)}</span></td>
                     <td>${escH(s.cargo_type)}</td>
@@ -159,7 +159,7 @@ V.admin = function() {
                     <td>${s.status === 'Docked' ? '<span class="status-dot ok"></span> 3m 42s / 7m' : '-'}</td>
                     <td><span class="badge-tag ${s.status === 'Docked' ? 'ok' : 'wa'}">${escH(s.status)}</span></td>
                   </tr>`;
-                }).join("")}
+  }).join("")}
               </tbody>
             </table>
           </div>
@@ -191,11 +191,11 @@ V.admin = function() {
               <button class="btn btn-tertiary sm" data-a="openAlerts"><span>All Alerts</span></button>
             </div>
             <div style="display:flex;flex-direction:column;gap:8px">
-              ${alerts.slice(0, 5).map(function(a) {
-                return `<div style="background:rgba(255,255,255,0.02);border-left:3px solid ${a.level === 'bd' ? 'var(--status-danger)' : (a.level === 'wa' ? 'var(--status-wa)' : 'var(--status-ok)')};padding:8px 12px;border-radius:0 var(--radius-sm) var(--radius-sm) 0">
+              ${alerts.slice(0, 5).map(function (a) {
+    return `<div style="background:rgba(255,255,255,0.02);border-left:3px solid ${a.level === 'bd' ? 'var(--status-danger)' : (a.level === 'wa' ? 'var(--status-wa)' : 'var(--status-ok)')};padding:8px 12px;border-radius:0 var(--radius-sm) var(--radius-sm) 0">
                   <div style="font-size:12px;color:#fff">${escH(a.message)}</div>
                 </div>`;
-              }).join("")}
+  }).join("")}
             </div>
           </div>
 
@@ -260,8 +260,8 @@ V.admin = function() {
                 </tr>
               </thead>
               <tbody>
-                ${cranes.map(function(c) {
-                  return `<tr>
+                ${cranes.map(function (c) {
+    return `<tr>
                     <td><b>${escH(c.id)}</b></td>
                     <td>${escH(c.type || 'STS Quayside Gantry')}</td>
                     <td><span class="badge-tag ${c.status === 'Active' ? 'ok' : (c.status === 'Maintenance' ? 'bd' : 'wa')}">${escH(c.status)}</span></td>
@@ -269,7 +269,7 @@ V.admin = function() {
                     <td style="font-family:var(--font-mono)">${escH(c.lift_count || c.lifts_today || 42)}</td>
                     <td><span style="color:var(--status-ok)">98% Optimal</span></td>
                   </tr>`;
-                }).join("")}
+  }).join("")}
               </tbody>
             </table>
           </div>
@@ -293,8 +293,8 @@ V.admin = function() {
                 </tr>
               </thead>
               <tbody>
-                ${vehicles.map(function(v) {
-                  return `<tr>
+                ${vehicles.map(function (v) {
+    return `<tr>
                     <td><b>${escH(v.id)}</b></td>
                     <td>${escH(v.driver || 'Auto-Hauler')}</td>
                     <td><span class="badge-tag ${v.status === 'Moving' ? 'ok' : 'wa'}">${escH(v.status)}</span></td>
@@ -302,7 +302,7 @@ V.admin = function() {
                     <td style="font-family:var(--font-mono)">${escH(v.speed_kmh || 18)} km/h</td>
                     <td><span style="color:var(--live-cyan)">${escH(v.location || 'Quayside')}</span></td>
                   </tr>`;
-                }).join("")}
+  }).join("")}
               </tbody>
             </table>
           </div>
@@ -315,8 +315,8 @@ V.admin = function() {
               <span class="badge-tag ok">${drivers.length} Certified Staff</span>
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));gap:12px">
-              ${drivers.map(function(d) {
-                return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:12px">
+              ${drivers.map(function (d) {
+    return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:12px">
                   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                     <b>${escH(d.name)}</b>
                     <span class="badge-tag ${(d.duty || d.status) === 'Available' ? 'ok' : 'wa'}">${escH(d.duty || d.status)}</span>
@@ -324,7 +324,7 @@ V.admin = function() {
                   <div style="font-size:11.5px;color:var(--text-dark-sec);margin-bottom:4px">Lic: ${escH(d.license || 'Heavy Articulated')} · Shifts: ${escH(d.shifts || 'Day Shift')}</div>
                   <div style="font-size:11px;color:var(--live-cyan)">Assigned Truck: ${escH(d.assigned_truck || 'TRK-105')}</div>
                 </div>`;
-              }).join("")}
+  }).join("")}
             </div>
           </div>
         </div>
@@ -341,8 +341,8 @@ V.admin = function() {
               <a href="#yard" class="btn btn-secondary sm"><span>Yard Manager →</span></a>
             </div>
             <div style="display:flex;flex-direction:column;gap:12px">
-              ${wh.map(function(w) {
-                return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);padding:12px;border-radius:var(--radius-sm)">
+              ${wh.map(function (w) {
+    return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);padding:12px;border-radius:var(--radius-sm)">
                   <div style="display:flex;justify-content:space-between;margin-bottom:6px">
                     <b>${escH(w.name || w.id)}</b>
                     <span style="font-weight:700;color:var(--live-cyan)">${escH(w.utilization_pct || 68)}% full</span>
@@ -352,7 +352,7 @@ V.admin = function() {
                   </div>
                   <div style="font-size:11px;color:var(--text-dark-sec)">Capacity: ${escH(w.capacity_teu || 1500)} TEU · Temp: ${escH(w.temperature_c || 'Ambient')}</div>
                 </div>`;
-              }).join("")}
+  }).join("")}
             </div>
           </div>
         </div>
@@ -375,8 +375,8 @@ V.admin = function() {
                 </tr>
               </thead>
               <tbody>
-                ${(D.disp || D.dispatches || []).map(function(dp) {
-                  return `<tr>
+                ${(D.disp || D.dispatches || []).map(function (dp) {
+    return `<tr>
                     <td><b>${escH(dp.id)}</b></td>
                     <td>${escH(dp.destination)}</td>
                     <td><span class="badge-tag ok">${escH(dp.mode || 'Rail ICD')}</span></td>
@@ -384,7 +384,7 @@ V.admin = function() {
                     <td>${escH(dp.departure_time || '14:30 IST')}</td>
                     <td><span class="badge-tag ${dp.status === 'Completed' ? 'ok' : 'wa'}">${escH(dp.status)}</span></td>
                   </tr>`;
-                }).join("")}
+  }).join("")}
               </tbody>
             </table>
           </div>
@@ -418,8 +418,8 @@ V.admin = function() {
             </tr>
           </thead>
           <tbody>
-            ${users.map(function(u) {
-              return `<tr>
+            ${users.map(function (u) {
+    return `<tr>
                 <td>
                   <div style="display:flex;align-items:center;gap:10px">
                     <div style="width:30px;height:30px;border-radius:50%;background:${u.avatar_color || '#2685FF'};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:12px">
@@ -456,7 +456,7 @@ V.admin = function() {
                   </div>
                 </td>
               </tr>`;
-            }).join("")}
+  }).join("")}
           </tbody>
         </table>
       </div>
@@ -473,8 +473,8 @@ V.admin = function() {
         </div>
 
         <div class="grid-12" style="grid-template-columns:repeat(auto-fit, minmax(320px, 1fr))">
-          ${(D.roles || []).map(function(r) {
-            return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:16px">
+          ${(D.roles || []).map(function (r) {
+    return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:16px">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
                 <span class="badge-tag ok" style="font-weight:700">${escH(r.name)}</span>
                 <span style="font-size:11px;color:var(--live-cyan);font-family:var(--font-mono)">${escH(r.id)}</span>
@@ -487,7 +487,7 @@ V.admin = function() {
                 </button>
               </div>
             </div>`;
-          }).join("")}
+  }).join("")}
         </div>
       </div>
     ` : ''}
@@ -518,8 +518,8 @@ V.admin = function() {
             </tr>
           </thead>
           <tbody>
-            ${(D.auditLogs || []).map(function(log) {
-              return `<tr>
+            ${(D.auditLogs || []).map(function (log) {
+    return `<tr>
                 <td style="font-family:var(--font-mono);color:var(--live-cyan)">${escH(log.created_at ? log.created_at.slice(11, 19) : '')}</td>
                 <td><b>${escH(log.username)}</b></td>
                 <td><span class="badge-tag ok" style="font-size:10px">${escH(log.role)}</span></td>
@@ -528,7 +528,7 @@ V.admin = function() {
                 <td>${escH(log.details || '-')}</td>
                 <td style="font-family:var(--font-mono);color:var(--text-dark-sec)">${escH(log.ip_address || '127.0.0.1')}</td>
               </tr>`;
-            }).join("")}
+  }).join("")}
           </tbody>
         </table>
       </div>
@@ -537,7 +537,7 @@ V.admin = function() {
 };
 
 // 2. ===== PORT MANAGER DASHBOARD =====
-V.portManager = function() {
+V.portManager = function () {
   var ships = D.ships || [];
   var berths = D.berths || [];
   var cranes = D.cranes || [];
@@ -574,7 +574,7 @@ V.portManager = function() {
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">Berth Utilization</div>
-          <div style="font-size:26px;font-weight:800;color:#fff">${Math.round((berths.filter(function(b){return b.status==='Occupied';}).length / berths.length) * 100)}%</div>
+          <div style="font-size:26px;font-weight:800;color:#fff">${Math.round((berths.filter(function (b) { return b.status === 'Occupied'; }).length / berths.length) * 100)}%</div>
           <div style="font-size:11px;color:var(--status-ok)">2 of 4 berths active</div>
         </div>
       </div>
@@ -599,14 +599,14 @@ V.portManager = function() {
                 <tr><th>Ship</th><th>Manifest</th><th>Priority</th><th>Action</th></tr>
               </thead>
               <tbody>
-                ${waitingVessels.map(function(s) {
-                  return `<tr>
+                ${waitingVessels.map(function (s) {
+    return `<tr>
                     <td><b>${escH(s.name || s.n)}</b></td>
                     <td>${nbox(s.name || s.n)} containers</td>
                     <td><span class="badge-tag ok">${escH(s.priority || 'Medium')}</span></td>
                     <td><a href="#allocation" class="btn btn-primary sm" data-a="pickShip" data-i="${escH(s.name || s.n)}">Authorize Berth</a></td>
                   </tr>`;
-                }).join("")}
+  }).join("")}
               </tbody>
             </table>
           ` : '<p style="color:var(--text-dark-sec);padding:14px;text-align:center">All approaching vessels have been successfully allocated to berths.</p>'}
@@ -632,7 +632,7 @@ V.portManager = function() {
 };
 
 // 3. ===== SHIP OPERATIONS DASHBOARD =====
-V.shipOps = function() {
+V.shipOps = function () {
   var ships = D.ships || [];
   return `<div class="zone-dark">
     <div class="page-header">
@@ -662,8 +662,8 @@ V.shipOps = function() {
           </tr>
         </thead>
         <tbody>
-          ${ships.map(function(s) {
-            return `<tr>
+          ${ships.map(function (s) {
+    return `<tr>
               <td><b>${escH(s.name)}</b></td>
               <td>${escH(s.cargo_type)}</td>
               <td><span class="badge-tag ${s.priority === 'High' ? 'bd' : 'ok'}">${escH(s.priority)}</span></td>
@@ -684,7 +684,7 @@ V.shipOps = function() {
                 </div>
               </td>
             </tr>`;
-          }).join("")}
+  }).join("")}
         </tbody>
       </table>
     </div>
@@ -692,7 +692,7 @@ V.shipOps = function() {
 };
 
 // 4. ===== BERTH MANAGEMENT DASHBOARD =====
-V.berthManager = function() {
+V.berthManager = function () {
   var berths = D.berths || [];
   return `<div class="zone-dark">
     <div class="page-header">
@@ -704,10 +704,10 @@ V.berthManager = function() {
     </div>
 
     <div class="grid-12" style="margin-bottom:20px">
-      ${berths.map(function(b) {
-        var isOccupied = b.status === 'Occupied';
-        var isMaint = b.status === 'Maintenance';
-        return `<div class="col-3">
+      ${berths.map(function (b) {
+    var isOccupied = b.status === 'Occupied';
+    var isMaint = b.status === 'Maintenance';
+    return `<div class="col-3">
           <div class="panel-dark" style="border-top:3px solid ${isOccupied ? 'var(--status-wa)' : (isMaint ? 'var(--status-danger)' : 'var(--status-ok)')}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <h3 style="margin:0;font-size:18px;color:#fff">Berth ${escH(b.id)}</h3>
@@ -728,13 +728,13 @@ V.berthManager = function() {
             </button>
           </div>
         </div>`;
-      }).join("")}
+  }).join("")}
     </div>
   </div>`;
 };
 
 // 5. ===== CRANE OPERATOR DASHBOARD =====
-V.craneOperator = function() {
+V.craneOperator = function () {
   var cranes = D.cranes || [];
   var myCrane = cranes[0] || { id: 'QC-01', status: 'Active', health: 94 };
   var craneTasks = D.craneTasks || [];
@@ -794,15 +794,15 @@ V.craneOperator = function() {
               <tr><th>Task ID</th><th>Crane</th><th>Ship</th><th>Progress</th><th>Status</th></tr>
             </thead>
             <tbody>
-              ${craneTasks.map(function(t) {
-                return `<tr>
+              ${craneTasks.map(function (t) {
+    return `<tr>
                   <td style="font-family:var(--font-mono)">${escH(t.id)}</td>
                   <td><b>${escH(t.crane_id)}</b></td>
                   <td>${escH(t.ship_name)} (Berth ${escH(t.berth_id)})</td>
                   <td><b>${t.containers_completed} / ${t.containers_target}</b> containers</td>
                   <td><span class="badge-tag ${t.status === 'Completed' ? 'ok' : 'wa'}">${escH(t.status)}</span></td>
                 </tr>`;
-              }).join("")}
+  }).join("")}
             </tbody>
           </table>
         </div>
@@ -814,15 +814,15 @@ V.craneOperator = function() {
             <h3><span>Crane Fleet Overview</span></h3>
           </div>
           <div style="display:flex;flex-direction:column;gap:10px">
-            ${cranes.map(function(c) {
-              return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:rgba(255,255,255,0.02);border-radius:var(--radius-sm)">
+            ${cranes.map(function (c) {
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:rgba(255,255,255,0.02);border-radius:var(--radius-sm)">
                 <div>
                   <b style="color:#fff">${escH(c.id)}</b>
                   <div style="font-size:11px;color:var(--text-dark-sec)">Health: ${c.health}%</div>
                 </div>
                 <span class="badge-tag ${c.status === 'Active' ? 'ok' : 'wa'}">${escH(c.status)}</span>
               </div>`;
-            }).join("")}
+  }).join("")}
           </div>
         </div>
       </div>
@@ -831,9 +831,9 @@ V.craneOperator = function() {
 };
 
 // 6. ===== TRUCK DRIVER DASHBOARD (MOBILE-FIRST) =====
-V.truckDriver = function() {
+V.truckDriver = function () {
   var currentUser = window.AUTH_USER || { full_name: 'Ravi Patil', id: 'USR-007' };
-  var trips = (D.driverTrips || []).filter(function(t) {
+  var trips = (D.driverTrips || []).filter(function (t) {
     return !currentUser.full_name || t.driver_name.toLowerCase().includes('ravi') || t.driver_name === currentUser.full_name;
   });
   var activeTrip = trips[0] || {
@@ -894,13 +894,13 @@ V.truckDriver = function() {
       <div style="margin-bottom:18px">
         <div style="font-size:11px;color:var(--text-dark-sec);margin-bottom:6px">MISSION STATUS PROGRESSION:</div>
         <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:6px">
-          ${stages.map(function(st, idx) {
-            var isDone = idx <= currentIdx;
-            var isCurrent = idx === currentIdx;
-            return `<div style="flex:1;min-width:60px;text-align:center;padding:6px 2px;border-radius:4px;background:${isCurrent ? 'var(--electric-blue)' : (isDone ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.04)')};border:1px solid ${isCurrent ? 'var(--live-cyan)' : (isDone ? 'rgba(34,197,94,0.4)' : 'transparent')}">
+          ${stages.map(function (st, idx) {
+    var isDone = idx <= currentIdx;
+    var isCurrent = idx === currentIdx;
+    return `<div style="flex:1;min-width:60px;text-align:center;padding:6px 2px;border-radius:4px;background:${isCurrent ? 'var(--electric-blue)' : (isDone ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.04)')};border:1px solid ${isCurrent ? 'var(--live-cyan)' : (isDone ? 'rgba(34,197,94,0.4)' : 'transparent')}">
               <span style="font-size:9.5px;color:${isCurrent ? '#fff' : (isDone ? 'var(--status-ok)' : 'var(--text-dark-sec)')};display:block;white-space:nowrap">${escH(st)}</span>
             </div>`;
-          }).join("")}
+  }).join("")}
         </div>
       </div>
 
@@ -931,22 +931,22 @@ V.truckDriver = function() {
         <h3><span>Your Assigned Deliveries</span></h3>
       </div>
       <div style="display:flex;flex-direction:column;gap:8px">
-        ${trips.map(function(t) {
-          return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:rgba(255,255,255,0.02);border-radius:var(--radius-sm);border:1px solid var(--fjord-line)">
+        ${trips.map(function (t) {
+    return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:rgba(255,255,255,0.02);border-radius:var(--radius-sm);border:1px solid var(--fjord-line)">
             <div>
               <b style="color:#fff">${escH(t.id)} · ${escH(t.container_id)}</b>
               <div style="font-size:11.5px;color:var(--text-dark-sec)">To: ${escH(t.dropoff_location)}</div>
             </div>
             <span class="badge-tag ${t.status === 'Delivered' ? 'ok' : 'wa'}">${escH(t.status)}</span>
           </div>`;
-        }).join("")}
+  }).join("")}
       </div>
     </div>
   </div>`;
 };
 
 // 7. ===== FLEET MANAGER DASHBOARD =====
-V.fleetManager = function() {
+V.fleetManager = function () {
   var vehicles = D.vehicles || [];
   var drivers = D.drivers || [];
   return `<div class="zone-dark">
@@ -974,8 +974,8 @@ V.fleetManager = function() {
           </tr>
         </thead>
         <tbody>
-          ${vehicles.map(function(v) {
-            return `<tr>
+          ${vehicles.map(function (v) {
+    return `<tr>
               <td><b>${escH(v.id)}</b></td>
               <td>
                 <div style="display:flex;align-items:center;gap:8px">
@@ -995,7 +995,7 @@ V.fleetManager = function() {
                 </div>
               </td>
             </tr>`;
-          }).join("")}
+  }).join("")}
         </tbody>
       </table>
     </div>
@@ -1003,7 +1003,7 @@ V.fleetManager = function() {
 };
 
 // 8. ===== WAREHOUSE MANAGER DASHBOARD =====
-V.warehouseManager = function() {
+V.warehouseManager = function () {
   var wh = D.wh || D.warehouses || [];
   var conts = D.conts || [];
   return `<div class="zone-dark">
@@ -1016,10 +1016,10 @@ V.warehouseManager = function() {
     </div>
 
     <div class="grid-12" style="margin-bottom:20px">
-      ${wh.map(function(w) {
-        var pct = Math.round(w.utilization_pct || 65);
-        var isHigh = pct >= 85;
-        return `<div class="col-4">
+      ${wh.map(function (w) {
+    var pct = Math.round(w.utilization_pct || 65);
+    var isHigh = pct >= 85;
+    return `<div class="col-4">
           <div class="panel-dark" style="border-top:3px solid ${isHigh ? 'var(--status-danger)' : 'var(--status-ok)'}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
               <h3 style="margin:0;font-size:16px;color:#fff">${escH(w.name)}</h3>
@@ -1032,13 +1032,13 @@ V.warehouseManager = function() {
             <div style="font-size:11.5px;color:var(--text-dark-sec)">Capacity: ${w.capacity_units || 50} TEU · Stored: ${w.base_load_units || 34} TEU</div>
           </div>
         </div>`;
-      }).join("")}
+  }).join("")}
     </div>
   </div>`;
 };
 
 // 9. ===== DISPATCH MANAGER DASHBOARD =====
-V.dispatchManager = function() {
+V.dispatchManager = function () {
   var disp = D.disp || D.dispatches || [];
   return `<div class="zone-dark">
     <div class="page-header">
@@ -1068,8 +1068,8 @@ V.dispatchManager = function() {
           </tr>
         </thead>
         <tbody>
-          ${disp.map(function(d) {
-            return `<tr>
+          ${disp.map(function (d) {
+    return `<tr>
               <td style="font-family:var(--font-mono);font-weight:700">${escH(d.id)}</td>
               <td><b>${escH(d.mode || d.m)}</b></td>
               <td>${escH(d.destination || d.to)}</td>
@@ -1084,7 +1084,7 @@ V.dispatchManager = function() {
                 ` : '<span style="font-size:11px;color:var(--status-ok)">✓ Cleared Out</span>'}
               </td>
             </tr>`;
-          }).join("")}
+  }).join("")}
         </tbody>
       </table>
     </div>
@@ -1092,7 +1092,7 @@ V.dispatchManager = function() {
 };
 
 // 10. ===== MAINTENANCE ENGINEER DASHBOARD =====
-V.maintenance = function() {
+V.maintenance = function () {
   var maint = D.maintenance || [];
   return `<div class="zone-dark">
     <div class="page-header">
@@ -1117,8 +1117,8 @@ V.maintenance = function() {
           </tr>
         </thead>
         <tbody>
-          ${maint.map(function(m) {
-            return `<tr>
+          ${maint.map(function (m) {
+    return `<tr>
               <td><b style="color:#fff">${escH(m.asset_id)}</b></td>
               <td>${escH(m.task)}</td>
               <td style="font-family:var(--font-mono);color:var(--live-cyan)">${escH(m.scheduled_for)}</td>
@@ -1129,7 +1129,7 @@ V.maintenance = function() {
                 ` : '<span style="color:var(--status-ok)">Certified Safe</span>'}
               </td>
             </tr>`;
-          }).join("")}
+  }).join("")}
         </tbody>
       </table>
     </div>
@@ -1137,7 +1137,7 @@ V.maintenance = function() {
 };
 
 // 11. ===== AI OPERATIONS ANALYST DASHBOARD =====
-V.aiAnalyst = function() {
+V.aiAnalyst = function () {
   var k = D.kpis || { avgTurnaround: 5.8, portHealthScore: 88 };
   return `<div class="zone-dark">
     <div class="page-header">
@@ -1198,7 +1198,7 @@ V.aiAnalyst = function() {
 };
 
 // 12. ===== SUPER ADMIN DASHBOARD =====
-V.superAdmin = function() {
+V.superAdmin = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
