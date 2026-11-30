@@ -102,6 +102,38 @@ export class TwinPicker {
         };
         break;
       }
+
+      // 5. Check Berths
+      if (this.app.yard && typeof this.app.yard.getDockByMesh === 'function') {
+        const dock = this.app.yard.getDockByMesh(hit.object);
+        if (dock) {
+          const berths = (window.D && window.D.berths) || [];
+          const bData = berths.find(b => b.id === dock.id) || dock;
+          match = {
+            type: 'berth',
+            data: bData,
+            title: `Berth ${bData.id}`,
+            sub: `Status: ${bData.status} · Docked: ${bData.ship_id || 'Vacant'}`
+          };
+          break;
+        }
+      }
+
+      // 6. Check Warehouses
+      if (this.app.yard && typeof this.app.yard.getWarehouseByMesh === 'function') {
+        const wh = this.app.yard.getWarehouseByMesh(hit.object);
+        if (wh) {
+          const warehouses = (window.D && (window.D.warehouses || window.D.wh)) || [];
+          const whData = warehouses.find(w => String(w.id) === String(wh.id) || w.name === wh.id) || wh;
+          match = {
+            type: 'warehouse',
+            data: whData,
+            title: `Warehouse ${whData.name || whData.id}`,
+            sub: `Type: ${whData.type || 'General'} · Utilization: ${whData.utilization_pct || 40}%`
+          };
+          break;
+        }
+      }
     }
 
     if (match) {
@@ -155,6 +187,28 @@ export class TwinPicker {
       if (truck) {
         this.selectEntity({ type: 'truck', data: truck });
         return;
+      }
+
+      // 5. Berth Click
+      if (this.app.yard && typeof this.app.yard.getDockByMesh === 'function') {
+        const dock = this.app.yard.getDockByMesh(hit.object);
+        if (dock) {
+          const berths = (window.D && window.D.berths) || [];
+          const bData = berths.find(b => b.id === dock.id) || dock;
+          this.selectEntity({ type: 'berth', data: bData });
+          return;
+        }
+      }
+
+      // 6. Warehouse Click
+      if (this.app.yard && typeof this.app.yard.getWarehouseByMesh === 'function') {
+        const wh = this.app.yard.getWarehouseByMesh(hit.object);
+        if (wh) {
+          const warehouses = (window.D && (window.D.warehouses || window.D.wh)) || [];
+          const whData = warehouses.find(w => String(w.id) === String(wh.id) || w.name === wh.id) || wh;
+          this.selectEntity({ type: 'warehouse', data: whData });
+          return;
+        }
       }
     }
   }

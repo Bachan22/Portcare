@@ -8,7 +8,11 @@ async function withButtonLock(btn, asyncFn) {
     btn.classList.add("btn-pending");
   }
   try {
-    return await asyncFn();
+    var result = await asyncFn();
+    if (typeof broadcastLocalSync === "function") {
+      broadcastLocalSync({ type: "MUTATION_COMPLETED", timestamp: Date.now() });
+    }
+    return result;
   } finally {
     if (btn) {
       btn.classList.remove("btn-pending");
@@ -369,16 +373,19 @@ ACT.sendAssistant = async function(btn) {
   if (!ci) return;
   var v = ci.value.trim();
   if (!v) return;
-  chat.push(["u", v]);
-  chatDraw();
-  ci.value = "";
-  try {
-    var res = await API.post("/api/assistant", { question: v });
-    chat.push(["b", res.answer]);
-  } catch (err) {
-    chat.push(["b", "Assistant error: " + err.message]);
-  }
-  chatDraw();
+  var sendBtn = btn || $("#cs2");
+  await withButtonLock(sendBtn, async function() {
+    chat.push(["u", v]);
+    chatDraw();
+    ci.value = "";
+    try {
+      var res = await API.post("/api/assistant", { question: v });
+      chat.push(["b", res.answer]);
+    } catch (err) {
+      chat.push(["b", "Assistant error: " + err.message]);
+    }
+    chatDraw();
+  });
 };
 
 // 6. Core Vessel & Allocation Actions
@@ -494,20 +501,46 @@ ACT.pickShip = async function(shipName) {
 
 ACT.approveAlloc = async function(shipName, btn) {
   var b = val("ab"), c = val("ac"), t = val("at"), d = val("ad"), w = val("aw"), r = val("ar");
+  if (!shipName) {
+    return toast("Please select a waiting vessel from the list first");
+  }
+  if (!b) {
+    return toast("Assigned berth is required. Please select an available berth (e.g. B1–B4).");
+  }
+  if (!c) {
+    return toast("Quay crane is required. Please select an available crane.");
+  }
+  if (!t) {
+    return toast("Terminal vehicle is required. Please select a terminal vehicle.");
+  }
+  if (!d) {
+    return toast("Qualified driver is required. Please select an available driver.");
+  }
+  if (!r) {
+    return toast("Outbound dispatch route is required. Please select a dispatch route.");
+  }
+
   await withButtonLock(btn, async function() {
     try {
       await API.post("/api/allocation/approve", {
+        shipId: shipName,
         shipName: shipName,
+        berthId: b,
         berth: b,
+        craneId: c,
         crane: c,
+        vehicleId: t,
         vehicle: t,
+        driverName: d,
         driver: d,
+        warehouseName: w,
         warehouse: w,
         dispatchRoute: r
       });
       toast("Allocation locked for " + shipName);
       SEL = null;
       REC = null;
+      window.ACTIVE_WHY_POP = null;
       await refresh();
       safeRender();
     } catch(e) {
@@ -605,6 +638,10 @@ ACT.twinPreset = function(presetKey) {
   if (typeof scen === "function") scen();
 };
 
+ACT.runScen = function(i, btn) {
+  if (typeof scen === "function") scen();
+};
+
 window.scen = async function() {
   var r1 = $("#r1"), r2 = $("#r2");
   if (!r1 || !r2) return;
@@ -686,6 +723,84 @@ ACT.openContainerDrawer = function() {
   if (b) b.classList.add("open");
 };
 
+ACT.openDispatchModal = function() {
+  var d = $("#dispatch-drawer");
+  var b = $("#drawer-backdrop");
+  if (d) d.classList.add("open");
+  if (b) b.classList.add("open");
+};
+
+ACT.addDispatch = async function(btn) {
+  var routeEl = $("#disp-route");
+  var timeEl = $("#disp-time");
+  var route = routeEl ? routeEl.value : "Rail - Delhi ICD";
+  var departsAt = timeEl ? timeEl.value : "16:00";
+
+  await withButtonLock(btn, async function() {
+    try {
+      await API.post("/api/dispatches", { route: route, departs_at: departsAt });
+      toast("Dispatch to " + route + " scheduled for " + departsAt);
+      ACT.closeDrawers();
+      await refresh();
+      safeRender();
+    } catch(e) {
+      toast(e.message || "Failed to schedule dispatch");
+    }
+  });
+};
+
+ACT.pick = ACT.pickShip;
+ACT.dd = ACT.departDisp;
+ACT.nav = function(target) {
+  if (target) location.hash = target;
+};
+
+// Driver Console Actions
+ACT.switchDriver = function(val, el, e) {
+  var selectEl = $("#driver-selector");
+  window.ACTIVE_DRIVER_NAME = (selectEl ? selectEl.value : val) || val;
+  safeRender();
+};
+
+ACT.driverLoad = async function(containerId, btn) {
+  await withButtonLock(btn, async function() {
+    try {
+      await API.post("/api/containers/move", { ids: [containerId], toStage: 3 });
+      toast("Container " + containerId + " loaded on chassis. Status: IN TRANSIT");
+      await refresh();
+      safeRender();
+    } catch(e) {
+      toast(e.message || "Failed to start container transit");
+    }
+  });
+};
+
+ACT.driverDeliver = async function(containerId, btn) {
+  await withButtonLock(btn, async function() {
+    try {
+      await API.post("/api/containers/move", { ids: [containerId], toStage: 4 });
+      toast("Container " + containerId + " safely delivered to storage bay. Mission COMPLETE!");
+      await refresh();
+      safeRender();
+    } catch(e) {
+      toast(e.message || "Failed to deliver container");
+    }
+  });
+};
+
+ACT.acceptMission = async function(containerId, btn) {
+  await withButtonLock(btn, async function() {
+    try {
+      await API.post("/api/containers/move", { ids: [containerId], toStage: 2 });
+      toast("Mission accepted! Container " + containerId + " ready for hookup at quayside.");
+      await refresh();
+      safeRender();
+    } catch(e) {
+      toast(e.message || "Failed to claim mission");
+    }
+  });
+};
+
 ACT.openAssistant = function() {
   var d = $("#assistant-drawer");
   var b = $("#drawer-backdrop");
@@ -720,31 +835,286 @@ function drawAlertsDrawer() {
   }).join("") : '<p style="color:var(--text-dark-mu);font-size:12.5px;padding:12px">No active alerts right now.</p>';
 }
 
-ACT.togglePop = function(btn) {
-  var wrap = btn.closest(".pop-wrap");
-  if (!wrap) return;
-  var box = wrap.querySelector(".pop-box");
-  if (!box) return;
-  var isShown = box.classList.contains("show");
+window.ACTIVE_WHY_POP = null;
+
+ACT.togglePop = function(i, btn, e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  var popId = i || (btn && btn.dataset && btn.dataset.i);
+  if (!popId && btn) {
+    var wrap = btn.closest(".pop-wrap");
+    if (wrap && wrap.dataset && wrap.dataset.pop) popId = wrap.dataset.pop;
+  }
+  if (!popId && btn) {
+    var row = btn.closest(".ticket-row");
+    if (row) {
+      var sel = row.querySelector("select");
+      if (sel) popId = sel.id;
+    }
+  }
+
+  if (window.ACTIVE_WHY_POP === popId) {
+    window.ACTIVE_WHY_POP = null;
+  } else {
+    window.ACTIVE_WHY_POP = popId;
+  }
+
+  // Update DOM directly for instant response
+  document.querySelectorAll(".pop-box").forEach(function(p) {
+    p.classList.remove("show");
+  });
+  document.querySelectorAll(".why-btn").forEach(function(b) {
+    b.classList.remove("active");
+  });
+
+  if (window.ACTIVE_WHY_POP) {
+    var activeWrap = document.querySelector('.pop-wrap[data-pop="' + window.ACTIVE_WHY_POP + '"]');
+    if (activeWrap) {
+      var box = activeWrap.querySelector(".pop-box");
+      if (box) box.classList.add("show");
+      var wb = activeWrap.querySelector(".why-btn");
+      if (wb) wb.classList.add("active");
+    }
+  }
+};
+
+ACT.closeWhyPop = function(i, btn, e) {
+  if (e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  window.ACTIVE_WHY_POP = null;
   document.querySelectorAll(".pop-box.show").forEach(function(p) { p.classList.remove("show"); });
-  if (!isShown) box.classList.add("show");
+  document.querySelectorAll(".why-btn.active").forEach(function(b) { b.classList.remove("active"); });
+};
+
+// ===== RBAC & Role Management Actions =====
+ACT.openRoleModal = function() {
+  var m = $("#role-modal");
+  if (m) m.classList.add("open");
+};
+
+ACT.closeRoleModal = function() {
+  var m = $("#role-modal");
+  if (m) m.classList.remove("open");
+};
+
+ACT.switchRoleTo = async function(roleId, btn) {
+  await withButtonLock(btn, async function() {
+    try {
+      var res = await API.post("/api/auth/switch-role", { role: roleId });
+      if (res && res.token) {
+        window.AUTH_TOKEN = res.token;
+        window.CURRENT_ROLE = res.role;
+        window.AUTH_USER = res.user;
+        localStorage.setItem("portsync_token", res.token);
+        localStorage.setItem("portsync_role", res.role);
+        
+        var label = $("#user-role-label");
+        if (label) label.textContent = (res.user.full_name || res.role) + " (" + (res.user.department || res.role) + ")";
+        
+        toast("Switched session to " + (res.user.full_name || res.role) + " [" + res.role + "]");
+        ACT.closeRoleModal();
+        
+        var roleRoutes = {
+          admin: "#admin",
+          super_admin: "#super-admin",
+          port_manager: "#port-manager",
+          ship_ops: "#ship-ops",
+          berth_manager: "#berth-manager",
+          crane_operator: "#crane-operator",
+          truck_driver: "#truck-driver",
+          fleet_manager: "#fleet-manager",
+          warehouse_manager: "#warehouse-manager",
+          dispatch_manager: "#dispatch-manager",
+          maintenance_engineer: "#maintenance",
+          ai_analyst: "#ai-analyst"
+        };
+        location.hash = roleRoutes[roleId] || "#admin";
+        await refresh();
+        safeRender();
+      }
+    } catch(err) {
+      toast(err.message || "Role switch failed");
+    }
+  });
+};
+
+ACT.loginSubmit = async function(btn) {
+  var u = val("login-user");
+  var p = val("login-pass");
+  if (!u || !p) return toast("Username and password are required");
+  await withButtonLock(btn, async function() {
+    try {
+      var res = await API.post("/api/auth/login", { username: u, password: p });
+      if (res && res.token) {
+        window.AUTH_TOKEN = res.token;
+        window.CURRENT_ROLE = res.role;
+        window.AUTH_USER = res.user;
+        localStorage.setItem("portsync_token", res.token);
+        localStorage.setItem("portsync_role", res.role);
+        
+        var label = $("#user-role-label");
+        if (label) label.textContent = res.user.full_name + " (" + res.user.department + ")";
+        
+        toast("Welcome " + res.user.full_name + " (" + res.role + ")");
+        ACT.closeRoleModal();
+        
+        var roleRoutes = {
+          admin: "#admin",
+          super_admin: "#super-admin",
+          port_manager: "#port-manager",
+          ship_ops: "#ship-ops",
+          berth_manager: "#berth-manager",
+          crane_operator: "#crane-operator",
+          truck_driver: "#truck-driver",
+          fleet_manager: "#fleet-manager",
+          warehouse_manager: "#warehouse-manager",
+          dispatch_manager: "#dispatch-manager",
+          maintenance_engineer: "#maintenance",
+          ai_analyst: "#ai-analyst"
+        };
+        location.hash = roleRoutes[res.role] || "#admin";
+        await refresh();
+        safeRender();
+      }
+    } catch(err) {
+      toast(err.message || "Invalid credentials");
+    }
+  });
+};
+
+ACT.logout = function() {
+  window.AUTH_TOKEN = null;
+  window.CURRENT_ROLE = "admin";
+  window.AUTH_USER = null;
+  localStorage.removeItem("portsync_token");
+  localStorage.removeItem("portsync_role");
+  toast("Signed out. Reset to control center");
+  ACT.closeRoleModal();
+  location.hash = "#home";
+  safeRender();
+};
+
+ACT.switchAdminTab = function(tabName) {
+  window.ACTIVE_ADMIN_TAB = tabName;
+  safeRender();
+};
+
+ACT.openAddUserModal = function() {
+  var m = $("#admin-user-modal");
+  if (m) m.classList.add("open");
+};
+
+ACT.closeAddUserModal = function() {
+  var m = $("#admin-user-modal");
+  if (m) m.classList.remove("open");
+};
+
+ACT.createUserSubmit = async function(btn) {
+  var username = val("nu-user");
+  var full_name = val("nu-name");
+  var password = val("nu-pass");
+  var email = val("nu-email");
+  var role = val("nu-role");
+  var department = val("nu-dept");
+  if (!username || !password || !role) return toast("Username, password and role are required");
+  await withButtonLock(btn, async function() {
+    try {
+      await API.post("/api/auth/users", {
+        username: username,
+        full_name: full_name || username,
+        password: password,
+        email: email || (username + "@portsync.internal"),
+        role: role,
+        department: department || role
+      });
+      toast("Staff user " + username + " created successfully");
+      ACT.closeAddUserModal();
+      await refresh();
+      safeRender();
+    } catch(err) {
+      toast(err.message || "User creation failed");
+    }
+  });
+};
+
+ACT.toggleUserStatus = async function(userId, btn) {
+  var users = D.users || [];
+  var u = users.find(function(x) { return x.id === userId; });
+  var newStatus = (u && u.status === "Active") ? "Suspended" : "Active";
+  await withButtonLock(btn, async function() {
+    try {
+      await API.request("/api/auth/users/" + userId, {
+        method: "PUT",
+        body: { status: newStatus }
+      });
+      toast("User " + userId + " marked " + newStatus);
+      await refresh();
+      safeRender();
+    } catch(err) {
+      toast(err.message || "Status update failed");
+    }
+  });
+};
+
+ACT.advanceDriverTrip = async function(tripId, btn) {
+  await withButtonLock(btn, async function() {
+    try {
+      var res = await API.post("/api/driver-trips/" + tripId + "/status", {});
+      toast("Trip " + tripId + " advanced to: " + res.trip.stage);
+      await refresh();
+      safeRender();
+    } catch(err) {
+      toast(err.message || "Failed to advance trip");
+    }
+  });
+};
+
+ACT.craneIncrementContainer = async function(taskId, btn) {
+  await withButtonLock(btn, async function() {
+    try {
+      var res = await API.post("/api/crane-tasks/" + taskId + "/increment", {});
+      toast("Crane container moved: " + res.task.completed_containers + "/" + res.task.target_containers);
+      await refresh();
+      safeRender();
+    } catch(err) {
+      toast(err.message || "Failed to update crane progress");
+    }
+  });
 };
 
 // Global Click Dispatcher
 document.addEventListener("click", function(e) {
   if (!e.target.closest(".pop-wrap")) {
     document.querySelectorAll(".pop-box.show").forEach(function(p) { p.classList.remove("show"); });
+    document.querySelectorAll(".why-btn.active").forEach(function(b) { b.classList.remove("active"); });
+    window.ACTIVE_WHY_POP = null;
   }
 
-  // Shift+Click Logo opens Autopilot & Reset menu
-  if (e.target.closest("#logo-trigger") && e.shiftKey) {
-    e.preventDefault();
-    ACT.openAutopilotModal();
+  // Shift+Click Logo opens Autopilot & Reset menu, Normal click returns to Landing Home
+  if (e.target.closest("#logo-trigger")) {
+    if (e.shiftKey) {
+      e.preventDefault();
+      ACT.openAutopilotModal();
+    } else {
+      location.hash = "#home";
+    }
     return;
   }
 
   var b = e.target.closest("[data-a]");
   if (b && ACT[b.dataset.a]) {
+    if (b.tagName === "SELECT" || b.tagName === "INPUT") return;
     ACT[b.dataset.a](b.dataset.i, b, e);
+  }
+});
+
+document.addEventListener("change", function(e) {
+  var b = e.target.closest("[data-a]");
+  if (b && ACT[b.dataset.a]) {
+    ACT[b.dataset.a](b.value || b.dataset.i, b, e);
   }
 });

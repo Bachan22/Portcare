@@ -33,13 +33,16 @@ router.post('/vehicles/:id/refuel', (req, res, next) => {
   }
 });
 
-router.post('/vehicles/:id/toggle-service', (req, res, next) => {
+const handleToggleService = (req, res, next) => {
   try {
     const updated = fleetService.toggleVehicleService(req.params.id);
     res.json({ message: `${updated.id} is now ${updated.status}`, vehicle: updated });
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/vehicles/:id/service', handleToggleService);
+router.post('/vehicles/:id/toggle-service', handleToggleService);
 
 export default router;

@@ -1,53 +1,61 @@
-/* ===== Harbour Signal Design Tokens ===== */
+/* ===== PortSync Enterprise Design Tokens ===== */
 :root {
-  /* Dark Zone Palette */
-  --ink-navy: #081826;
-  --fjord-blue: #0F3552;
-  --fjord-blue-raised: #144265;
-  --fjord-line: #1D4E73;
-  --text-dark-pri: #F7FAFC;
-  --text-dark-sec: #9AB8D0;
-  --text-dark-mu: #6A8FA8;
+  /* Enterprise Dark Zone Palette */
+  --ink-navy: #07111F;           /* Primary background: Deep Navy */
+  --bg-secondary: #0B1728;       /* Secondary background: Dark Blue */
+  --card-bg: #101F33;            /* Card background: Enterprise Dark Blue */
+  --card-hover: #162942;
+  --fjord-blue: #0B1728;
+  --fjord-blue-raised: #101F33;
+  --fjord-line: #1E3A5F;         /* Subtle enterprise border */
+  --line-subtle: #1E293B;
 
-  /* Light Zone Palette */
-  --chart-paper: #EAF1F5;
-  --surface-white: #FFFFFF;
-  --surface-raised: #F7FAFC;
-  --surface-border: #D1E1EB;
-  --text-light-pri: #081826;
-  --text-light-sec: #3D5A73;
-  --text-light-mu: #68869E;
+  --text-dark-pri: #F8FAFC;      /* Primary text: Crisp White */
+  --text-dark-sec: #94A3B8;      /* Secondary text: Slate Grey */
+  --text-dark-mu: #64748B;       /* Muted text */
 
-  /* Signal & Live Accents */
-  --signal-orange: #FF6A1F;
-  --signal-orange-hover: #EA580C;
-  --signal-orange-active: #C2410C;
-  --signal-orange-dim: rgba(255, 106, 31, 0.12);
-  --signal-orange-focus: rgba(255, 106, 31, 0.35);
+  /* Light Zone Palette (Clean & Legible) */
+  --chart-paper: #0B1728;
+  --surface-white: #101F33;
+  --surface-raised: #162942;
+  --surface-border: #1E3A5F;
+  --text-light-pri: #F8FAFC;
+  --text-light-sec: #94A3B8;
+  --text-light-mu: #64748B;
 
-  --live-cyan: #2BD4E8;
-  --live-cyan-hover: #16B8CC;
-  --live-cyan-dim: rgba(43, 212, 232, 0.14);
+  /* Premium Accents */
+  --primary-accent: #2685FF;     /* Electric Blue */
+  --secondary-accent: #22D3EE;   /* Cyan */
+  --electric-blue: #2685FF;
+  --signal-orange: #2685FF;      /* Mapped to Electric Blue for refined elegance */
+  --signal-orange-hover: #1A73E8;
+  --signal-orange-active: #0D62D1;
+  --signal-orange-dim: rgba(38, 133, 255, 0.14);
+  --signal-orange-focus: rgba(38, 133, 255, 0.35);
 
-  /* Status Tokens (Fixed everywhere, with light/dark variants for AA contrast) */
-  --status-ok: #2BBF8A;
-  --status-ok-dark: #147A53;
-  --status-ok-bg: rgba(43, 191, 138, 0.14);
-  --status-ok-border: rgba(43, 191, 138, 0.35);
+  --live-cyan: #22D3EE;
+  --live-cyan-hover: #06B6D4;
+  --live-cyan-dim: rgba(34, 211, 238, 0.14);
 
-  --status-warning: #F5B301;
-  --status-warning-dark: #8F6600;
-  --status-warning-bg: rgba(245, 179, 1, 0.16);
-  --status-warning-border: rgba(245, 179, 1, 0.4);
+  /* Status Tokens */
+  --status-ok: #22C55E;          /* Success Green */
+  --status-ok-dark: #16A34A;
+  --status-ok-bg: rgba(34, 197, 94, 0.15);
+  --status-ok-border: rgba(34, 197, 94, 0.4);
 
-  --status-danger: #E5484D;
-  --status-danger-dark: #B02025;
-  --status-danger-bg: rgba(229, 72, 77, 0.14);
-  --status-danger-border: rgba(229, 72, 77, 0.35);
+  --status-warning: #F59E0B;     /* Amber Warning */
+  --status-warning-dark: #D97706;
+  --status-warning-bg: rgba(245, 158, 11, 0.16);
+  --status-warning-border: rgba(245, 158, 11, 0.4);
+
+  --status-danger: #EF4444;      /* Danger Red */
+  --status-danger-dark: #DC2626;
+  --status-danger-bg: rgba(239, 68, 68, 0.15);
+  --status-danger-border: rgba(239, 68, 68, 0.4);
 
   /* Typography Scale */
-  --font-heading: 'Bricolage Grotesque', 'Sora', -apple-system, sans-serif;
-  --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: 'Plus Jakarta Sans', 'Bricolage Grotesque', -apple-system, sans-serif;
+  --font-body: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
   --fs-12: 12px;
@@ -58,17 +66,18 @@
   --fs-40: 38px;
 
   /* Dimensions & Spacing */
-  --cmd-bar-h: 52px;
-  --stage-rail-h: 44px;
-  --radius-sm: 4px;
-  --radius-md: 7px;
-  --radius-lg: 10px;
+  --cmd-bar-h: 56px;
+  --sidebar-w: 250px;
+  --stage-rail-h: 46px;
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
   --radius-full: 9999px;
 
   /* Motion */
   --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 140ms;
-  --dur-normal: 190ms;
+  --dur-fast: 150ms;
+  --dur-normal: 220ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

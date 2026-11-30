@@ -15,9 +15,9 @@ router.get('/dispatches', (req, res, next) => {
 router.post('/dispatches', (req, res, next) => {
   try {
     const created = dispatchService.addDispatch({
-      route: req.body.route || req.body.dr,
-      departs_at: req.body.departs_at || req.body.dt || '16:00',
-      container_ids: req.body.container_ids || []
+      route: req.body.route || req.body.dr || req.body.destination || 'Rail to Delhi ICD',
+      departs_at: req.body.departs_at || req.body.dt || req.body.departure_time || '16:00',
+      container_ids: req.body.container_ids || req.body.containers || []
     });
     res.status(201).json({ message: 'Dispatch planned', dispatch: created });
   } catch (err) {
@@ -25,13 +25,16 @@ router.post('/dispatches', (req, res, next) => {
   }
 });
 
-router.post('/dispatches/:id/depart', (req, res, next) => {
+const handleDepart = (req, res, next) => {
   try {
     const updated = dispatchService.departDispatch(req.params.id);
     res.json({ message: `${updated.id} departed`, dispatch: updated });
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/dispatches/:id/depart', handleDepart);
+router.post('/dispatch/:id/depart', handleDepart);
 
 export default router;

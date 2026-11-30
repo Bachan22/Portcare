@@ -188,6 +188,77 @@ export class TwinInspector {
           <button class="btn btn-secondary sm" id="twin-truck-service-btn" style="flex:1">Service</button>
         </div>
       `;
+    } else if (type === 'berth') {
+      headerTitle = `⚓ Quayside Berth ${data.id}`;
+      const statusColor = data.status === 'Vacant' ? '#00e5a3' : (data.status === 'Occupied' ? '#ff6a1f' : '#ff4d4f');
+      bodyHtml = `
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Berth Status</span>
+            <span class="badge" style="background:#0f3552;color:${statusColor}">${data.status}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Currently Docked</span>
+            <b style="color:#2bd4e8">${data.ship_id || 'None (Vacant)'}</b>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Max Draft Clearance</span>
+            <span>16.0 meters (Post-Panamax)</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Quay Length</span>
+            <span>320 meters continuous apron</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Assigned STS Cranes</span>
+            <span style="font-family:'JetBrains Mono',monospace">QC-01, QC-02</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Dock Occupancy Timer</span>
+            <span>${data.ship_id ? 'Active (5-7m Turnaround Target)' : 'Idle Ready'}</span>
+          </div>
+        </div>
+      `;
+
+      actionsHtml = `
+        <button class="btn btn-secondary sm" id="twin-berth-toggle-btn" style="width:100%">
+          ${data.status === 'Maintenance' ? 'Restore Berth to Vacant' : 'Mark Berth for Maintenance'}
+        </button>
+      `;
+    } else if (type === 'warehouse') {
+      headerTitle = `📦 Storage Yard / ${data.name || data.id}`;
+      const utilPct = data.utilization_pct || 40;
+      const utilColor = utilPct > 80 ? '#ff4d4f' : (utilPct > 60 ? '#ffb020' : '#00e5a3');
+      bodyHtml = `
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px">
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Facility Type</span>
+            <span class="badge" style="background:#0f3552;color:#2bd4e8">${data.type || 'General Cargo Yard'}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Yard Utilization</span>
+            <b style="color:${utilColor}">${utilPct}% Capacity</b>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Total Capacity</span>
+            <span>${data.capacity_units || 50} TEU Slots</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Stored Units</span>
+            <span>${data.base_load_units || Math.round((data.capacity_units || 50) * utilPct / 100)} TEU Active</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;border-bottom:1px solid #1f364d;padding-bottom:6px">
+            <span style="color:#8a99a8">Intermodal Access</span>
+            <span style="color:#00e5a3">Direct Rail ICD & Highway Siding</span>
+          </div>
+        </div>
+      `;
+
+      actionsHtml = `
+        <a href="#yard" class="btn btn-primary sm" style="width:100%;text-align:center;display:block">
+          Inspect Stored Manifest Containers →
+        </a>
+      `;
     }
 
     this.panelEl.innerHTML = `
@@ -305,6 +376,28 @@ export class TwinInspector {
           this.render();
         } catch (e) {
           console.error('Error refueling truck:', e);
+        }
+      };
+    }
+
+    const berthToggle = this.panelEl.querySelector('#twin-berth-toggle-btn');
+    if (berthToggle) {
+      berthToggle.onclick = async () => {
+        try {
+          berthToggle.disabled = true;
+          const res = await fetch(`/api/berths/${data.id}/toggle`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' }
+          });
+          if (res.ok) {
+            const result = await res.json();
+            if (result.berth) {
+              data.status = result.berth.status;
+              this.render();
+            }
+          }
+        } catch(e) {
+          console.error('Error toggling berth:', e);
         }
       };
     }

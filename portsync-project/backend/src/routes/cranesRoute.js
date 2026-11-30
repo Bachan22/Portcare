@@ -12,13 +12,16 @@ router.get('/cranes', (req, res, next) => {
   }
 });
 
-router.post('/cranes/:id/toggle-service', (req, res, next) => {
+const handleToggleCrane = (req, res, next) => {
   try {
     const updated = fleetService.toggleCraneService(req.params.id);
     res.json({ message: `${updated.id} is now ${updated.status}`, crane: updated });
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/cranes/:id/toggle', handleToggleCrane);
+router.post('/cranes/:id/toggle-service', handleToggleCrane);
 
 export default router;

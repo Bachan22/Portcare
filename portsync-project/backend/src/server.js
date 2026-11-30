@@ -27,6 +27,10 @@ import assistantRoute from './routes/assistantRoute.js';
 import eventsRoute from './routes/eventsRoute.js';
 import adminRoute from './routes/adminRoute.js';
 import winningRoute from './routes/winningRoute.js';
+import authRoute from './routes/authRoute.js';
+import driverTripRoute from './routes/driverTripRoute.js';
+import craneTaskRoute from './routes/craneTaskRoute.js';
+import { authenticate } from './middleware/authMiddleware.js';
 import { telemetryAdapter } from './adapters/telemetryAdapter.js';
 import { autopilotService } from './services/autopilotService.js';
 
@@ -41,8 +45,12 @@ export function createApp() {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
-  // API Routes mounted under /api
+  // API Routes mounted under /api with RBAC authentication context
   const apiRouter = express.Router();
+  apiRouter.use(authenticate);
+  apiRouter.use(authRoute);
+  apiRouter.use(driverTripRoute);
+  apiRouter.use(craneTaskRoute);
   apiRouter.use(stateRoute);
   apiRouter.use(kpisRoute);
   apiRouter.use(shipsRoute);
@@ -120,6 +128,13 @@ if (process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1]
       process.exit(0);
     });
   };
+
+  process.on('uncaughtException', (err) => {
+    console.error('Uncaught Exception:', err);
+  });
+  process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+  });
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

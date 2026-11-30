@@ -132,6 +132,98 @@ export function migrate(db = getDatabase()) {
     CREATE INDEX IF NOT EXISTS idx_allocations_ship ON allocations(ship_id);
     CREATE INDEX IF NOT EXISTS idx_maintenance_done ON maintenance(done);
     CREATE INDEX IF NOT EXISTS idx_alerts_dismissed ON alerts(dismissed);
+
+    -- =========================================================================
+    -- RBAC & MULTI-ROLE SYSTEM TABLES
+    -- =========================================================================
+
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      role TEXT NOT NULL,
+      department TEXT NOT NULL,
+      terminal TEXT NOT NULL DEFAULT 'Nhava Sheva Terminal · JNPT',
+      status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Inactive', 'Suspended')),
+      avatar_color TEXT NOT NULL DEFAULT '#2685FF',
+      created_at TEXT NOT NULL,
+      last_login TEXT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS roles (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL,
+      department TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS permissions (
+      id TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS role_permissions (
+      role_id TEXT NOT NULL,
+      permission_id TEXT NOT NULL,
+      PRIMARY KEY (role_id, permission_id),
+      FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
+      FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NULL,
+      username TEXT NOT NULL,
+      role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      resource TEXT NOT NULL,
+      details TEXT NULL,
+      ip_address TEXT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS driver_trips (
+      id TEXT PRIMARY KEY,
+      driver_id INTEGER NOT NULL,
+      driver_name TEXT NOT NULL,
+      vehicle_id TEXT NOT NULL,
+      container_id TEXT NOT NULL,
+      pickup_location TEXT NOT NULL,
+      dropoff_location TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('Assigned', 'Accepted', 'Pickup Started', 'Container Loaded', 'In Transit', 'Arrived', 'Delivered')),
+      assigned_at TEXT NOT NULL,
+      started_at TEXT NULL,
+      completed_at TEXT NULL,
+      proof_note TEXT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS crane_tasks (
+      id TEXT PRIMARY KEY,
+      crane_id TEXT NOT NULL,
+      operator_name TEXT NOT NULL,
+      ship_name TEXT NOT NULL,
+      berth_id TEXT NOT NULL,
+      task_type TEXT NOT NULL CHECK(task_type IN ('Discharge', 'Loading', 'Maintenance Inspection')),
+      containers_target INTEGER NOT NULL DEFAULT 6,
+      containers_completed INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL CHECK(status IN ('Pending', 'In Progress', 'Paused', 'Completed', 'Breakdown')),
+      notes TEXT NULL,
+      started_at TEXT NULL,
+      completed_at TEXT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+    CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_user ON audit_logs(username);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_driver_trips_driver ON driver_trips(driver_name);
+    CREATE INDEX IF NOT EXISTS idx_driver_trips_status ON driver_trips(status);
+    CREATE INDEX IF NOT EXISTS idx_crane_tasks_crane ON crane_tasks(crane_id);
+    CREATE INDEX IF NOT EXISTS idx_crane_tasks_status ON crane_tasks(status);
   `);
 
   // Additive v2 migrations (safe & idempotent)

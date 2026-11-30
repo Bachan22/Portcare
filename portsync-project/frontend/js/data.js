@@ -4,15 +4,21 @@ var LOC = ["On ship", "Yard", "Quay", "In transit", "Delivered"];
 var DEST = ["Rail to Delhi ICD", "Rail to Ahmedabad", "Road to Pune", "Road to Nashik"];
 
 var STAGES = [
-  { id: "pulse", label: "Pulse", alias: ["dashboard"] },
-  { id: "arrivals", label: "Arrivals & berths", alias: ["ships"] },
-  { id: "allocation", label: "Allocation desk" },
+  { id: "home", label: "Overview", alias: ["landing"] },
+  { id: "pulse", label: "Operations Pulse", alias: ["dashboard"] },
+  { id: "arrivals", label: "Arrivals & Berths", alias: ["ships"] },
+  { id: "allocation", label: "Allocation Desk" },
   { id: "equipment", label: "Equipment", alias: ["fleet"] },
-  { id: "yard", label: "Yard & cargo", alias: ["containers"] },
+  { id: "driver", label: "Driver Console", alias: ["drivers"] },
+  { id: "yard", label: "Yard & Cargo", alias: ["containers"] },
   { id: "dispatch", label: "Dispatch", alias: ["warehouse"] },
-  { id: "twin", label: "Digital twin" },
+  { id: "twin", label: "Digital Twin 3D" },
   { id: "insights", label: "Insights", alias: ["analytics"] }
 ];
+
+window.AUTH_TOKEN = localStorage.getItem('portsync_token') || null;
+window.CURRENT_ROLE = localStorage.getItem('portsync_role') || 'admin';
+window.AUTH_USER = null;
 
 var D = {
   ships: [],
@@ -30,6 +36,11 @@ var D = {
   alerts: [],
   maint: [],
   maintenance: [],
+  driverTrips: [],
+  craneTasks: [],
+  roles: [],
+  auditLogs: [],
+  users: [],
   kpis: null,
   actions: [],
   impact: null,
@@ -65,6 +76,13 @@ async function refresh() {
   try {
     var state = await API.get('/api/state');
     D = Object.assign({}, D, state);
+
+    if (state.currentUser) {
+      window.AUTH_USER = state.currentUser;
+      if (!window.CURRENT_ROLE) {
+        window.CURRENT_ROLE = state.currentUser.role;
+      }
+    }
 
     if (state.kpis) {
       ST.health = state.kpis.portHealthScore;

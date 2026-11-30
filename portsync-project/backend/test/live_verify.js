@@ -8,9 +8,12 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const PORT = process.env.PORT || 3001;
+const BASE_URL = `http://localhost:${PORT}`;
+
 async function get(path) {
   return new Promise((resolve, reject) => {
-    http.get('http://localhost:3000' + path, (res) => {
+    http.get(BASE_URL + path, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
@@ -27,7 +30,7 @@ async function get(path) {
 async function post(path, body) {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify(body || {});
-    const req = http.request('http://localhost:3000' + path, {
+    const req = http.request(BASE_URL + path, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -92,7 +95,7 @@ async function run() {
   let sseEventReceived = false;
   let receivedEventData = null;
 
-  const sseReq = http.request('http://localhost:3000/api/events', {
+  const sseReq = http.request(BASE_URL + '/api/events', {
     headers: { 'Accept': 'text/event-stream' }
   }, (res) => {
     res.on('data', chunk => {
