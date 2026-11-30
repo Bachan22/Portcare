@@ -73,35 +73,12 @@ function renderStageRail(activeRoute) {
   var rail = $("#stage-rail");
   if (!rail) return;
 
-  var waitingCount = waiting().length;
-  var cranes = D.cranes || [];
-  var conts = D.conts || [];
-  var disp = (D.disp || []).filter(function(d) { return d.status === "Scheduled"; });
-
-  var stageCounts = {
-    home: "Live",
-    admin: "👑",
-    pulse: (D.actions || []).length,
-    arrivals: (D.ships || []).filter(function(s) { return s.status !== "Departed"; }).length,
-    allocation: waitingCount,
-    equipment: (D.vehicles || []).length + cranes.length,
-    driver: (D.conts || []).filter(function(c) { return c.stage === 2 || c.stage === 3; }).length || "Ready",
-    yard: conts.length,
-    dispatch: disp.length,
-    twin: "3D",
-    insights: "-46%"
-  };
-
   rail.innerHTML = STAGES.map(function(s) {
     var isCurrent = s.id === activeRoute;
-    var countVal = stageCounts[s.id] !== undefined ? stageCounts[s.id] : "";
-    var hasBottleneck = s.id === "allocation" && waitingCount >= 2;
 
-    return `<a href="#${s.id}" class="stage-tab ${isCurrent ? 'on' : ''} ${hasBottleneck ? 'has-bottleneck' : ''}" title="${esc(s.label)}">
+    return `<a href="#${s.id}" class="stage-tab ${isCurrent ? 'on' : ''}" title="${esc(s.label)}">
       <span class="stage-dot"></span>
-      ${s.step ? `<span class="stage-step-badge">${esc(s.step)}</span>` : ''}
       <span class="stage-label">${esc(s.label)}</span>
-      ${countVal !== "" ? `<span class="stage-count">${countVal}</span>` : ""}
     </a>`;
   }).join("");
 }
