@@ -303,6 +303,23 @@ html, body {
   border-radius: 50%;
   background: var(--fjord-line);
 }
+.stage-tab .stage-step-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(38, 133, 255, 0.16);
+  color: var(--live-cyan);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  line-height: 1.2;
+  letter-spacing: 0.3px;
+}
+.stage-tab.on .stage-step-badge {
+  background: var(--electric-blue);
+  color: #FFFFFF;
+  border-color: var(--live-cyan);
+}
 .stage-tab.has-bottleneck .stage-dot {
   background: var(--status-warning);
   box-shadow: 0 0 6px var(--status-warning);

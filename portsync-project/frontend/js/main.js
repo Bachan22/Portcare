@@ -96,9 +96,10 @@ function renderStageRail(activeRoute) {
     var countVal = stageCounts[s.id] !== undefined ? stageCounts[s.id] : "";
     var hasBottleneck = s.id === "allocation" && waitingCount >= 2;
 
-    return `<a href="#${s.id}" class="stage-tab ${isCurrent ? 'on' : ''} ${hasBottleneck ? 'has-bottleneck' : ''}">
+    return `<a href="#${s.id}" class="stage-tab ${isCurrent ? 'on' : ''} ${hasBottleneck ? 'has-bottleneck' : ''}" title="${esc(s.label)}">
       <span class="stage-dot"></span>
-      <span>${esc(s.label)}</span>
+      ${s.step ? `<span class="stage-step-badge">${esc(s.step)}</span>` : ''}
+      <span class="stage-label">${esc(s.label)}</span>
       ${countVal !== "" ? `<span class="stage-count">${countVal}</span>` : ""}
     </a>`;
   }).join("");
