@@ -261,10 +261,13 @@ html, body {
 .stage-rail::-webkit-scrollbar { display: none; }
 
 .stage-tab {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
-  padding: 0 14px;
+  padding: 0 8px;
+  min-width: 0;
   font-size: var(--fs-13);
   font-weight: 500;
   color: var(--text-dark-sec);
@@ -274,6 +277,13 @@ html, body {
   border-bottom: 2px solid transparent;
   transition: all var(--dur-fast) var(--ease-standard);
   user-select: none;
+}
+
+@media (max-width: 1024px) {
+  .stage-tab {
+    flex: 0 0 auto;
+    padding: 0 14px;
+  }
 }
 .stage-tab:hover {
   color: var(--text-dark-pri);
