@@ -5,13 +5,14 @@ var DEST = ["Rail to Delhi ICD", "Rail to Ahmedabad", "Road to Pune", "Road to N
 
 var STAGES = [
   { id: "home", label: "Overview", step: "", alias: ["landing"] },
+  { id: "admin", label: "Admin Dashboard", step: "Control", alias: ["control", "dashboard", "master"] },
   { id: "arrivals", label: "Arrivals & Berths", step: "01", alias: ["ships"] },
   { id: "allocation", label: "Allocation Desk", step: "02" },
   { id: "equipment", label: "Equipment", step: "03", alias: ["fleet"] },
   { id: "driver", label: "Driver Console", step: "04", alias: ["drivers", "incab"] },
   { id: "yard", label: "Yard & Cargo", step: "05", alias: ["containers"] },
   { id: "dispatch", label: "Dispatch", step: "06", alias: ["warehouse"] },
-  { id: "pulse", label: "Operations Pulse", step: "Pulse", alias: ["dashboard"] },
+  { id: "pulse", label: "Operations Pulse", step: "Pulse" },
   { id: "twin", label: "Digital Twin 3D", step: "3D" },
   { id: "insights", label: "Insights", step: "KPI", alias: ["analytics"] }
 ];

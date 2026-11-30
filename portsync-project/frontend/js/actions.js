@@ -890,10 +890,9 @@ ACT.closeWhyPop = function(i, btn, e) {
   document.querySelectorAll(".why-btn.active").forEach(function(b) { b.classList.remove("active"); });
 };
 
-// ===== RBAC & Role Management Actions =====
+// ===== Master Admin & RBAC Navigation Actions =====
 ACT.openRoleModal = function() {
-  var m = $("#role-modal");
-  if (m) m.classList.add("open");
+  location.hash = "#admin";
 };
 
 ACT.closeRoleModal = function() {
@@ -913,7 +912,7 @@ ACT.switchRoleTo = async function(roleId, btn) {
         localStorage.setItem("portsync_role", res.role);
         
         var label = $("#user-role-label");
-        if (label) label.textContent = (res.user.full_name || res.role) + " (" + (res.user.department || res.role) + ")";
+        if (label) label.textContent = "👑 " + (res.user.full_name || "Admin") + " (Control)";
         
         toast("Switched session to " + (res.user.full_name || res.role) + " [" + res.role + "]");
         ACT.closeRoleModal();

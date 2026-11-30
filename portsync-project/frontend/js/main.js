@@ -80,6 +80,7 @@ function renderStageRail(activeRoute) {
 
   var stageCounts = {
     home: "Live",
+    admin: "👑",
     pulse: (D.actions || []).length,
     arrivals: (D.ships || []).filter(function(s) { return s.status !== "Departed"; }).length,
     allocation: waitingCount,

@@ -113,19 +113,19 @@ V.admin = function() {
     <!-- Admin Section Tabs -->
     <div style="display:flex;gap:8px;border-bottom:1px solid var(--fjord-line);margin-bottom:16px;padding-bottom:8px">
       <button class="btn ${activeAdminTab === 'overview' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchAdminTab" data-i="overview">
-        <span>Operations Overview</span>
+        <span>Port Operations Master View</span>
+      </button>
+      <button class="btn ${activeAdminTab === 'assets' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchAdminTab" data-i="assets">
+        <span>Equipment & Fleet Assets (${cranes.length + vehicles.length})</span>
+      </button>
+      <button class="btn ${activeAdminTab === 'cargo' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchAdminTab" data-i="cargo">
+        <span>Yard, Cargo & Intermodal</span>
       </button>
       <button class="btn ${activeAdminTab === 'users' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchAdminTab" data-i="users">
-        <span>Staff & Account RBAC (${users.length || 12})</span>
-      </button>
-      <button class="btn ${activeAdminTab === 'roles' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchAdminTab" data-i="roles">
-        <span>Roles & Policies (12)</span>
+        <span>Staff & Security RBAC (${users.length || 12})</span>
       </button>
       <button class="btn ${activeAdminTab === 'audit' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchAdminTab" data-i="audit">
         <span>System Audit Logs</span>
-      </button>
-      <button class="btn ${activeAdminTab === 'departments' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchAdminTab" data-i="departments">
-        <span>Department Launchpads</span>
       </button>
     </div>
 
@@ -201,20 +201,192 @@ V.admin = function() {
 
           <div class="panel-dark">
             <div class="panel-header">
-              <h3><span>Quick Department Jump</span></h3>
+              <h3><span>Port Fleet & Infrastructure</span></h3>
+              <button class="btn btn-tertiary sm" data-a="switchAdminTab" data-i="assets"><span>View All →</span></button>
             </div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-              <a href="#port-manager" class="btn btn-secondary sm" style="justify-content:flex-start">🏢 Port Manager Console</a>
-              <a href="#ship-ops" class="btn btn-secondary sm" style="justify-content:flex-start">🚢 Ship Operations Officer</a>
-              <a href="#berth-manager" class="btn btn-secondary sm" style="justify-content:flex-start">⚓ Berth Manager</a>
-              <a href="#crane-operator" class="btn btn-secondary sm" style="justify-content:flex-start">🏗️ Crane Operator Cabin</a>
-              <a href="#truck-driver" class="btn btn-secondary sm" style="justify-content:flex-start">🚚 Truck Driver Console</a>
-              <a href="#fleet-manager" class="btn btn-secondary sm" style="justify-content:flex-start">🚛 Fleet Manager</a>
-              <a href="#warehouse-manager" class="btn btn-secondary sm" style="justify-content:flex-start">🏬 Warehouse & Yard Manager</a>
-              <a href="#dispatch-manager" class="btn btn-secondary sm" style="justify-content:flex-start">🚆 Intermodal Dispatch</a>
-              <a href="#maintenance" class="btn btn-secondary sm" style="justify-content:flex-start">🔧 Maintenance Engineer</a>
-              <a href="#ai-analyst" class="btn btn-secondary sm" style="justify-content:flex-start">📊 AI Operations Analyst</a>
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="background:rgba(255,255,255,0.02);padding:10px;border-radius:var(--radius-sm);border:1px solid var(--fjord-line)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="font-size:12px;font-weight:700;color:#fff">🏗️ Quayside Cranes</span>
+                  <span class="badge-tag ok">${activeCranes.length} / ${cranes.length} Active</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-dark-sec)">QC-01 to QC-04 on quay rail line. RMG-01 in Yard.</div>
+              </div>
+              <div style="background:rgba(255,255,255,0.02);padding:10px;border-radius:var(--radius-sm);border:1px solid var(--fjord-line)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="font-size:12px;font-weight:700;color:#fff">🚛 Terminal Haulage Fleet</span>
+                  <span class="badge-tag ok">${activeVehicles.length} / ${vehicles.length} Moving</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-dark-sec)">TRK-101 to 108 equipped with RFID telemetry.</div>
+              </div>
+              <div style="background:rgba(255,255,255,0.02);padding:10px;border-radius:var(--radius-sm);border:1px solid var(--fjord-line)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="font-size:12px;font-weight:700;color:#fff">👨‍✈️ Shift Drivers & Crew</span>
+                  <span class="badge-tag ok">${availDrivers.length} Available</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-dark-sec)">Heavy vehicle certified drivers on duty at quayside.</div>
+              </div>
+              <div style="background:rgba(255,255,255,0.02);padding:10px;border-radius:var(--radius-sm);border:1px solid var(--fjord-line)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+                  <span style="font-size:12px;font-weight:700;color:#fff">📦 Yard & Intermodal Freight</span>
+                  <span class="badge-tag ok">${conts.length} TEU Total</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-dark-sec)">Rail ICD trains scheduled for Delhi & Ahmedabad.</div>
+              </div>
             </div>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+
+    ${activeAdminTab === 'assets' ? `
+      <!-- TAB: PORT ASSETS (CRANES, TRUCKS, DRIVERS) -->
+      <div class="grid-12">
+        <div class="col-6">
+          <div class="panel-dark" style="margin-bottom:16px">
+            <div class="panel-header">
+              <h3><span>🏗️ Quayside Cranes & Heavy Machinery</span></h3>
+              <span class="badge-tag ok">${cranes.length} Units</span>
+            </div>
+            <table class="port-table" style="font-size:12px">
+              <thead>
+                <tr>
+                  <th>Crane ID</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Operator</th>
+                  <th>Lifts</th>
+                  <th>Health</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${cranes.map(function(c) {
+                  return `<tr>
+                    <td><b>${escH(c.id)}</b></td>
+                    <td>${escH(c.type || 'STS Quayside Gantry')}</td>
+                    <td><span class="badge-tag ${c.status === 'Active' ? 'ok' : (c.status === 'Maintenance' ? 'bd' : 'wa')}">${escH(c.status)}</span></td>
+                    <td>${escH(c.operator || 'Assigned')}</td>
+                    <td style="font-family:var(--font-mono)">${escH(c.lift_count || c.lifts_today || 42)}</td>
+                    <td><span style="color:var(--status-ok)">98% Optimal</span></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="col-6">
+          <div class="panel-dark" style="margin-bottom:16px">
+            <div class="panel-header">
+              <h3><span>🚛 Terminal Haulage Vehicles</span></h3>
+              <span class="badge-tag ok">${vehicles.length} Trucks</span>
+            </div>
+            <table class="port-table" style="font-size:12px">
+              <thead>
+                <tr>
+                  <th>Vehicle ID</th>
+                  <th>Driver</th>
+                  <th>Status</th>
+                  <th>Fuel / Batt</th>
+                  <th>Speed</th>
+                  <th>Location</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${vehicles.map(function(v) {
+                  return `<tr>
+                    <td><b>${escH(v.id)}</b></td>
+                    <td>${escH(v.driver || 'Auto-Hauler')}</td>
+                    <td><span class="badge-tag ${v.status === 'Moving' ? 'ok' : 'wa'}">${escH(v.status)}</span></td>
+                    <td style="font-family:var(--font-mono)">${escH(v.fuel_pct || 82)}%</td>
+                    <td style="font-family:var(--font-mono)">${escH(v.speed_kmh || 18)} km/h</td>
+                    <td><span style="color:var(--live-cyan)">${escH(v.location || 'Quayside')}</span></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <div class="panel-dark">
+            <div class="panel-header">
+              <h3><span>👨‍✈️ Port Certified Drivers & Field Operators</span></h3>
+              <span class="badge-tag ok">${drivers.length} Certified Staff</span>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));gap:12px">
+              ${drivers.map(function(d) {
+                return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:12px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                    <b>${escH(d.name)}</b>
+                    <span class="badge-tag ${(d.duty || d.status) === 'Available' ? 'ok' : 'wa'}">${escH(d.duty || d.status)}</span>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--text-dark-sec);margin-bottom:4px">Lic: ${escH(d.license || 'Heavy Articulated')} · Shifts: ${escH(d.shifts || 'Day Shift')}</div>
+                  <div style="font-size:11px;color:var(--live-cyan)">Assigned Truck: ${escH(d.assigned_truck || 'TRK-105')}</div>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+
+    ${activeAdminTab === 'cargo' ? `
+      <!-- TAB: YARD, CARGO & INTERMODAL DISPATCHES -->
+      <div class="grid-12">
+        <div class="col-6">
+          <div class="panel-dark" style="margin-bottom:16px">
+            <div class="panel-header">
+              <h3><span>📦 Container Yard & Warehouses</span></h3>
+              <a href="#yard" class="btn btn-secondary sm"><span>Yard Manager →</span></a>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px">
+              ${wh.map(function(w) {
+                return `<div style="background:rgba(255,255,255,0.02);border:1px solid var(--fjord-line);padding:12px;border-radius:var(--radius-sm)">
+                  <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+                    <b>${escH(w.name || w.id)}</b>
+                    <span style="font-weight:700;color:var(--live-cyan)">${escH(w.utilization_pct || 68)}% full</span>
+                  </div>
+                  <div style="height:6px;background:rgba(255,255,255,0.06);border-radius:3px;overflow:hidden;margin-bottom:6px">
+                    <div style="height:100%;width:${w.utilization_pct || 68}%;background:var(--accent-blue)"></div>
+                  </div>
+                  <div style="font-size:11px;color:var(--text-dark-sec)">Capacity: ${escH(w.capacity_teu || 1500)} TEU · Temp: ${escH(w.temperature_c || 'Ambient')}</div>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6">
+          <div class="panel-dark" style="margin-bottom:16px">
+            <div class="panel-header">
+              <h3><span>🚆 Intermodal Rail & Highway Dispatches</span></h3>
+              <a href="#dispatch" class="btn btn-secondary sm"><span>Dispatch Desk →</span></a>
+            </div>
+            <table class="port-table" style="font-size:12px">
+              <thead>
+                <tr>
+                  <th>Dispatch ID</th>
+                  <th>Destination</th>
+                  <th>Mode</th>
+                  <th>Units</th>
+                  <th>Departure</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${(D.disp || D.dispatches || []).map(function(dp) {
+                  return `<tr>
+                    <td><b>${escH(dp.id)}</b></td>
+                    <td>${escH(dp.destination)}</td>
+                    <td><span class="badge-tag ok">${escH(dp.mode || 'Rail ICD')}</span></td>
+                    <td style="font-family:var(--font-mono)">${escH(dp.containers_count || dp.teu || 40)} TEU</td>
+                    <td>${escH(dp.departure_time || '14:30 IST')}</td>
+                    <td><span class="badge-tag ${dp.status === 'Completed' ? 'ok' : 'wa'}">${escH(dp.status)}</span></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -359,67 +531,6 @@ V.admin = function() {
             }).join("")}
           </tbody>
         </table>
-      </div>
-    ` : ''}
-
-    ${activeAdminTab === 'departments' ? `
-      <!-- TAB 5: DEPARTMENT LAUNCHPADS -->
-      <div class="panel-dark">
-        <div class="panel-header">
-          <h3><span>Department Operational Workspaces</span></h3>
-        </div>
-        <div class="grid-12" style="grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:16px">
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🏢 Port Manager Console</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Port-wide congestion, turnaround monitoring, high-level resource approvals.</p>
-            <a href="#port-manager" class="btn btn-primary sm" style="width:100%">Open Port Manager →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🚢 Ship Operations</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Incoming vessel traffic, ETA tracking, radar arrivals, container manifests.</p>
-            <a href="#ship-ops" class="btn btn-primary sm" style="width:100%">Open Ship Operations →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">⚓ Berth Management</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Berth B1–B4 allocations, 5–7 min turnaround countdown timers, draft checks.</p>
-            <a href="#berth-manager" class="btn btn-primary sm" style="width:100%">Open Berth Desk →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🏗️ Crane Operator Cabin</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Quayside hoist duty, container discharge counters, breakdown alarms.</p>
-            <a href="#crane-operator" class="btn btn-primary sm" style="width:100%">Open Crane Console →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🚚 Truck Driver Console</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Mobile-first delivery app: Pickup, Loaded, In Transit, Delivery proof.</p>
-            <a href="#truck-driver" class="btn btn-primary sm" style="width:100%">Open Driver App →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🚛 Fleet Manager</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Truck TRK-101 to 108 health, diesel fuel tracking, driver shift assignments.</p>
-            <a href="#fleet-manager" class="btn btn-primary sm" style="width:100%">Open Fleet Hub →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🏬 Warehouse & Yard Manager</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Yard blocks A-D, cold storage reefer capacity, customs inspection holds.</p>
-            <a href="#warehouse-manager" class="btn btn-primary sm" style="width:100%">Open Warehouse Hub →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🚆 Intermodal Dispatch</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Inland rail trains (Delhi ICD/Ahmedabad) and highway road convoys.</p>
-            <a href="#dispatch-manager" class="btn btn-primary sm" style="width:100%">Open Dispatch Hub →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">🔧 Maintenance Engineer</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Equipment breakdown repair tickets, scheduled maintenance servicing.</p>
-            <a href="#maintenance" class="btn btn-primary sm" style="width:100%">Open Maintenance →</a>
-          </div>
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--fjord-line);padding:16px;border-radius:var(--radius-lg)">
-            <h4 style="color:#fff;margin:0 0 6px 0">📊 AI Operations Analyst</h4>
-            <p style="font-size:12.5px;color:var(--text-dark-sec);margin-bottom:12px">Explainable AI allocation performance, what-if stress simulations.</p>
-            <a href="#ai-analyst" class="btn btn-primary sm" style="width:100%">Open AI Analyst →</a>
-          </div>
-        </div>
       </div>
     ` : ''}
   </div>`;

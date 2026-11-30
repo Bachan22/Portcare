@@ -69,11 +69,11 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
         <span class="badge" id="alerts-badge" style="display:none">0</span>
       </button>
 
-      <!-- Role Switcher & User Account Pill -->
-      <button class="btn btn-secondary sm" id="role-switcher-btn" data-a="openRoleModal" title="Switch Operator Department / Login" style="font-family:var(--font-mono);font-size:11.5px;gap:6px">
+      <!-- Master Admin Dashboard Direct Access -->
+      <a href="#admin" class="btn btn-secondary sm" id="role-switcher-btn" title="Master Central Admin Dashboard" style="font-family:var(--font-mono);font-size:11.5px;gap:6px;text-decoration:none;display:flex;align-items:center">
         <span class="status-dot ok" id="user-role-dot"></span>
-        <span id="user-role-label">Admin (Control)</span>
-      </button>
+        <span id="user-role-label">👑 Admin Dashboard</span>
+      </a>
 
       <!-- Control Room Assistant Trigger -->
       <button class="btn btn-secondary sm" id="open-assistant-btn" data-a="openAssistant">
@@ -306,100 +306,7 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
   <button class="btn btn-secondary sm" id="toast-undo-btn" style="display:none;padding:2px 8px;font-size:11.5px">Undo</button>
 </div>
 
-<!-- Multi-Role Department Switcher & Auth Modal -->
-<div class="modal-backdrop" id="role-modal">
-  <div class="panel-dark" style="width:min(720px,94vw);max-height:88vh;overflow-y:auto;box-shadow:0 20px 50px rgba(0,0,0,0.75)">
-    <div class="slide-drawer-header">
-      <div>
-        <h3 style="display:flex;align-items:center;gap:8px">
-          <span>👥 Department & Multi-Role Console</span>
-        </h3>
-        <p style="font-size:12px;color:var(--text-dark-sec);margin:2px 0 0">
-          Switch live operational context across 12 port roles, or sign in with department credentials.
-        </p>
-      </div>
-      <button class="cmd-icon-btn" data-a="closeRoleModal">✕</button>
-    </div>
 
-    <!-- 1-Click Role Switcher Grid -->
-    <div style="margin-top:14px;margin-bottom:20px">
-      <div style="font-size:11.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--live-cyan);margin-bottom:8px">
-        ⚡ 1-Click Quick Role Switch (Instant Demo Access)
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(210px, 1fr));gap:8px">
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="admin">
-          <span style="font-size:16px">👑</span>
-          <div><b>Central Administrator</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Full port control & RBAC</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="port_manager">
-          <span style="font-size:16px">🏢</span>
-          <div><b>Port Manager</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Terminal operations & KPIs</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="ship_ops">
-          <span style="font-size:16px">🚢</span>
-          <div><b>Ship Operations Officer</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Vessel manifests & arrivals</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="berth_manager">
-          <span style="font-size:16px">⚓</span>
-          <div><b>Berth Master</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Quayside draft & dock locks</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="crane_operator">
-          <span style="font-size:16px">🏗️</span>
-          <div><b>Crane Operator</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Cab console & container moves</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="truck_driver">
-          <span style="font-size:16px">🚛</span>
-          <div><b>Truck Driver</b><div style="font-size:10.5px;color:var(--text-dark-sec)">In-cab 7-stage delivery mission</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="fleet_manager">
-          <span style="font-size:16px">🚚</span>
-          <div><b>Fleet Manager</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Terminal vehicles & refueling</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="warehouse_manager">
-          <span style="font-size:16px">📦</span>
-          <div><b>Warehouse Manager</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Yard bays & cargo capacity</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="dispatch_manager">
-          <span style="font-size:16px">🚂</span>
-          <div><b>Dispatch Manager</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Rail ICD & highway freight</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="maintenance_engineer">
-          <span style="font-size:16px">🔧</span>
-          <div><b>Maintenance Engineer</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Equipment health & work orders</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="ai_analyst">
-          <span style="font-size:16px">🤖</span>
-          <div><b>AI Operations Analyst</b><div style="font-size:10.5px;color:var(--text-dark-sec)">Bottleneck detection & scoring</div></div>
-        </button>
-        <button class="btn btn-secondary sm" style="justify-content:flex-start;padding:8px 10px;text-align:left;height:auto" data-a="switchRoleTo" data-i="super_admin">
-          <span style="font-size:16px">🛡️</span>
-          <div><b>Super Administrator</b><div style="font-size:10.5px;color:var(--text-dark-sec)">System config, tokens & schema</div></div>
-        </button>
-      </div>
-    </div>
-
-    <!-- Credentials Login Form -->
-    <div style="border-top:1px solid var(--fjord-line);padding-top:16px">
-      <div style="font-size:11.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--text-dark-sec);margin-bottom:10px">
-        🔐 Or Sign In with Department Credentials (Default password: password123)
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end">
-        <div>
-          <label style="font-size:11px;color:var(--text-dark-sec)">Username / ID</label>
-          <input type="text" id="login-user" placeholder="e.g. admin or driver.ravi" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:7px 10px;border-radius:var(--radius-sm)">
-        </div>
-        <div>
-          <label style="font-size:11px;color:var(--text-dark-sec)">Password</label>
-          <input type="password" id="login-pass" value="password123" placeholder="password" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:7px 10px;border-radius:var(--radius-sm)">
-        </div>
-        <div style="display:flex;gap:6px">
-          <button class="btn btn-primary sm" data-a="loginSubmit" style="height:35px">Sign In</button>
-          <button class="btn btn-secondary sm" data-a="logout" style="height:35px">Sign Out</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
 
 <!-- Admin Add User Modal -->
 <div class="modal-backdrop" id="admin-user-modal">
