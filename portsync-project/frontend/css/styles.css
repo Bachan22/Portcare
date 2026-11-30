@@ -1308,10 +1308,7 @@ html, body {
   position: relative;
   padding: 68px 0 48px 0;
   text-align: center;
-  background: 
-    linear-gradient(180deg, rgba(7, 17, 31, 0.80) 0%, rgba(11, 23, 40, 0.94) 100%),
-    radial-gradient(circle at 50% 15%, rgba(34, 211, 238, 0.16) 0%, transparent 65%),
-    url('../images/port-hero.jpg');
+  background-image: url('../images/port-hero.jpg');
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
@@ -1321,22 +1318,24 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(38, 133, 255, 0.12);
-  border: 1px solid rgba(34, 211, 238, 0.35);
-  color: var(--live-cyan);
+  background: rgba(10, 16, 26, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #F8FAFC;
   border-radius: var(--radius-full);
   padding: 5px 16px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.5px;
   margin-bottom: 20px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
 }
 .landing-dot {
   width: 7px;
   height: 7px;
-  background: var(--live-cyan);
+  background: var(--status-ok);
   border-radius: 50%;
-  box-shadow: 0 0 8px var(--live-cyan);
+  box-shadow: 0 0 8px var(--status-ok);
 }
 .landing-title {
   font-family: var(--font-heading);
@@ -1347,18 +1346,21 @@ html, body {
   color: #FFFFFF;
   margin: 0 auto 16px auto;
   max-width: 860px;
+  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.95), 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 .gradient-text {
-  background: linear-gradient(135deg, #2685FF 0%, #22D3EE 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: #FFFFFF;
+  background: none;
+  -webkit-text-fill-color: initial;
+  text-shadow: 0 3px 20px rgba(0, 0, 0, 0.95), 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 .landing-subtitle {
   font-size: 16.5px;
   line-height: 1.6;
-  color: var(--text-dark-sec);
+  color: #F1F5F9;
   max-width: 800px;
   margin: 0 auto 32px auto;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95), 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 .landing-hero-highlights {
   display: flex;
@@ -1371,17 +1373,19 @@ html, body {
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--surface-card);
-  border: 1px solid rgba(38, 133, 255, 0.25);
+  background: rgba(10, 16, 26, 0.82);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: var(--radius-lg);
   padding: 12px 18px;
   text-align: left;
   transition: all var(--dur-fast) var(--ease-standard);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
 }
 .landing-highlight-chip:hover {
-  border-color: var(--live-cyan);
+  border-color: rgba(255, 255, 255, 0.35);
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
 }
 .chip-icon {
   font-size: 22px;
@@ -1393,7 +1397,7 @@ html, body {
 }
 .landing-highlight-chip span {
   font-size: 11.5px;
-  color: var(--text-dark-sec);
+  color: #CBD5E1;
 }
 .landing-actions {
   display: flex;
@@ -1690,11 +1694,10 @@ html, body {
 /* CTA Banner & Footer */
 .landing-cta-banner {
   padding: 70px 0;
-  background: 
-    linear-gradient(180deg, rgba(11, 23, 40, 0.88) 0%, rgba(16, 31, 51, 0.95) 100%),
-    url('../images/port-bg.jpg');
+  background-image: url('../images/port-bg.jpg');
   background-size: cover;
   background-position: center center;
+  background-repeat: no-repeat;
   border-top: 1px solid var(--fjord-line);
   border-bottom: 1px solid var(--fjord-line);
 }
