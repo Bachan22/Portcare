@@ -1838,7 +1838,7 @@ V.insights = function() {
                   <td><b>${esc(r.metric)}</b></td>
                   <td style="color:var(--text-light-sec)">${esc(r.manual)}</td>
                   <td><b style="color:var(--status-ok-dark);font-family:var(--font-mono)">${esc(r.portSync)}</b></td>
-                  <td><span class="badge-tag ok">${esc(r.change)} (${r.improvementPct}%)</span></td>
+                  <td><span class="badge-tag ok">${esc(r.change)}</span></td>
                 </tr>`;
               }).join("")}
             </tbody>
