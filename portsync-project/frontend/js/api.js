@@ -36,6 +36,13 @@ var API = {
         ...(options.headers || {})
       };
 
+      if (window.AUTH_TOKEN) {
+        headers['Authorization'] = 'Bearer ' + window.AUTH_TOKEN;
+      }
+      if (window.CURRENT_ROLE) {
+        headers['x-user-role'] = window.CURRENT_ROLE;
+      }
+
       if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData)) {
         headers['Content-Type'] = 'application/json';
         options.body = JSON.stringify(options.body);

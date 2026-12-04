@@ -25,13 +25,16 @@ router.post('/maintenance', (req, res, next) => {
   }
 });
 
-router.delete('/maintenance/:id', (req, res, next) => {
+const handleResolve = (req, res, next) => {
   try {
     fleetService.completeMaintenance(req.params.id);
     res.json({ message: 'Marked done', success: true });
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/maintenance/:id/resolve', handleResolve);
+router.delete('/maintenance/:id', handleResolve);
 
 export default router;

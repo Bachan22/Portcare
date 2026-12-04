@@ -22,13 +22,16 @@ router.post('/drivers', (req, res, next) => {
   }
 });
 
-router.post('/drivers/:id/toggle-duty', (req, res, next) => {
+const handleToggleDuty = (req, res, next) => {
   try {
     const updated = fleetService.toggleDriverDuty(req.params.id);
     res.json({ message: `${updated.name} is now ${updated.duty}`, driver: updated });
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/drivers/:id/toggle', handleToggleDuty);
+router.post('/drivers/:id/toggle-duty', handleToggleDuty);
 
 export default router;

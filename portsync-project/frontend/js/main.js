@@ -9,16 +9,56 @@ var typingTimer = null;
 
 // Route Aliases map
 var ROUTE_ALIASES = {
+  home: "home",
+  landing: "home",
+  overview: "home",
   dashboard: "pulse",
   ships: "arrivals",
   fleet: "equipment",
+  drivers: "driver",
+  driver: "driver",
   containers: "yard",
   warehouse: "dispatch",
-  analytics: "insights"
+  analytics: "insights",
+  // Multi-Role RBAC Dashboards
+  admin: "admin",
+  super_admin: "superAdmin",
+  "super-admin": "superAdmin",
+  superadmin: "superAdmin",
+  port_manager: "portManager",
+  "port-manager": "portManager",
+  portmanager: "portManager",
+  ship_ops: "shipOps",
+  "ship-ops": "shipOps",
+  shipops: "shipOps",
+  berth_manager: "berthManager",
+  "berth-manager": "berthManager",
+  berthmaster: "berthManager",
+  crane_operator: "craneOperator",
+  "crane-operator": "craneOperator",
+  craneop: "craneOperator",
+  truck_driver: "truckDriver",
+  "truck-driver": "truckDriver",
+  truckdriver: "truckDriver",
+  fleet_manager: "fleetManager",
+  "fleet-manager": "fleetManager",
+  fleetmgr: "fleetManager",
+  warehouse_manager: "warehouseManager",
+  "warehouse-manager": "warehouseManager",
+  warehousesup: "warehouseManager",
+  dispatch_manager: "dispatchManager",
+  "dispatch-manager": "dispatchManager",
+  dispatchmgr: "dispatchManager",
+  maintenance: "maintenance",
+  maintenance_engineer: "maintenance",
+  mainteng: "maintenance",
+  ai_analyst: "aiAnalyst",
+  "ai-analyst": "aiAnalyst",
+  aianalyst: "aiAnalyst"
 };
 
 function getActiveRoute() {
-  var raw = (location.hash || "#pulse").slice(1).toLowerCase();
+  var raw = (location.hash || "#home").slice(1).toLowerCase();
   var r = ROUTE_ALIASES[raw] || raw;
   if (!V[r]) r = "pulse";
   return r;
@@ -33,31 +73,12 @@ function renderStageRail(activeRoute) {
   var rail = $("#stage-rail");
   if (!rail) return;
 
-  var waitingCount = waiting().length;
-  var cranes = D.cranes || [];
-  var conts = D.conts || [];
-  var disp = (D.disp || []).filter(function(d) { return d.status === "Scheduled"; });
-
-  var stageCounts = {
-    pulse: (D.actions || []).length,
-    arrivals: (D.ships || []).filter(function(s) { return s.status !== "Departed"; }).length,
-    allocation: waitingCount,
-    equipment: (D.vehicles || []).length + cranes.length,
-    yard: conts.length,
-    dispatch: disp.length,
-    twin: "3D",
-    insights: "-46%"
-  };
-
   rail.innerHTML = STAGES.map(function(s) {
     var isCurrent = s.id === activeRoute;
-    var countVal = stageCounts[s.id] !== undefined ? stageCounts[s.id] : "";
-    var hasBottleneck = s.id === "allocation" && waitingCount >= 2;
 
-    return `<a href="#${s.id}" class="stage-tab ${isCurrent ? 'on' : ''} ${hasBottleneck ? 'has-bottleneck' : ''}">
+    return `<a href="#${s.id}" class="stage-tab ${isCurrent ? 'on' : ''}" title="${esc(s.label)}">
       <span class="stage-dot"></span>
-      <span>${esc(s.label)}</span>
-      ${countVal !== "" ? `<span class="stage-count">${countVal}</span>` : ""}
+      <span class="stage-label">${esc(s.label)}</span>
     </a>`;
   }).join("");
 }
@@ -211,12 +232,48 @@ function patchNode(target, source) {
         target.checked = source.checked;
       }
     } else if (target.tagName === "SELECT") {
-      if (document.activeElement !== target) {
+      if (document.activeElement === target) {
+        // Active selection preserved
+      } else if (target.id && ["ab", "ac", "at", "ad", "aw", "ar"].indexOf(target.id) !== -1 && target.value) {
+        var optExists = Array.from(source.options || []).some(function(o) { return o.value === target.value; });
+        if (optExists) {
+          target.value = target.value;
+        } else {
+          target.value = source.value;
+        }
+      } else {
         target.value = source.value;
       }
     }
 
     reconcileChildren(target, source);
+  }
+}
+
+// Real-Time Cross-Tab Synchronization Hub
+var syncChannel = null;
+if (typeof BroadcastChannel !== "undefined") {
+  try {
+    syncChannel = new BroadcastChannel("portsync_realtime_sync");
+    syncChannel.onmessage = function(ev) {
+      if (ev.data && ev.data.type === "DATA_CHANGED") {
+        clearTimeout(sseTimeout);
+        sseTimeout = setTimeout(async function() {
+          await refresh();
+          applyLiveUpdate();
+        }, 30);
+      }
+    };
+  } catch(e) {
+    console.warn("BroadcastChannel initialization skipped:", e);
+  }
+}
+
+function broadcastLocalSync(event) {
+  if (syncChannel) {
+    try {
+      syncChannel.postMessage({ type: "DATA_CHANGED", event: event, timestamp: Date.now() });
+    } catch(e) {}
   }
 }
 
@@ -238,7 +295,8 @@ function setLiveIndicator(isLive) {
   }
 }
 
-// SSE Connection & Auto-reconnect
+// SSE Connection & Auto-reconnect with Heartbeat & Instant Sync
+var lastServerPing = Date.now();
 function setupSSE() {
   if (!window.EventSource) {
     setLiveIndicator(false);
@@ -258,14 +316,27 @@ function setupSSE() {
       setLiveIndicator(true);
       sseBackoff = 1000;
       stopPollingFallback();
+      // Synchronize immediately upon connection/reconnection
+      refresh().then(applyLiveUpdate).catch(function(){});
     };
 
+    sseClient.addEventListener("ping", function() {
+      lastServerPing = Date.now();
+      setLiveIndicator(true);
+    });
+
     sseClient.onmessage = function(e) {
+      lastServerPing = Date.now();
+      try {
+        var evData = JSON.parse(e.data);
+        broadcastLocalSync(evData);
+      } catch(parseErr) {}
+
       clearTimeout(sseTimeout);
       sseTimeout = setTimeout(async function() {
         await refresh();
         applyLiveUpdate();
-      }, 80);
+      }, 50);
     };
 
     sseClient.onerror = function() {
@@ -284,6 +355,21 @@ function setupSSE() {
     startPollingFallback();
   }
 }
+
+// Online & Visibility Listeners for Instant Reconnection Sync
+window.addEventListener("online", function() {
+  setupSSE();
+  refresh().then(applyLiveUpdate).catch(function(){});
+});
+
+document.addEventListener("visibilitychange", function() {
+  if (document.visibilityState === "visible") {
+    if (Date.now() - lastServerPing > 25000) {
+      setupSSE();
+    }
+    refresh().then(applyLiveUpdate).catch(function(){});
+  }
+});
 
 function startPollingFallback() {
   if (pollInterval) return;
@@ -340,6 +426,18 @@ async function applyLiveUpdate() {
   var r = getActiveRoute();
   renderStageRail(r);
 
+  // Live refresh open alerts drawer
+  var alertsDrawer = $("#alerts-drawer");
+  if (alertsDrawer && alertsDrawer.classList.contains("open")) {
+    drawAlertsDrawer();
+  }
+
+  // Live refresh open command palette search results
+  if (window.CMD_PALETTE_OPEN) {
+    var pInput = $("#cmd-palette-input");
+    renderPaletteResults(pInput ? pInput.value : "");
+  }
+
   if (r === "twin") {
     if (window.PORT_TWIN) {
       fetch('/api/twin')
@@ -372,6 +470,18 @@ async function applyLiveUpdate() {
 function render() {
   var r = getActiveRoute();
   renderStageRail(r);
+
+  // Live refresh open alerts drawer
+  var alertsDrawer = $("#alerts-drawer");
+  if (alertsDrawer && alertsDrawer.classList.contains("open")) {
+    drawAlertsDrawer();
+  }
+
+  // Live refresh open command palette search results
+  if (window.CMD_PALETTE_OPEN) {
+    var pInput = $("#cmd-palette-input");
+    renderPaletteResults(pInput ? pInput.value : "");
+  }
 
   if (r !== "twin") {
     if (window.PORT_TWIN) {
@@ -415,9 +525,6 @@ function render() {
             await loadScript("js/twin-legacy.js");
             if (typeof twStart === "function") twStart();
           }
-          var r1 = $("#r1"), r2 = $("#r2"), run = $("#run");
-          if (r1 && r2 && typeof scen === "function") r1.oninput = r2.oninput = scen;
-          if (run && typeof scen === "function") run.onclick = scen;
           if (typeof scen === "function") scen();
         } else {
           try {

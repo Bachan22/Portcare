@@ -36,11 +36,11 @@ export class TwinEngine {
     const width = this.container.clientWidth || 800;
     const height = this.container.clientHeight || 500;
 
-    // 1. Scene
+    // 1. Scene - Deep Maritime Command Center Atmosphere (#071321)
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xdcebf5);
-    this.fogDay = new THREE.FogExp2(0xdcebf5, 0.0015);
-    this.fogNight = new THREE.FogExp2(0x06111c, 0.0020);
+    this.scene.background = new THREE.Color(0x071321);
+    this.fogDay = new THREE.FogExp2(0x071321, 0.0012);
+    this.fogNight = new THREE.FogExp2(0x030810, 0.0018);
     this.scene.fog = this.fogDay;
 
     // 2. Camera: far plane covers expansive 3000m+ ocean basin smoothly fading into fog
@@ -245,21 +245,21 @@ export class TwinEngine {
   setAtmosphere(mode) {
     const THREE = this.THREE;
     if (mode === 'night') {
-      this.scene.background = new THREE.Color(0x06111c);
+      this.scene.background = new THREE.Color(0x030810);
       this.scene.fog = this.fogNight;
-      this.hemiLight.color.setHex(0x1a2b3c);
-      this.hemiLight.groundColor.setHex(0x0a1420);
+      this.hemiLight.color.setHex(0x10243a);
+      this.hemiLight.groundColor.setHex(0x07111c);
       this.hemiLight.intensity = 0.45;
-      this.sunLight.color.setHex(0x6a8caa);
-      this.sunLight.intensity = 0.35;
+      this.sunLight.color.setHex(0x2bd4e8);
+      this.sunLight.intensity = 0.4;
     } else {
-      this.scene.background = new THREE.Color(0xdcebf5);
+      this.scene.background = new THREE.Color(0x071321);
       this.scene.fog = this.fogDay;
-      this.hemiLight.color.setHex(0xffffff);
-      this.hemiLight.groundColor.setHex(0x446688);
-      this.hemiLight.intensity = 0.75;
-      this.sunLight.color.setHex(0xfff6e5);
-      this.sunLight.intensity = 1.1;
+      this.hemiLight.color.setHex(0xe0f2fe);
+      this.hemiLight.groundColor.setHex(0x0b1f33);
+      this.hemiLight.intensity = 0.95;
+      this.sunLight.color.setHex(0xbae6fd);
+      this.sunLight.intensity = 1.2;
     }
   }
 

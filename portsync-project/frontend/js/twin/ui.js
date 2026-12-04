@@ -11,6 +11,16 @@ export class TwinUI {
     this.isNight = false;
     this.isMonsoon = false;
     this.monsoonParticles = null;
+    this.currentMode = 'full';
+    this.layers = {
+      ships: true,
+      berths: true,
+      cranes: true,
+      trucks: true,
+      containers: true,
+      warehouses: true,
+      roads: true
+    };
 
     this.initToolbar();
     this.initShortcutsHelp();
@@ -23,19 +33,50 @@ export class TwinUI {
     this.toolbarEl.style.cssText = `
       position: absolute; top: 12px; left: 12px; z-index: 20;
       display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-      background: rgba(8, 24, 38, 0.88); border: 1px solid rgba(43, 212, 232, 0.35);
-      border-radius: 8px; padding: 6px 10px; backdrop-filter: blur(8px);
-      box-shadow: 0 8px 24px rgba(0,0,0,0.5); font-family: 'IBM Plex Sans', sans-serif;
+      background: rgba(8, 24, 38, 0.92); border: 1px solid rgba(43, 212, 232, 0.35);
+      border-radius: 8px; padding: 6px 12px; backdrop-filter: blur(10px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.65); font-family: 'IBM Plex Sans', sans-serif;
     `;
 
     this.toolbarEl.innerHTML = `
+      <!-- Visualization Mode Selector -->
+      <div style="display:flex;align-items:center;gap:4px;border-right:1px solid #1f364d;padding-right:8px">
+        <span style="font-size:11px;color:#8a99a8;font-weight:600">Mode:</span>
+        <select id="twin-vis-mode-sel" style="background:#0f3552;color:#2bd4e8;border:1px solid #1f364d;border-radius:4px;font-size:11px;padding:3px 6px;font-weight:600;cursor:pointer">
+          <option value="full">🌐 Full Port View</option>
+          <option value="ships">🚢 Ship Tracking</option>
+          <option value="berths">⚓ Berth Occupancy</option>
+          <option value="cranes">🏗️ Crane Operations</option>
+          <option value="containers">📦 Container Flow</option>
+          <option value="trucks">🚛 Truck Logistics</option>
+          <option value="warehouses">🏢 Warehouse Capacity</option>
+        </select>
+      </div>
+
       <!-- Camera Presets -->
       <div style="display:flex;gap:4px;border-right:1px solid #1f364d;padding-right:8px">
         <button class="btn btn-secondary sm" data-cam="overview" title="Full port overview [1]" style="font-size:11px;padding:3px 7px">Overview [1]</button>
         <button class="btn btn-secondary sm" data-cam="quay" title="Quay & STS cranes [2]" style="font-size:11px;padding:3px 7px">Quay [2]</button>
         <button class="btn btn-secondary sm" data-cam="yard" title="Container yard [3]" style="font-size:11px;padding:3px 7px">Yard [3]</button>
         <button class="btn btn-secondary sm" data-cam="rail" title="Rail & dispatches [4]" style="font-size:11px;padding:3px 7px">Rail [4]</button>
-        <button class="btn btn-secondary sm" data-cam="topdown" title="Top-down map [5]" style="font-size:11px;padding:3px 7px">Top [5]</button>
+        <button class="btn btn-secondary sm" data-cam="topdown" title="Top-down 2D map [5]" style="font-size:11px;padding:3px 7px">Top-Down [5]</button>
+        <button class="btn btn-secondary sm" id="twin-cam-reset-btn" title="Reset camera to default orientation" style="font-size:11px;padding:3px 7px">🔄 Reset</button>
+      </div>
+
+      <!-- Layers Dropdown / Popover -->
+      <div style="position:relative;border-right:1px solid #1f364d;padding-right:8px">
+        <button class="btn btn-secondary sm" id="twin-layers-toggle-btn" style="font-size:11px;padding:3px 8px;gap:4px">
+          <span>Layers ▾</span>
+        </button>
+        <div id="twin-layers-popover" style="display:none;position:absolute;top:100%;left:0;margin-top:6px;background:rgba(8,24,38,0.96);border:1px solid rgba(43,212,232,0.35);border-radius:6px;padding:8px 10px;min-width:160px;box-shadow:0 8px 24px rgba(0,0,0,0.6);z-index:30;flex-direction:column;gap:6px">
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="ships" checked> 🚢 Ships & Vessels</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="berths" checked> ⚓ Berths & Docks</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="cranes" checked> 🏗️ Quay Cranes</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="trucks" checked> 🚛 Terminal Trucks</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="containers" checked> 📦 Containers</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="warehouses" checked> 🏢 Warehouses</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="roads" checked> 🛣️ Internal Roads</label>
+        </div>
       </div>
 
       <!-- Color Mode Dropdown -->
@@ -75,10 +116,46 @@ export class TwinUI {
   }
 
   wireToolbarEvents() {
+    // Mode Selector
+    const modeSel = this.toolbarEl.querySelector('#twin-vis-mode-sel');
+    if (modeSel) {
+      modeSel.onchange = () => this.setVisualizationMode(modeSel.value);
+    }
+
     // Camera Presets
     const camButtons = this.toolbarEl.querySelectorAll('[data-cam]');
     camButtons.forEach(b => {
       b.onclick = () => this.setCameraPreset(b.getAttribute('data-cam'));
+    });
+
+    // Camera Reset
+    const resetBtn = this.toolbarEl.querySelector('#twin-cam-reset-btn');
+    if (resetBtn) {
+      resetBtn.onclick = () => this.setCameraPreset('overview');
+    }
+
+    // Layers Popover
+    const layersBtn = this.toolbarEl.querySelector('#twin-layers-toggle-btn');
+    const layersPopover = this.toolbarEl.querySelector('#twin-layers-popover');
+    if (layersBtn && layersPopover) {
+      layersBtn.onclick = (e) => {
+        e.stopPropagation();
+        layersPopover.style.display = layersPopover.style.display === 'flex' ? 'none' : 'flex';
+      };
+      document.addEventListener('click', (e) => {
+        if (!layersPopover.contains(e.target) && e.target !== layersBtn) {
+          layersPopover.style.display = 'none';
+        }
+      });
+    }
+
+    // Layer Checkboxes
+    const layerBoxes = this.toolbarEl.querySelectorAll('[data-layer]');
+    layerBoxes.forEach(box => {
+      box.onchange = () => {
+        const lName = box.getAttribute('data-layer');
+        this.toggleLayer(lName, box.checked);
+      };
     });
 
     // Color Mode
@@ -152,6 +229,76 @@ export class TwinUI {
       case 'topdown':
         cam.position.set(160, 220, 0.1);
         ctrl.target.set(160, 0, -25);
+        break;
+    }
+    ctrl.update();
+  }
+
+  toggleLayer(layerName, forceVisible) {
+    if (!this.layers) this.layers = {};
+    if (forceVisible !== undefined) {
+      this.layers[layerName] = forceVisible;
+    } else {
+      this.layers[layerName] = !this.layers[layerName];
+    }
+    const visible = this.layers[layerName];
+
+    if (layerName === 'ships' && this.app.fleet && this.app.fleet.group) {
+      this.app.fleet.group.visible = visible;
+    } else if (layerName === 'berths' && this.app.yard && this.app.yard.docks) {
+      this.app.yard.docks.forEach(d => { if (d.group) d.group.visible = visible; });
+    } else if (layerName === 'cranes' && this.app.cranes && this.app.cranes.group) {
+      this.app.cranes.group.visible = visible;
+    } else if (layerName === 'trucks' && this.app.vehicles && this.app.vehicles.group) {
+      this.app.vehicles.group.visible = visible;
+    } else if (layerName === 'containers' && this.app.containers) {
+      if (this.app.containers.instancedTrackedMesh) this.app.containers.instancedTrackedMesh.visible = visible;
+      if (this.app.containers.instancedBgMesh) this.app.containers.instancedBgMesh.visible = visible;
+    } else if (layerName === 'warehouses' && this.app.yard && this.app.yard.warehouseMeshes) {
+      this.app.yard.warehouseMeshes.forEach(w => { if (w.group) w.group.visible = visible; });
+    } else if (layerName === 'roads' && this.app.yard && this.app.yard.group) {
+      const roadNet = this.app.yard.group.getObjectByName('terminal_road_network');
+      if (roadNet) roadNet.visible = visible;
+    }
+    return visible;
+  }
+
+  setVisualizationMode(mode) {
+    this.currentMode = mode;
+    if (!this.app.engine || !this.app.engine.camera || !this.app.engine.controls) return;
+    const cam = this.app.engine.camera;
+    const ctrl = this.app.engine.controls;
+
+    switch (mode) {
+      case 'full':
+        Object.keys(this.layers || {}).forEach(l => this.toggleLayer(l, true));
+        cam.position.set(160, 115, 160);
+        ctrl.target.set(160, 0, 0);
+        break;
+      case 'ships':
+        cam.position.set(160, 55, 120);
+        ctrl.target.set(160, 5, 20);
+        break;
+      case 'berths':
+        cam.position.set(160, 42, 70);
+        ctrl.target.set(160, 2, 16);
+        break;
+      case 'cranes':
+        cam.position.set(160, 36, 50);
+        ctrl.target.set(160, 12, 18);
+        break;
+      case 'containers':
+        cam.position.set(160, 48, -5);
+        ctrl.target.set(160, 4, -30);
+        if (this.app.containers) this.app.containers.setColorMode('stage');
+        break;
+      case 'trucks':
+        cam.position.set(160, 25, -20);
+        ctrl.target.set(160, 2, -50);
+        break;
+      case 'warehouses':
+        cam.position.set(160, 55, -25);
+        ctrl.target.set(160, 8, -55);
         break;
     }
     ctrl.update();

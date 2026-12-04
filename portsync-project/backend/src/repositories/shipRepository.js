@@ -6,11 +6,11 @@ export const shipRepository = {
   },
 
   findById(id, db = getDatabase()) {
-    return db.prepare('SELECT * FROM ships WHERE id = ? OR name = ?').get(id, id);
+    return db.prepare('SELECT * FROM ships WHERE id = ? OR name = ? COLLATE NOCASE').get(id, id);
   },
 
   findByName(name, db = getDatabase()) {
-    return db.prepare('SELECT * FROM ships WHERE name = ?').get(name);
+    return db.prepare('SELECT * FROM ships WHERE name = ? COLLATE NOCASE').get(name);
   },
 
   create(ship, db = getDatabase()) {
@@ -26,13 +26,13 @@ export const shipRepository = {
     const keys = Object.keys(fields);
     if (keys.length === 0) return this.findById(id, db);
     const setClause = keys.map(k => `${k} = @${k}`).join(', ');
-    const stmt = db.prepare(`UPDATE ships SET ${setClause} WHERE id = @id OR name = @id`);
+    const stmt = db.prepare(`UPDATE ships SET ${setClause} WHERE id = @id OR name = @id COLLATE NOCASE`);
     stmt.run({ ...fields, id });
     return this.findById(id, db);
   },
 
   delete(id, db = getDatabase()) {
-    const stmt = db.prepare('DELETE FROM ships WHERE id = ? OR name = ?');
+    const stmt = db.prepare('DELETE FROM ships WHERE id = ? OR name = ? COLLATE NOCASE');
     return stmt.run(id, id);
   }
 };

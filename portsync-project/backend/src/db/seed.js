@@ -1,5 +1,6 @@
 import { getDatabase } from './database.js';
 import { migrate } from './migrate.js';
+import { authService } from '../services/authService.js';
 
 let containerCounter = Math.floor(Date.now() % 100000);
 
@@ -44,6 +45,13 @@ export function seed(db = getDatabase()) {
     db.prepare('DELETE FROM warehouses').run();
     db.prepare('DELETE FROM kpi_history').run();
     db.prepare('DELETE FROM settings').run();
+    db.prepare('DELETE FROM driver_trips').run();
+    db.prepare('DELETE FROM crane_tasks').run();
+    db.prepare('DELETE FROM audit_logs').run();
+    db.prepare('DELETE FROM role_permissions').run();
+    db.prepare('DELETE FROM permissions').run();
+    db.prepare('DELETE FROM roles').run();
+    db.prepare('DELETE FROM users').run();
 
     containerCounter = 1;
     const now = new Date();
@@ -283,6 +291,202 @@ export function seed(db = getDatabase()) {
       warehouse_id: w2?.id || 2,
       dispatch_id: 'DSP-302',
       created_at: new Date(now.getTime() - 25 * 60000).toISOString()
+    });
+
+    // 14. RBAC Roles
+    const rolesData = [
+      { id: 'admin', name: 'Central Administrator', department: 'Executive', description: 'Complete centralized oversight and control over all port operations, users, and safety.' },
+      { id: 'super_admin', name: 'Super Admin', department: 'System', description: 'Technical system administration, global configs, security audits, and infrastructure.' },
+      { id: 'port_manager', name: 'Port Manager', department: 'Terminal Management', description: 'Port-wide operational efficiency, berth coordination, and high-level approvals.' },
+      { id: 'ship_ops', name: 'Ship Operations Officer', department: 'Harbour Control', description: 'Incoming vessel registration, radar tracking, and berthing requests.' },
+      { id: 'berth_manager', name: 'Berth Manager', department: 'Quayside Operations', description: 'Berth allocation, draft clearance checks, and strict 5-7 min turnaround timers.' },
+      { id: 'crane_operator', name: 'Crane Operator', department: 'Quayside Equipment', description: 'Dedicated quay crane hoist operation, container discharge, and breakdown logging.' },
+      { id: 'truck_driver', name: 'Truck Driver', department: 'Internal Haulage', description: 'Mobile-first driver console for haulage tasks from quayside to yard blocks.' },
+      { id: 'fleet_manager', name: 'Fleet Manager', department: 'Logistics & Fleet', description: 'Truck health, diesel refueling, maintenance scheduling, and vehicle assignment.' },
+      { id: 'warehouse_manager', name: 'Warehouse Manager', department: 'Storage & Warehousing', description: 'Yard block management, reefer cold storage capacity, and container retrieval.' },
+      { id: 'dispatch_manager', name: 'Dispatch Manager', department: 'Intermodal Dispatch', description: 'Inland container depot trains (Delhi/Ahmedabad) and highway road convoys.' },
+      { id: 'maintenance_engineer', name: 'Maintenance Engineer', department: 'Engineering & Maintenance', description: 'Equipment inspection, breakdown repairs, and preventative servicing.' },
+      { id: 'ai_analyst', name: 'AI Operations Analyst', department: 'Analytics & Strategy', description: 'Explainable AI scoring, turnaround benchmarks, and what-if simulation scenarios.' }
+    ];
+    const insertRole = db.prepare('INSERT INTO roles (id, name, department, description) VALUES (@id, @name, @department, @description)');
+    for (const r of rolesData) insertRole.run(r);
+
+    // 15. RBAC Permissions
+    const permissionsData = [
+      { id: 'ships:view', category: 'Ships', name: 'View Ships', description: 'View incoming and docked vessels' },
+      { id: 'ships:create', category: 'Ships', name: 'Register Ships', description: 'Register new vessel manifests' },
+      { id: 'ships:update', category: 'Ships', name: 'Update Ships', description: 'Update vessel status and ETA' },
+      { id: 'ships:depart', category: 'Ships', name: 'Depart Ships', description: 'Clear vessel for sea departure' },
+      { id: 'berths:view', category: 'Berths', name: 'View Berths', description: 'View berth occupancy and timers' },
+      { id: 'berths:update', category: 'Berths', name: 'Toggle Berths', description: 'Set berth to Vacant or Maintenance' },
+      { id: 'berths:allocate', category: 'Berths', name: 'Approve Allocation', description: 'Approve multi-factor resource plan' },
+      { id: 'cranes:view', category: 'Cranes', name: 'View Cranes', description: 'View quay crane status and telemetry' },
+      { id: 'cranes:operate', category: 'Cranes', name: 'Operate Crane', description: 'Log hoist operations and container handling' },
+      { id: 'fleet:view', category: 'Fleet', name: 'View Vehicles', description: 'View truck telemetry and fuel levels' },
+      { id: 'fleet:assign', category: 'Fleet', name: 'Assign Vehicles', description: 'Assign trucks to haulage duties' },
+      { id: 'fleet:refuel', category: 'Fleet', name: 'Refuel Vehicles', description: 'Authorize fuel replenishment' },
+      { id: 'drivers:view', category: 'Drivers', name: 'View Drivers', description: 'View driver shift and duty status' },
+      { id: 'drivers:manage', category: 'Drivers', name: 'Manage Drivers', description: 'Update driver duty and rest cycle' },
+      { id: 'drivers:trip_update', category: 'Drivers', name: 'Update Trips', description: 'Acknowledge, transit and deliver cargo' },
+      { id: 'yard:view', category: 'Yard', name: 'View Yard', description: 'View yard containers and warehouse utilization' },
+      { id: 'yard:move', category: 'Yard', name: 'Move Containers', description: 'Advance containers across lifecycle stages' },
+      { id: 'yard:manage', category: 'Yard', name: 'Manage Yard', description: 'Zoning and hazardous/reefer storage allocation' },
+      { id: 'dispatch:view', category: 'Dispatch', name: 'View Dispatch', description: 'View scheduled outbound trains and trucks' },
+      { id: 'dispatch:create', category: 'Dispatch', name: 'Schedule Dispatch', description: 'Plan outbound intermodal departures' },
+      { id: 'dispatch:depart', category: 'Dispatch', name: 'Authorize Gate Out', description: 'Mark outbound convoys departed' },
+      { id: 'maintenance:view', category: 'Maintenance', name: 'View Maintenance', description: 'View open repair and service orders' },
+      { id: 'maintenance:create', category: 'Maintenance', name: 'Log Breakdown', description: 'Report equipment fault' },
+      { id: 'maintenance:resolve', category: 'Maintenance', name: 'Signoff Repair', description: 'Restore equipment to operational service' },
+      { id: 'analytics:view', category: 'Analytics', name: 'View Insights', description: 'Access KPI analytics and trend charts' },
+      { id: 'analytics:simulate', category: 'Analytics', name: 'Run Simulations', description: 'Execute what-if port stress scenarios' },
+      { id: 'users:manage', category: 'Security', name: 'Manage Users', description: 'Create, update and delete staff accounts' },
+      { id: 'roles:manage', category: 'Security', name: 'Manage Roles', description: 'Configure RBAC permission policies' },
+      { id: 'audit:view', category: 'Security', name: 'View Audit Logs', description: 'Access enterprise security audit trails' }
+    ];
+    const insertPerm = db.prepare('INSERT INTO permissions (id, category, name, description) VALUES (@id, @category, @name, @description)');
+    for (const p of permissionsData) insertPerm.run(p);
+
+    // 16. Role Permissions Mappings
+    const rolePermMap = {
+      port_manager: ['ships:view', 'ships:update', 'berths:view', 'berths:allocate', 'cranes:view', 'fleet:view', 'yard:view', 'dispatch:view', 'analytics:view', 'audit:view'],
+      ship_ops: ['ships:view', 'ships:create', 'ships:update', 'berths:view', 'berths:allocate'],
+      berth_manager: ['berths:view', 'berths:update', 'berths:allocate', 'ships:view', 'cranes:view'],
+      crane_operator: ['cranes:view', 'cranes:operate', 'maintenance:create'],
+      truck_driver: ['drivers:trip_update', 'fleet:view'],
+      fleet_manager: ['fleet:view', 'fleet:assign', 'fleet:refuel', 'drivers:view', 'drivers:manage', 'maintenance:create'],
+      warehouse_manager: ['yard:view', 'yard:move', 'yard:manage', 'dispatch:view'],
+      dispatch_manager: ['dispatch:view', 'dispatch:create', 'dispatch:depart', 'fleet:view', 'drivers:view'],
+      maintenance_engineer: ['maintenance:view', 'maintenance:create', 'maintenance:resolve', 'cranes:view', 'fleet:view'],
+      ai_analyst: ['analytics:view', 'analytics:simulate', 'ships:view', 'berths:view', 'yard:view']
+    };
+    const insertRolePerm = db.prepare('INSERT INTO role_permissions (role_id, permission_id) VALUES (?, ?)');
+    for (const [rId, pList] of Object.entries(rolePermMap)) {
+      for (const pId of pList) {
+        insertRolePerm.run(rId, pId);
+      }
+    }
+
+    // 17. Seed Users with Password Hash (Default Password: password123)
+    const demoPasswordHash = authService.hashPassword('password123');
+    const usersData = [
+      { id: 'USR-001', username: 'admin', email: 'admin@portsync.io', full_name: 'Chief Port Administrator', role: 'admin', department: 'Executive Management', avatar_color: '#2685FF' },
+      { id: 'USR-002', username: 'superadmin', email: 'superadmin@portsync.io', full_name: 'Super Technical Administrator', role: 'super_admin', department: 'IT & Infrastructure', avatar_color: '#8B5CF6' },
+      { id: 'USR-003', username: 'portmanager', email: 'vikram@portsync.io', full_name: 'Vikram Sethi', role: 'port_manager', department: 'Terminal Management', avatar_color: '#06B6D4' },
+      { id: 'USR-004', username: 'shipops', email: 'arun@portsync.io', full_name: 'Capt. Arun Mehta', role: 'ship_ops', department: 'Harbour Control', avatar_color: '#3B82F6' },
+      { id: 'USR-005', username: 'berthmaster', email: 'priya@portsync.io', full_name: 'Priya Sharma', role: 'berth_manager', department: 'Quayside Operations', avatar_color: '#10B981' },
+      { id: 'USR-006', username: 'craneop', email: 'rajesh@portsync.io', full_name: 'Rajesh Kumar', role: 'crane_operator', department: 'Quayside Equipment', avatar_color: '#F59E0B' },
+      { id: 'USR-007', username: 'driver.ravi', email: 'ravi@portsync.io', full_name: 'Ravi Patil', role: 'truck_driver', department: 'Internal Haulage', avatar_color: '#EC4899' },
+      { id: 'USR-008', username: 'fleetmgr', email: 'suresh@portsync.io', full_name: 'Suresh Verma', role: 'fleet_manager', department: 'Logistics & Fleet', avatar_color: '#6366F1' },
+      { id: 'USR-009', username: 'warehousesup', email: 'kavita@portsync.io', full_name: 'Kavita Deshmukh', role: 'warehouse_manager', department: 'Storage & Warehousing', avatar_color: '#14B8A6' },
+      { id: 'USR-010', username: 'dispatchmgr', email: 'rohit@portsync.io', full_name: 'Rohit Malhotra', role: 'dispatch_manager', department: 'Intermodal Dispatch', avatar_color: '#F97316' },
+      { id: 'USR-011', username: 'mainteng', email: 'anand@portsync.io', full_name: 'Anand Kulkarni', role: 'maintenance_engineer', department: 'Engineering & Maintenance', avatar_color: '#EF4444' },
+      { id: 'USR-012', username: 'aianalyst', email: 'sneha@portsync.io', full_name: 'Dr. Sneha Roy', role: 'ai_analyst', department: 'Analytics & Strategy', avatar_color: '#A855F7' }
+    ];
+
+    const insertUser = db.prepare(`
+      INSERT INTO users (id, username, email, password_hash, full_name, role, department, terminal, status, avatar_color, created_at)
+      VALUES (@id, @username, @email, @password_hash, @full_name, @role, @department, 'Nhava Sheva Terminal · JNPT', 'Active', @avatar_color, @created_at)
+    `);
+    for (const u of usersData) {
+      insertUser.run({ ...u, password_hash: demoPasswordHash, created_at: now.toISOString() });
+    }
+
+    // 18. Initial Driver Delivery Trips (for Ravi Patil, Sunil Yadav)
+    const insertTrip = db.prepare(`
+      INSERT INTO driver_trips (id, driver_id, driver_name, vehicle_id, container_id, pickup_location, dropoff_location, status, assigned_at)
+      VALUES (@id, @driver_id, @driver_name, @vehicle_id, @container_id, @pickup_location, @dropoff_location, @status, @assigned_at)
+    `);
+
+    insertTrip.run({
+      id: 'TRP-101',
+      driver_id: 1,
+      driver_name: 'Ravi Patil',
+      vehicle_id: 'TRK-101',
+      container_id: 'MVKU1001',
+      pickup_location: 'Berth B1 (Quayside)',
+      dropoff_location: 'Warehouse W1 (General Block)',
+      status: 'In Transit',
+      assigned_at: new Date(now.getTime() - 15 * 60000).toISOString()
+    });
+
+    insertTrip.run({
+      id: 'TRP-102',
+      driver_id: 1,
+      driver_name: 'Ravi Patil',
+      vehicle_id: 'TRK-101',
+      container_id: 'MVKU1002',
+      pickup_location: 'Berth B1 (Quayside)',
+      dropoff_location: 'Yard block A',
+      status: 'Assigned',
+      assigned_at: new Date(now.getTime() - 5 * 60000).toISOString()
+    });
+
+    insertTrip.run({
+      id: 'TRP-103',
+      driver_id: 3,
+      driver_name: 'Sunil Yadav',
+      vehicle_id: 'TRK-102',
+      container_id: 'MVNU2001',
+      pickup_location: 'Berth B2 (Quayside)',
+      dropoff_location: 'Cold store W3 (Reefer)',
+      status: 'Accepted',
+      assigned_at: new Date(now.getTime() - 10 * 60000).toISOString()
+    });
+
+    // 19. Initial Crane Tasks (for Rajesh Kumar, QC-01, QC-02)
+    const insertCraneTask = db.prepare(`
+      INSERT INTO crane_tasks (id, crane_id, operator_name, ship_name, berth_id, task_type, containers_target, containers_completed, status, started_at)
+      VALUES (@id, @crane_id, @operator_name, @ship_name, @berth_id, @task_type, @containers_target, @containers_completed, @status, @started_at)
+    `);
+
+    insertCraneTask.run({
+      id: 'TSK-CR-001',
+      crane_id: 'QC-01',
+      operator_name: 'Rajesh Kumar',
+      ship_name: 'MV Kaveri',
+      berth_id: 'B1',
+      task_type: 'Discharge',
+      containers_target: 8,
+      containers_completed: 6,
+      status: 'In Progress',
+      started_at: new Date(now.getTime() - 25 * 60000).toISOString()
+    });
+
+    insertCraneTask.run({
+      id: 'TSK-CR-002',
+      crane_id: 'QC-02',
+      operator_name: 'Vikram Jadhav',
+      ship_name: 'MV Narmada',
+      berth_id: 'B2',
+      task_type: 'Discharge',
+      containers_target: 6,
+      containers_completed: 4,
+      status: 'In Progress',
+      started_at: new Date(now.getTime() - 20 * 60000).toISOString()
+    });
+
+    // 20. Initial Audit Logs
+    const insertAudit = db.prepare(`
+      INSERT INTO audit_logs (username, role, action, resource, details, ip_address, created_at)
+      VALUES (@username, @role, @action, @resource, @details, @ip_address, @created_at)
+    `);
+    insertAudit.run({
+      username: 'system',
+      role: 'super_admin',
+      action: 'SYSTEM_INIT',
+      resource: 'RBAC',
+      details: 'PortSync Multi-Role RBAC system initialized with 12 departments',
+      ip_address: '127.0.0.1',
+      created_at: now.toISOString()
+    });
+    insertAudit.run({
+      username: 'admin',
+      role: 'admin',
+      action: 'ALLOCATION_APPROVED',
+      resource: 'BERTH:B1',
+      details: 'Approved allocation plan for MV Kaveri at Berth B1',
+      ip_address: '127.0.0.1',
+      created_at: new Date(now.getTime() - 30 * 60000).toISOString()
     });
   });
 

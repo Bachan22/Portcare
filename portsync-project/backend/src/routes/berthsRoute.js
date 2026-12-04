@@ -12,13 +12,18 @@ router.get('/berths', (req, res, next) => {
   }
 });
 
-router.patch('/berths/:id/toggle', (req, res, next) => {
+const handleToggle = (req, res, next) => {
   try {
-    const updated = berthService.toggleBerth(req.params.id);
+    const id = req.params.id || req.body.id || req.body.berthId;
+    const updated = berthService.toggleBerth(id);
     res.json({ message: `Berth ${updated.id} is now ${updated.status}`, berth: updated });
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.post('/berths/toggle', handleToggle);
+router.post('/berths/:id/toggle', handleToggle);
+router.patch('/berths/:id/toggle', handleToggle);
 
 export default router;

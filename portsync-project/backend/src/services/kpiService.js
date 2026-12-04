@@ -230,7 +230,14 @@ export const kpiService = {
       }
     }
 
-    return actions.sort((a, b) => b.rank - a.rank);
+    return actions
+      .map(act => ({
+        ...act,
+        action: act.action || act.actionType,
+        target: act.target !== undefined ? act.target : act.actionTarget,
+        buttonText: act.buttonText || act.actionLabel
+      }))
+      .sort((a, b) => b.rank - a.rank);
   },
 
   getInsights(berths, cranes, vehicles, warehouses, ships) {

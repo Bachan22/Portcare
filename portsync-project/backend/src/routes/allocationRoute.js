@@ -5,13 +5,13 @@ import { allocationService } from '../services/allocationService.js';
 const router = express.Router();
 
 const approveSchema = z.object({
-  shipId: z.string().min(1, 'Ship ID or name is required'),
-  berthId: z.string().min(1, 'Berth is required'),
-  craneId: z.string().min(1, 'Crane is required'),
-  vehicleId: z.string().min(1, 'Vehicle is required'),
-  driverName: z.string().min(1, 'Driver is required'),
+  shipId: z.string({ required_error: 'Target vessel is required' }).min(1, 'Target vessel is required'),
+  berthId: z.string({ required_error: 'Assigned berth is required' }).min(1, 'Assigned berth is required'),
+  craneId: z.string({ required_error: 'Quay crane is required' }).min(1, 'Quay crane is required'),
+  vehicleId: z.string({ required_error: 'Terminal vehicle is required' }).min(1, 'Terminal vehicle is required'),
+  driverName: z.string({ required_error: 'Qualified driver is required' }).min(1, 'Qualified driver is required'),
   warehouseName: z.string().optional(),
-  dispatchRoute: z.string().min(1, 'Dispatch route is required')
+  dispatchRoute: z.string({ required_error: 'Outbound dispatch route is required' }).min(1, 'Outbound dispatch route is required')
 });
 
 router.get('/allocation/recommend', (req, res, next) => {
@@ -30,10 +30,10 @@ router.get('/allocation/recommend', (req, res, next) => {
 router.post('/allocation/approve', (req, res, next) => {
   try {
     const payload = approveSchema.parse({
-      shipId: req.body.shipId || req.body.ship || req.body.s,
+      shipId: req.body.shipId || req.body.shipName || req.body.ship || req.body.s,
       berthId: req.body.berthId || req.body.berth || req.body.b,
       craneId: req.body.craneId || req.body.crane || req.body.cr,
-      vehicleId: req.body.vehicleId || req.body.truck || req.body.tk,
+      vehicleId: req.body.vehicleId || req.body.vehicle || req.body.truck || req.body.tk,
       driverName: req.body.driverName || req.body.driver || req.body.dr,
       warehouseName: req.body.warehouseName || req.body.warehouse || req.body.wh,
       dispatchRoute: req.body.dispatchRoute || req.body.dispatch || req.body.dp

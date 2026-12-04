@@ -10,11 +10,13 @@ import { dispatchRepository } from '../repositories/dispatchRepository.js';
 import { alertRepository } from '../repositories/alertRepository.js';
 import { maintenanceRepository } from '../repositories/maintenanceRepository.js';
 import { kpiService } from '../services/kpiService.js';
+import { getDatabase } from '../db/database.js';
 
 const router = express.Router();
 
 router.get('/state', (req, res, next) => {
   try {
+    const db = getDatabase();
     const rawShips = shipRepository.findAll();
     const rawConts = containerRepository.findAll();
     const rawBerths = berthRepository.findAll();
@@ -27,6 +29,18 @@ router.get('/state', (req, res, next) => {
     const rawMaint = maintenanceRepository.findAll();
     const kpis = kpiService.computeKpis();
     const actions = kpiService.getActions();
+
+    const driverTrips = db.prepare('SELECT * FROM driver_trips ORDER BY assigned_at DESC').all();
+    const craneTasks = db.prepare('SELECT * FROM crane_tasks ORDER BY id DESC').all();
+    const availableRoles = db.prepare('SELECT id, name, department, description FROM roles ORDER BY id ASC').all();
+    const currentUser = req.user || {
+      id: 'USR-001',
+      username: 'admin',
+      role: 'admin',
+      department: 'Executive Management',
+      full_name: 'Chief Port Administrator',
+      terminal: 'Nhava Sheva Terminal · JNPT'
+    };
 
     // Map to preserve both structured and frontend-expected shorthand keys
     const ships = rawShips.map(s => ({
@@ -112,6 +126,7 @@ router.get('/state', (req, res, next) => {
       name: d.name,
       n: d.name,
       duty: d.duty,
+      status: d.duty,
       hours_today: d.hours_today,
       hrs: d.hours_today,
       trips: d.trips,
@@ -172,7 +187,11 @@ router.get('/state', (req, res, next) => {
       maint,
       maintenance: rawMaint,
       kpis,
-      actions
+      actions,
+      driverTrips,
+      craneTasks,
+      roles: availableRoles,
+      currentUser
     });
   } catch (err) {
     next(err);

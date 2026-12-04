@@ -3,14 +3,17 @@ import { twinService } from '../services/twinService.js';
 
 const router = express.Router();
 
-router.get('/twin', (req, res, next) => {
+const handleTwinSnapshot = (req, res, next) => {
   try {
     const snapshot = twinService.getTwinSnapshot();
     res.json(snapshot);
   } catch (err) {
     next(err);
   }
-});
+};
+
+router.get('/twin', handleTwinSnapshot);
+router.get('/twin/snapshot', handleTwinSnapshot);
 
 router.post('/twin/scenario', (req, res, next) => {
   try {

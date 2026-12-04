@@ -111,6 +111,7 @@ export class PortYard {
       const bx = (i + 0.5) * slabLength;
       const dockGroup = new THREE.Group();
       dockGroup.name = `dock_berth_${b.id}`;
+      dockGroup.userData = { type: 'berth', id: b.id, berth: b };
 
       // (a) Berth Quay Slab from modelLibrary
       const glbDock = await modelLibrary.getDockBase();
@@ -154,6 +155,7 @@ export class PortYard {
       const whId = `WH-${i + 1}`;
       const whGroup = new THREE.Group();
       whGroup.name = `warehouse_${whId}`;
+      whGroup.userData = { type: 'warehouse', id: whId, berthId: b.id };
 
       const glbWh = await modelLibrary.getWarehouse();
       let barMat = null;
@@ -214,6 +216,30 @@ export class PortYard {
 
     // 5. Update rail terminal to match total terminal width
     this.initRailTerminal(totalQuayLength);
+  }
+
+  getDockByMesh(mesh) {
+    let curr = mesh;
+    while (curr && curr !== this.group && curr.parent) {
+      if (curr.name && curr.name.startsWith('dock_berth_')) {
+        const berthId = curr.name.replace('dock_berth_', '');
+        return this.docks.find(d => d.id === berthId) || { id: berthId, group: curr };
+      }
+      curr = curr.parent;
+    }
+    return null;
+  }
+
+  getWarehouseByMesh(mesh) {
+    let curr = mesh;
+    while (curr && curr !== this.group && curr.parent) {
+      if (curr.name && curr.name.startsWith('warehouse_')) {
+        const whId = curr.name.replace('warehouse_', '');
+        return this.warehouseMeshes.find(w => w.id === whId) || { id: whId, group: curr };
+      }
+      curr = curr.parent;
+    }
+    return null;
   }
 
   /**

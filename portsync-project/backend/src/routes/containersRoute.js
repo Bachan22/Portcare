@@ -37,9 +37,11 @@ router.post('/containers', (req, res, next) => {
 
 router.post('/containers/move', (req, res, next) => {
   try {
+    const rawIds = req.body.ids || (req.body.id ? [req.body.id] : (req.body.containerId ? [req.body.containerId] : []));
+    const targetStage = req.body.toStage !== undefined ? req.body.toStage : (req.body.nextStage !== undefined ? req.body.nextStage : 1);
     const result = containerService.moveContainers({
-      ids: req.body.ids,
-      toStage: req.body.toStage
+      ids: Array.isArray(rawIds) ? rawIds : [rawIds],
+      toStage: Number(targetStage)
     });
     res.json({
       message: `${result.containers.length} container(s) moved to ${result.stageName}`,

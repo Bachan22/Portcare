@@ -37,10 +37,39 @@ router.post('/ships', (req, res, next) => {
   }
 });
 
+router.post('/ships/arrive', (req, res, next) => {
+  try {
+    const name = req.body.name || req.body.id || req.body.shipId;
+    const updated = shipService.markArrived(name);
+    res.json({ message: `${updated.name} has arrived`, ship: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/ships/:id/arrive', (req, res, next) => {
   try {
     const updated = shipService.markArrived(req.params.id);
     res.json({ message: `${updated.name} has arrived`, ship: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/ships/depart', (req, res, next) => {
+  try {
+    const name = req.body.name || req.body.id || req.body.shipId;
+    const updated = shipService.departShip(name);
+    res.json({ message: `${updated.name} departed`, ship: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/ships/:id/depart', (req, res, next) => {
+  try {
+    const updated = shipService.departShip(req.params.id);
+    res.json({ message: `${updated.name} departed`, ship: updated });
   } catch (err) {
     next(err);
   }
