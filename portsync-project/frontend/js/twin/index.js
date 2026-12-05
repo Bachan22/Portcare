@@ -38,6 +38,7 @@ export class PortSyncDigitalTwin {
       this.engine.onTierChange = (tier) => {
         if (this.water) this.water.setQualityTier(tier);
         if (this.fleet) this.fleet.setQualityTier(tier);
+        if (this.cranes && this.cranes.setQualityTier) this.cranes.setQualityTier(tier);
       };
 
       // 2. Procedural Assets

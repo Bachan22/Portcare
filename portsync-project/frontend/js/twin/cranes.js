@@ -25,11 +25,15 @@ export class CraneFleet {
     this.cranes = new Map(); // id -> craneObject
     this.extraCranesOffline = 0;
     this.queuedExportIds = new Set();
+    this.queuedTransferIds = new Set();
     this.exportLoadingBadge = null;
+    this.qualityTier = 'High';
+    this.lastSnapshot = null;
 
-    // Reusable math vectors to guarantee zero heap allocation in frame loop
+    // Reusable math vectors & Box3 to guarantee zero heap allocation in frame loop
     this.tempVec = new this.THREE.Vector3();
     this.tempVec2 = new this.THREE.Vector3();
+    this.tempBox = new this.THREE.Box3();
     this.slotWorldPos = new this.THREE.Vector3();
 
     // Boom physical limits in world coordinates (crane group at Z = 10m)
@@ -42,7 +46,10 @@ export class CraneFleet {
 
   initCraneMaterials() {
     const THREE = this.THREE;
-    this.craneSteelMat = new THREE.MeshLambertMaterial({ color: 0x1f7a8c });
+    this.craneSteelMat = new THREE.MeshLambertMaterial({ color: 0x3b6e8c });
+    this.craneIdleMat = new THREE.MeshLambertMaterial({ color: 0x3b6e8c });
+    this.craneActiveMat = new THREE.MeshLambertMaterial({ color: 0x0ea5e9 });
+    this.craneOfflineMat = new THREE.MeshLambertMaterial({ color: 0x9ca3af });
     this.craneLegMat = new THREE.MeshLambertMaterial({ color: 0x274c5e });
     this.craneMaintSteelMat = new THREE.MeshLambertMaterial({ color: 0xc8412f });
     this.spreaderMat = new THREE.MeshLambertMaterial({ color: 0xf39c12 });
@@ -50,6 +57,78 @@ export class CraneFleet {
     this.activeBeaconMat = new THREE.MeshBasicMaterial({ color: 0x00e5a3 });
     this.idleBeaconMat = new THREE.MeshBasicMaterial({ color: 0x2bd4e8 });
     this.maintBeaconMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+
+    // Shared procedural geometries for trolley, spreader, cables, and carried container
+    this.trolleyGeom = new THREE.BoxGeometry(3.8, 1.4, 3.8);
+    this.spreaderGeom = new THREE.BoxGeometry(6.4, 1.2, 2.6);
+    this.cableGeom = new THREE.CylinderGeometry(0.05, 0.05, 1, 4);
+    this.spreaderContGeom = new THREE.BoxGeometry(6.06, 2.59, 2.44);
+  }
+
+  setQualityTier(tier) {
+    this.qualityTier = tier || 'High';
+  }
+
+  getLiveStatusMap() {
+    const map = {};
+    for (const [id, cObj] of this.cranes.entries()) {
+      map[id] = {
+        hasTransfer: !!(cObj.activeTransfer || cObj.eventQueue.length > 0),
+        state: cObj.state
+      };
+    }
+    return map;
+  }
+
+  createStatusSprite() {
+    const THREE = this.THREE;
+    const mat = new THREE.SpriteMaterial({ transparent: true, depthTest: true });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(18, 4.2, 1);
+    sprite.position.set(0, 39.5, 4);
+    return sprite;
+  }
+
+  updateStatusSprite(cObj, text) {
+    if (!cObj || !cObj.statusSprite) return;
+    const isWorking = cObj.state !== 'IDLE' && cObj.data.status !== 'Maintenance' && cObj.data.status !== 'Breakdown';
+    const shouldShow = (this.qualityTier !== 'Low') || isWorking;
+    cObj.statusSprite.visible = shouldShow;
+    if (!shouldShow || cObj.statusLabelText === text) return;
+    cObj.statusLabelText = text;
+
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 68;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const isOff = text.includes('offline');
+    const isWait = text.includes('waiting');
+    ctx.fillStyle = isOff ? 'rgba(127, 29, 29, 0.90)' : (isWait ? 'rgba(120, 53, 15, 0.90)' : (isWorking ? 'rgba(12, 74, 110, 0.92)' : 'rgba(15, 23, 42, 0.82)'));
+    ctx.strokeStyle = isOff ? '#f87171' : (isWait ? '#fbbf24' : (isWorking ? '#38bdf8' : '#64748b'));
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(6, 6, 308, 56, 14);
+    else ctx.rect(6, 6, 308, 56);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 160, 35);
+
+    const THREE = this.THREE;
+    if (cObj.statusSprite.material.map) {
+      cObj.statusSprite.material.map.dispose();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    cObj.statusSprite.material.map = tex;
+    cObj.statusSprite.material.needsUpdate = true;
   }
 
   async createCraneMesh(craneData, index) {
@@ -62,21 +141,43 @@ export class CraneFleet {
     let spreaderGroup = null;
     let cableMeshes = [];
 
+    let minTrolleyWorldZ = this.BOOM_BACK_REACH_WORLD_Z;
+    let maxTrolleyWorldZ = this.BOOM_TIP_WORLD_Z;
+    let trolleyMesh = null;
+
     // 1. Try separated QuayCrane GLB from modelLibrary
     const glbCrane = await modelLibrary.getQuayCrane();
     if (glbCrane) {
       craneGroup.add(glbCrane);
-      // Kinematic boom pivot / trolley for world-space animation
+      // Measure GLB boom tip & back-reach in world Z (craneGroup sits at Z = 10m)
+      this.tempBox.setFromObject(glbCrane);
+      if (isFinite(this.tempBox.min.z) && isFinite(this.tempBox.max.z)) {
+        minTrolleyWorldZ = Math.max(-14.0, 10 + this.tempBox.min.z + 1.0);
+        maxTrolleyWorldZ = Math.min(34.0, 10 + this.tempBox.max.z - 1.0);
+      }
+
+      // Kinematic boom pivot / trolley / spreader / 4 cables for GLB crane
       boomPivot = new THREE.Group();
-      boomPivot.position.set(0, 24, 8); // Y = 24m, Z = 8m (world Y = 24m, world Z = 18m)
+      boomPivot.position.set(0, 24, 8);
       craneGroup.add(boomPivot);
 
       trolleyGroup = new THREE.Group();
+      trolleyMesh = new THREE.Mesh(this.trolleyGeom, this.craneIdleMat);
+      trolleyMesh.castShadow = true;
+      trolleyGroup.add(trolleyMesh);
       boomPivot.add(trolleyGroup);
 
       spreaderGroup = new THREE.Group();
-      const spreader = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 2.6), this.spreaderMat);
+      const spreader = new THREE.Mesh(this.spreaderGeom, this.spreaderMat);
       spreaderGroup.add(spreader);
+
+      const cablePositions = [[-2.8, 0, -1], [2.8, 0, -1], [-2.8, 0, 1], [2.8, 0, 1]];
+      cablePositions.forEach(cp => {
+        const cMesh = new THREE.Mesh(this.cableGeom, this.cableMat);
+        spreaderGroup.add(cMesh);
+        cableMeshes.push({ mesh: cMesh, offset: cp });
+      });
+
       trolleyGroup.add(spreaderGroup);
     } else {
       // Procedural STS Quay Crane Fallback
@@ -110,17 +211,16 @@ export class CraneFleet {
       boomPivot.add(boom);
 
       trolleyGroup = new THREE.Group();
-      const trolley = new THREE.Mesh(new THREE.BoxGeometry(4, 1.8, 4), this.craneSteelMat);
-      trolleyGroup.add(trolley);
+      trolleyMesh = new THREE.Mesh(this.trolleyGeom, this.craneIdleMat);
+      trolleyGroup.add(trolleyMesh);
 
       spreaderGroup = new THREE.Group();
-      const spreader = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.2, 2.6), this.spreaderMat);
+      const spreader = new THREE.Mesh(this.spreaderGeom, this.spreaderMat);
       spreaderGroup.add(spreader);
 
-      const cableGeom = new THREE.CylinderGeometry(0.04, 0.04, 1, 4);
       const cablePositions = [[-2.8, 0, -1], [2.8, 0, -1], [-2.8, 0, 1], [2.8, 0, 1]];
       cablePositions.forEach(cp => {
-        const cMesh = new THREE.Mesh(cableGeom, this.cableMat);
+        const cMesh = new THREE.Mesh(this.cableGeom, this.cableMat);
         spreaderGroup.add(cMesh);
         cableMeshes.push({ mesh: cMesh, offset: cp });
       });
@@ -130,16 +230,18 @@ export class CraneFleet {
       craneGroup.add(boomPivot);
     }
 
-    // Status Indicator Beacon
+    // Status Indicator Beacon & Floating Status Label
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 8), this.activeBeaconMat);
     beacon.position.set(0, 36, 4);
     craneGroup.add(beacon);
 
+    const statusSprite = this.createStatusSprite();
+    craneGroup.add(statusSprite);
+
     // Spreader-mounted Container (strictly hidden while idle; shown ONLY during active transfer)
     let spreaderContainer = null;
     if (spreaderGroup) {
-      const spGeom = new THREE.BoxGeometry(6.06, 2.59, 2.44);
-      spreaderContainer = new THREE.Mesh(spGeom, new THREE.MeshLambertMaterial({ color: 0x134e4a }));
+      spreaderContainer = new THREE.Mesh(this.spreaderContGeom, new THREE.MeshLambertMaterial({ color: 0x134e4a }));
       spreaderContainer.position.set(0, -1.9, 0);
       spreaderContainer.castShadow = true;
       spreaderContainer.visible = false;
@@ -162,14 +264,22 @@ export class CraneFleet {
       group: craneGroup,
       boomPivot,
       trolleyGroup,
+      trolleyMesh,
       spreaderGroup,
       cableMeshes,
       spreaderContainer,
       beacon,
+      statusSprite,
+      statusLabelText: '',
+      minTrolleyWorldZ,
+      maxTrolleyWorldZ,
       data: craneData,
       // State Machine Properties
       state: 'IDLE',
       stateTimer: 0,
+      stateStartX: berthCenterX,
+      stateStartY: 20.0,
+      stateStartZ: QUAY_ROAD_Z,
       activeTransfer: null,
       eventQueue: [],
       // Live World Coordinates of crane components
@@ -185,6 +295,7 @@ export class CraneFleet {
    */
   queueTransfer(event) {
     if (!event || !event.berthId) return;
+    if (event.containerId && this.queuedTransferIds.has(event.containerId)) return;
     const berthIdx = layout.berthIndexById(event.berthId);
     let assignedCrane = null;
 
@@ -196,7 +307,8 @@ export class CraneFleet {
     }
 
     if (assignedCrane) {
-      assignedCrane.eventQueue.push(event);
+      if (event.containerId) this.queuedTransferIds.add(event.containerId);
+      assignedCrane.eventQueue.push({ ...event, truckDispatched: false });
     }
   }
 
@@ -428,138 +540,157 @@ export class CraneFleet {
     return outVec;
   }
 
+  beginState(cObj, nextState) {
+    cObj.state = nextState;
+    cObj.stateTimer = 0;
+    cObj.stateStartX = cObj.currentGantryX;
+    cObj.stateStartY = cObj.currentSpreaderWorldY;
+    cObj.stateStartZ = cObj.currentTrolleyWorldZ;
+  }
+
+  easeStep(cObj, duration, targetX, targetY, targetZ) {
+    const t = duration > 0 ? Math.min(1.0, cObj.stateTimer / duration) : 1.0;
+    const e = t * t * (3.0 - 2.0 * t); // Smoothstep easing
+    cObj.currentGantryX = cObj.stateStartX + (targetX - cObj.stateStartX) * e;
+    cObj.currentSpreaderWorldY = cObj.stateStartY + (targetY - cObj.stateStartY) * e;
+    cObj.currentTrolleyWorldZ = cObj.stateStartZ + (targetZ - cObj.stateStartZ) * e;
+    return t >= 1.0;
+  }
+
+  notifyHeaderChip() {
+    if (typeof window !== 'undefined' && typeof window.updateTwinHeaderChips === 'function' && this.lastSnapshot) {
+      window.updateTwinHeaderChips(this.lastSnapshot);
+    }
+  }
+
   /**
-   * Frame update loop: drives gantry, trolley, and hoist in world coordinates.
+   * Frame update loop: drives gantry, trolley, and hoist in world coordinates with time-based easing (~5.9s/cycle at 1x).
    */
   update(dt, timeSec, vehiclesFleet) {
     let craneIdx = 0;
+    const D = {
+      MOVE_TO_PICKUP: 0.70,
+      LOWER: 0.80,
+      GRAB: 0.40,
+      HOIST: 0.85,
+      TRAVERSE: 1.00,
+      LOWER_DROP: 0.80,
+      RELEASE: 0.40,
+      HOIST_EMPTY: 0.65
+    };
 
     for (const cObj of this.cranes.values()) {
       const isExtraOffline = craneIdx < this.extraCranesOffline;
-      const isMaint = (cObj.data.status === 'Maintenance') || isExtraOffline;
+      const isMaint = (cObj.data.status === 'Maintenance' || cObj.data.status === 'Breakdown') || isExtraOffline;
       const berthCenterX = layout.berthCenterX(cObj.berthIndex);
       const minRailX = layout.berthMinX(cObj.berthIndex) + 12.0;
       const maxRailX = layout.berthMaxX(cObj.berthIndex) - 12.0;
+      const minZ = cObj.minTrolleyWorldZ !== undefined ? cObj.minTrolleyWorldZ : this.BOOM_BACK_REACH_WORLD_Z;
+      const maxZ = cObj.maxTrolleyWorldZ !== undefined ? cObj.maxTrolleyWorldZ : this.BOOM_TIP_WORLD_Z;
 
       const fleet = vehiclesFleet || (this.app && this.app.vehicles);
       const dockedShip = this.getDockedShipForBerth(cObj.berthId, cObj.berthIndex);
       const hasShip = cObj.hasActiveShip && (dockedShip !== null);
 
       if (isMaint) {
-        // Maintenance status: red beacon, boom raised up 45 deg, ZERO animation; transfer waits
         if (cObj.activeTransfer) {
           cObj.eventQueue.unshift(cObj.activeTransfer);
           cObj.activeTransfer = null;
         }
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 4.2;
+        if (cObj.trolleyMesh) cObj.trolleyMesh.material = this.craneOfflineMat;
         cObj.beacon.material = this.maintBeaconMat;
         cObj.beacon.visible = (Math.sin(timeSec * 8) > 0);
         cObj.state = 'IDLE';
         if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+        this.updateStatusSprite(cObj, `${cObj.id}: offline`);
         craneIdx++;
         continue;
       }
 
       if (cObj.boomPivot) cObj.boomPivot.rotation.x = 0;
 
-      // Check if truck is present at the quay stop for this berth
-      let truckAtQuayStop = null;
-      if (fleet && fleet.trucks) {
-        for (const tObj of fleet.trucks.values()) {
-          if (tObj && tObj.group) {
-            const p = tObj.group.position;
-            const dist = Math.hypot(p.x - berthCenterX, p.z - QUAY_ROAD_Z);
-            if (dist < 10.0 && (tObj.data.status === 'Loading' || tObj.state === 'loaded' || tObj.stopTimer > 0)) {
-              truckAtQuayStop = tObj;
-              break;
-            }
-          }
-        }
-      }
-
       // STATE MACHINE EXECUTION
       if (cObj.state === 'IDLE') {
+        if (cObj.trolleyMesh) cObj.trolleyMesh.material = this.craneIdleMat;
         cObj.beacon.material = this.idleBeaconMat;
         cObj.beacon.visible = true;
         if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
 
-        // Rest position: gantry centered, trolley at quay road Z = 6, spreader hoisted
-        cObj.currentGantryX += (berthCenterX - cObj.currentGantryX) * Math.min(1.0, dt * 2.0);
+        cObj.currentGantryX += (berthCenterX - cObj.currentGantryX) * Math.min(1.0, dt * 2.5);
         cObj.currentTrolleyWorldZ += (QUAY_ROAD_Z - cObj.currentTrolleyWorldZ) * Math.min(1.0, dt * 2.5);
-        cObj.currentSpreaderWorldY += (20.0 - cObj.currentSpreaderWorldY) * Math.min(1.0, dt * 2.0);
+        cObj.currentSpreaderWorldY += (20.0 - cObj.currentSpreaderWorldY) * Math.min(1.0, dt * 2.5);
+        this.updateStatusSprite(cObj, `${cObj.id}: idle`);
 
-        // Check for queued transfer event
         if (hasShip && cObj.eventQueue.length > 0) {
-          const nextEvent = cObj.eventQueue[0];
-          // For discharge: initiate transfer if truck is arrived or apron drop
           cObj.activeTransfer = cObj.eventQueue.shift();
-          if (cObj.activeTransfer.type === 'LOAD' && !cObj.activeTransfer.truckDispatched && fleet && fleet.dispatchExportTruck) {
-            cObj.activeTransfer.truckDispatched = true;
-            fleet.dispatchExportTruck(
-              cObj.activeTransfer.truckId,
-              cObj.berthId,
-              cObj.activeTransfer.containerId,
-              cObj.activeTransfer.containerData
-            );
+          const tr = cObj.activeTransfer;
+          if (!tr.truckDispatched && fleet && fleet.dispatchQuayTruck) {
+            tr.truckDispatched = true;
+            const mode = tr.type === 'LOAD' ? 'export' : 'import';
+            fleet.dispatchQuayTruck(tr.truckId, cObj.berthId, tr.containerId, tr.containerData, mode);
           }
-          cObj.state = 'MOVE_TO_PICKUP';
-          cObj.stateTimer = 0;
+          this.beginState(cObj, 'MOVE_TO_PICKUP');
+          this.notifyHeaderChip();
         }
       } else {
-        // ACTIVE TRANSFER IN PROGRESS
+        if (cObj.trolleyMesh) cObj.trolleyMesh.material = this.craneActiveMat;
         cObj.beacon.material = this.activeBeaconMat;
         cObj.beacon.visible = true;
         const transfer = cObj.activeTransfer;
 
         if (!transfer || !hasShip) {
-          // If event cancelled or ship departed, return cleanly to idle
           cObj.state = 'IDLE';
+          cObj.activeTransfer = null;
           if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+          this.notifyHeaderChip();
           craneIdx++;
           continue;
         }
 
-        // Tallest stack safe travel height: 3m above ship stack
         const shipY = dockedShip.group ? dockedShip.group.position.y : -0.2;
         const travelHeight = Math.max(20.0, shipY + 16.6 + 3.0);
+        cObj.stateTimer += dt;
 
-        // Compute live pickup and drop target world coordinates
+        const quayTruck = (fleet && fleet.getExportTruckAtQuayStop)
+          ? fleet.getExportTruckAtQuayStop(cObj.berthId, transfer.containerId)
+          : null;
+        const assignedTruckId = (fleet && fleet.getAssignedQuayTruckId)
+          ? fleet.getAssignedQuayTruckId(cObj.berthId, transfer.containerId)
+          : (transfer.truckId || 'TRK');
+
         let targetX = berthCenterX;
         let targetY = travelHeight;
         let targetZ = QUAY_ROAD_Z;
 
         if (transfer.type === 'DISCHARGE') {
-          // Pickup: ship slot. Drop: truck bed at quay road (Z = 6m)
           this.computeSlotWorldPosition(dockedShip, transfer.slotIndex, this.slotWorldPos);
 
           if (cObj.state === 'MOVE_TO_PICKUP') {
-            targetX = this.slotWorldPos.x;
-            targetZ = this.slotWorldPos.z;
+            targetX = Math.max(minRailX, Math.min(maxRailX, this.slotWorldPos.x));
+            targetZ = Math.max(minZ, Math.min(maxZ, this.slotWorldPos.z));
             targetY = travelHeight;
-
-            const dx = Math.abs(cObj.currentGantryX - targetX);
-            const dz = Math.abs(cObj.currentTrolleyWorldZ - targetZ);
-            if (dx < 0.25 && dz < 0.25) {
-              cObj.state = 'LOWER';
-              cObj.stateTimer = 0;
+            this.updateStatusSprite(cObj, `${cObj.id}: positioning`);
+            if (this.easeStep(cObj, D.MOVE_TO_PICKUP, targetX, targetY, targetZ)) {
+              this.beginState(cObj, 'LOWER');
             }
           } else if (cObj.state === 'LOWER') {
-            targetX = this.slotWorldPos.x;
-            targetZ = this.slotWorldPos.z;
-            targetY = this.slotWorldPos.y + 1.30; // Spreader flush with container top
-
-            if (Math.abs(cObj.currentSpreaderWorldY - targetY) < 0.20) {
-              cObj.state = 'GRAB';
-              cObj.stateTimer = 0;
+            targetX = Math.max(minRailX, Math.min(maxRailX, this.slotWorldPos.x));
+            targetZ = Math.max(minZ, Math.min(maxZ, this.slotWorldPos.z));
+            targetY = this.slotWorldPos.y + 1.30;
+            this.updateStatusSprite(cObj, `${cObj.id}: lowering`);
+            if (this.easeStep(cObj, D.LOWER, targetX, targetY, targetZ)) {
+              this.beginState(cObj, 'GRAB');
             }
           } else if (cObj.state === 'GRAB') {
-            targetX = this.slotWorldPos.x;
-            targetZ = this.slotWorldPos.z;
+            targetX = Math.max(minRailX, Math.min(maxRailX, this.slotWorldPos.x));
+            targetZ = Math.max(minZ, Math.min(maxZ, this.slotWorldPos.z));
             targetY = this.slotWorldPos.y + 1.30;
-            cObj.stateTimer += dt;
-
-            if (cObj.stateTimer >= 0.35) {
-              // Twistlocks engaged: hide container at ship source, attach to spreader
+            cObj.currentGantryX = targetX;
+            cObj.currentTrolleyWorldZ = targetZ;
+            cObj.currentSpreaderWorldY = targetY;
+            this.updateStatusSprite(cObj, `${cObj.id}: grabbing`);
+            if (cObj.stateTimer >= D.GRAB) {
               if (this.app && this.app.containers) {
                 this.app.containers.setContainerCarried(transfer.containerId, true);
               }
@@ -570,108 +701,112 @@ export class CraneFleet {
                   cObj.spreaderContainer.material.color.copy(col);
                 }
               }
-              cObj.state = 'HOIST';
-              cObj.stateTimer = 0;
+              this.beginState(cObj, 'HOIST');
             }
           } else if (cObj.state === 'HOIST') {
-            targetX = this.slotWorldPos.x;
-            targetZ = this.slotWorldPos.z;
+            targetX = Math.max(minRailX, Math.min(maxRailX, this.slotWorldPos.x));
+            targetZ = Math.max(minZ, Math.min(maxZ, this.slotWorldPos.z));
             targetY = travelHeight;
-
-            if (Math.abs(cObj.currentSpreaderWorldY - travelHeight) < 0.25) {
-              cObj.state = 'TRAVERSE';
-              cObj.stateTimer = 0;
+            this.updateStatusSprite(cObj, `${cObj.id}: hoisting`);
+            if (this.easeStep(cObj, D.HOIST, targetX, targetY, targetZ)) {
+              this.beginState(cObj, 'TRAVERSE');
             }
           } else if (cObj.state === 'TRAVERSE') {
-            // Traverse to truck bed or apron drop location
-            targetX = truckAtQuayStop ? truckAtQuayStop.group.position.x : berthCenterX;
-            targetZ = QUAY_ROAD_Z; // Exactly Z = 6m over truck road
+            targetX = Math.max(minRailX, Math.min(maxRailX, quayTruck ? quayTruck.group.position.x : berthCenterX));
+            targetZ = Math.max(minZ, Math.min(maxZ, quayTruck ? quayTruck.group.position.z : QUAY_ROAD_Z));
             targetY = travelHeight;
-
-            const dx = Math.abs(cObj.currentGantryX - targetX);
-            const dz = Math.abs(cObj.currentTrolleyWorldZ - targetZ);
-            if (dx < 0.25 && dz < 0.25) {
-              cObj.state = 'LOWER_DROP';
-              cObj.stateTimer = 0;
+            const arrived = this.easeStep(cObj, D.TRAVERSE, targetX, targetY, targetZ);
+            if (!quayTruck) {
+              this.updateStatusSprite(cObj, `${cObj.id}: waiting for ${assignedTruckId || 'truck'}`);
+            } else {
+              this.updateStatusSprite(cObj, `${cObj.id}: traversing`);
+              if (arrived) {
+                this.beginState(cObj, 'LOWER_DROP');
+              }
             }
           } else if (cObj.state === 'LOWER_DROP') {
-            targetX = truckAtQuayStop ? truckAtQuayStop.group.position.x : berthCenterX;
-            targetZ = QUAY_ROAD_Z;
-            targetY = 3.2; // Spreader elevation landing container on truck bed
-
-            if (Math.abs(cObj.currentSpreaderWorldY - targetY) < 0.20) {
-              cObj.state = 'RELEASE';
-              cObj.stateTimer = 0;
+            if (!quayTruck) {
+              this.updateStatusSprite(cObj, `${cObj.id}: waiting for ${assignedTruckId || 'truck'}`);
+            } else {
+              targetX = Math.max(minRailX, Math.min(maxRailX, quayTruck.group.position.x));
+              targetZ = Math.max(minZ, Math.min(maxZ, quayTruck.group.position.z));
+              targetY = 3.2;
+              this.updateStatusSprite(cObj, `${cObj.id}: lowering to truck`);
+              if (this.easeStep(cObj, D.LOWER_DROP, targetX, targetY, targetZ)) {
+                this.beginState(cObj, 'RELEASE');
+              }
             }
           } else if (cObj.state === 'RELEASE') {
-            targetX = truckAtQuayStop ? truckAtQuayStop.group.position.x : berthCenterX;
-            targetZ = QUAY_ROAD_Z;
+            targetX = Math.max(minRailX, Math.min(maxRailX, quayTruck ? quayTruck.group.position.x : berthCenterX));
+            targetZ = Math.max(minZ, Math.min(maxZ, quayTruck ? quayTruck.group.position.z : QUAY_ROAD_Z));
             targetY = 3.2;
-            cObj.stateTimer += dt;
-
-            if (cObj.stateTimer >= 0.35) {
-              // Twistlocks released: container lands on truck bed / apron
+            cObj.currentGantryX = targetX;
+            cObj.currentTrolleyWorldZ = targetZ;
+            cObj.currentSpreaderWorldY = targetY;
+            this.updateStatusSprite(cObj, `${cObj.id}: releasing`);
+            if (cObj.stateTimer >= D.RELEASE) {
               if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+              this.queuedTransferIds.delete(transfer.containerId);
               if (this.app && this.app.containers) {
                 this.app.containers.setContainerCarried(transfer.containerId, false);
               }
-              if (truckAtQuayStop && truckAtQuayStop.bedContainer) {
-                truckAtQuayStop.bedContainer.visible = true;
+              if (fleet && fleet.onQuayTruckDropped && quayTruck) {
+                fleet.onQuayTruckDropped(quayTruck, transfer.containerData);
+              } else if (quayTruck && quayTruck.bedContainer) {
+                quayTruck.bedContainer.visible = true;
               }
-              cObj.state = 'HOIST_EMPTY';
-              cObj.stateTimer = 0;
+              this.beginState(cObj, 'HOIST_EMPTY');
             }
           } else if (cObj.state === 'HOIST_EMPTY') {
             targetX = berthCenterX;
             targetZ = QUAY_ROAD_Z;
             targetY = 20.0;
-
-            if (Math.abs(cObj.currentSpreaderWorldY - 20.0) < 0.3) {
+            this.updateStatusSprite(cObj, `${cObj.id}: returning`);
+            if (this.easeStep(cObj, D.HOIST_EMPTY, targetX, targetY, targetZ)) {
               cObj.state = 'IDLE';
               cObj.activeTransfer = null;
+              this.notifyHeaderChip();
             }
           }
         } else if (transfer.type === 'LOAD') {
-          // Export LOAD: Pickup = container on assigned truck bed at quay stop; Drop = ship slot
-          const exportTruck = (fleet && fleet.getExportTruckAtQuayStop)
-            ? fleet.getExportTruckAtQuayStop(cObj.berthId, transfer.containerId)
-            : truckAtQuayStop;
-          const pickupX = exportTruck ? exportTruck.group.position.x : berthCenterX;
-          const pickupZ = exportTruck ? exportTruck.group.position.z : QUAY_ROAD_Z;
-
           this.computeSlotWorldPosition(dockedShip, transfer.slotIndex, this.slotWorldPos);
+          const pickupX = Math.max(minRailX, Math.min(maxRailX, quayTruck ? quayTruck.group.position.x : berthCenterX));
+          const pickupZ = Math.max(minZ, Math.min(maxZ, quayTruck ? quayTruck.group.position.z : QUAY_ROAD_Z));
 
           if (cObj.state === 'MOVE_TO_PICKUP') {
             targetX = pickupX;
             targetZ = pickupZ;
             targetY = travelHeight;
-
-            const dx = Math.abs(cObj.currentGantryX - targetX);
-            const dz = Math.abs(cObj.currentTrolleyWorldZ - targetZ);
-            if (dx < 0.25 && dz < 0.25 && exportTruck) {
-              cObj.state = 'LOWER';
-              cObj.stateTimer = 0;
+            const arrived = this.easeStep(cObj, D.MOVE_TO_PICKUP, targetX, targetY, targetZ);
+            if (!quayTruck) {
+              this.updateStatusSprite(cObj, `${cObj.id}: waiting for ${assignedTruckId || 'truck'}`);
+            } else {
+              this.updateStatusSprite(cObj, `${cObj.id}: positioning`);
+              if (arrived) {
+                this.beginState(cObj, 'LOWER');
+              }
             }
           } else if (cObj.state === 'LOWER') {
             targetX = pickupX;
             targetZ = pickupZ;
             targetY = 3.2;
-
-            if (Math.abs(cObj.currentSpreaderWorldY - targetY) < 0.20) {
-              cObj.state = 'GRAB';
-              cObj.stateTimer = 0;
+            this.updateStatusSprite(cObj, `${cObj.id}: lowering`);
+            if (this.easeStep(cObj, D.LOWER, targetX, targetY, targetZ)) {
+              this.beginState(cObj, 'GRAB');
             }
           } else if (cObj.state === 'GRAB') {
             targetX = pickupX;
             targetZ = pickupZ;
             targetY = 3.2;
-            cObj.stateTimer += dt;
-
-            if (cObj.stateTimer >= 0.35) {
-              if (fleet && fleet.onExportTruckGrabbed && exportTruck) {
-                fleet.onExportTruckGrabbed(exportTruck);
-              } else if (exportTruck && exportTruck.bedContainer) {
-                exportTruck.bedContainer.visible = false;
+            cObj.currentGantryX = targetX;
+            cObj.currentTrolleyWorldZ = targetZ;
+            cObj.currentSpreaderWorldY = targetY;
+            this.updateStatusSprite(cObj, `${cObj.id}: grabbing`);
+            if (cObj.stateTimer >= D.GRAB) {
+              if (fleet && fleet.onExportTruckGrabbed && quayTruck) {
+                fleet.onExportTruckGrabbed(quayTruck);
+              } else if (quayTruck && quayTruck.bedContainer) {
+                quayTruck.bedContainer.visible = false;
               }
               if (cObj.spreaderContainer) {
                 cObj.spreaderContainer.visible = true;
@@ -680,74 +815,60 @@ export class CraneFleet {
                   cObj.spreaderContainer.material.color.copy(col);
                 }
               }
-              cObj.state = 'HOIST';
-              cObj.stateTimer = 0;
+              this.beginState(cObj, 'HOIST');
             }
           } else if (cObj.state === 'HOIST') {
             targetX = pickupX;
             targetZ = pickupZ;
             targetY = travelHeight;
-
-            if (Math.abs(cObj.currentSpreaderWorldY - travelHeight) < 0.25) {
-              cObj.state = 'TRAVERSE';
-              cObj.stateTimer = 0;
+            this.updateStatusSprite(cObj, `${cObj.id}: hoisting`);
+            if (this.easeStep(cObj, D.HOIST, targetX, targetY, targetZ)) {
+              this.beginState(cObj, 'TRAVERSE');
             }
           } else if (cObj.state === 'TRAVERSE') {
-            targetX = this.slotWorldPos.x;
-            targetZ = this.slotWorldPos.z;
+            targetX = Math.max(minRailX, Math.min(maxRailX, this.slotWorldPos.x));
+            targetZ = Math.max(minZ, Math.min(maxZ, this.slotWorldPos.z));
             targetY = travelHeight;
-
-            const dx = Math.abs(cObj.currentGantryX - targetX);
-            const dz = Math.abs(cObj.currentTrolleyWorldZ - targetZ);
-            if (dx < 0.25 && dz < 0.25) {
-              cObj.state = 'LOWER_DROP';
-              cObj.stateTimer = 0;
+            this.updateStatusSprite(cObj, `${cObj.id}: traversing`);
+            if (this.easeStep(cObj, D.TRAVERSE, targetX, targetY, targetZ)) {
+              this.beginState(cObj, 'LOWER_DROP');
             }
           } else if (cObj.state === 'LOWER_DROP') {
-            targetX = this.slotWorldPos.x;
-            targetZ = this.slotWorldPos.z;
+            targetX = Math.max(minRailX, Math.min(maxRailX, this.slotWorldPos.x));
+            targetZ = Math.max(minZ, Math.min(maxZ, this.slotWorldPos.z));
             targetY = this.slotWorldPos.y + 1.30;
-
-            if (Math.abs(cObj.currentSpreaderWorldY - targetY) < 0.20) {
-              cObj.state = 'RELEASE';
-              cObj.stateTimer = 0;
+            this.updateStatusSprite(cObj, `${cObj.id}: lowering to ship`);
+            if (this.easeStep(cObj, D.LOWER_DROP, targetX, targetY, targetZ)) {
+              this.beginState(cObj, 'RELEASE');
             }
           } else if (cObj.state === 'RELEASE') {
-            targetX = this.slotWorldPos.x;
-            targetZ = this.slotWorldPos.z;
+            targetX = Math.max(minRailX, Math.min(maxRailX, this.slotWorldPos.x));
+            targetZ = Math.max(minZ, Math.min(maxZ, this.slotWorldPos.z));
             targetY = this.slotWorldPos.y + 1.30;
-            cObj.stateTimer += dt;
-
-            if (cObj.stateTimer >= 0.35) {
+            cObj.currentGantryX = targetX;
+            cObj.currentTrolleyWorldZ = targetZ;
+            cObj.currentSpreaderWorldY = targetY;
+            this.updateStatusSprite(cObj, `${cObj.id}: releasing`);
+            if (cObj.stateTimer >= D.RELEASE) {
               if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
               this.queuedExportIds.delete(transfer.containerId);
               if (this.app && this.app.containers) {
                 this.app.containers.completeExportLoad(transfer.containerId);
               }
-              cObj.state = 'HOIST_EMPTY';
-              cObj.stateTimer = 0;
+              this.beginState(cObj, 'HOIST_EMPTY');
             }
           } else if (cObj.state === 'HOIST_EMPTY') {
             targetX = berthCenterX;
             targetZ = QUAY_ROAD_Z;
             targetY = 20.0;
-
-            if (Math.abs(cObj.currentSpreaderWorldY - 20.0) < 0.3) {
+            this.updateStatusSprite(cObj, `${cObj.id}: returning`);
+            if (this.easeStep(cObj, D.HOIST_EMPTY, targetX, targetY, targetZ)) {
               cObj.state = 'IDLE';
               cObj.activeTransfer = null;
+              this.notifyHeaderChip();
             }
           }
         }
-
-        // Clamp gantry X travel to berth's rail segment
-        targetX = Math.max(minRailX, Math.min(maxRailX, targetX));
-        // Clamp trolley Z to physical boom limits (never beyond boom tip)
-        targetZ = Math.max(this.BOOM_BACK_REACH_WORLD_Z, Math.min(this.BOOM_TIP_WORLD_Z, targetZ));
-
-        // Smooth physical motion interpolation (scales with 1x/2x/4x via dt)
-        cObj.currentGantryX += (targetX - cObj.currentGantryX) * Math.min(1.0, dt * 3.5);
-        cObj.currentTrolleyWorldZ += (targetZ - cObj.currentTrolleyWorldZ) * Math.min(1.0, dt * 4.0);
-        cObj.currentSpreaderWorldY += (targetY - cObj.currentSpreaderWorldY) * Math.min(1.0, dt * 4.0);
       }
 
       // APPLY WORLD-TO-LOCAL COORDINATE TRANSFORM
@@ -796,6 +917,23 @@ export class CraneFleet {
 
   dispose() {
     this.scene.remove(this.group);
+    if (this.trolleyGeom) this.trolleyGeom.dispose();
+    if (this.spreaderGeom) this.spreaderGeom.dispose();
+    if (this.cableGeom) this.cableGeom.dispose();
+    if (this.spreaderContGeom) this.spreaderContGeom.dispose();
+    if (this.craneIdleMat) this.craneIdleMat.dispose();
+    if (this.craneActiveMat) this.craneActiveMat.dispose();
+    if (this.craneOfflineMat) this.craneOfflineMat.dispose();
+    for (const cObj of this.cranes.values()) {
+      if (cObj.statusSprite && cObj.statusSprite.material) {
+        if (cObj.statusSprite.material.map) cObj.statusSprite.material.map.dispose();
+        cObj.statusSprite.material.dispose();
+      }
+      if (cObj.spreaderContainer && cObj.spreaderContainer.material) {
+        cObj.spreaderContainer.material.dispose();
+      }
+    }
+    this.cranes.clear();
     if (this.exportLoadingBadge && this.exportLoadingBadge.parentNode) {
       this.exportLoadingBadge.parentNode.removeChild(this.exportLoadingBadge);
     }

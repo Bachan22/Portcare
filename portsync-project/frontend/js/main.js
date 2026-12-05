@@ -311,7 +311,10 @@ function updateTwinLiveSyncBadge() {
 
 function updateTwinHeaderChips(snap) {
   if (!snap || typeof getTwinViewModel !== "function") return;
-  var vm = getTwinViewModel(snap);
+  var liveCranes = (window.PORT_TWIN && window.PORT_TWIN.cranes && window.PORT_TWIN.cranes.getLiveStatusMap)
+    ? window.PORT_TWIN.cranes.getLiveStatusMap()
+    : null;
+  var vm = getTwinViewModel(snap, liveCranes);
   var elDocked = document.getElementById("twin-chip-docked");
   var elBerths = document.getElementById("twin-chip-berths");
   var elCranes = document.getElementById("twin-chip-cranes");

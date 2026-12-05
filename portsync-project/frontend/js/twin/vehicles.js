@@ -385,7 +385,7 @@ export class VehicleFleet {
         desiredSpeed = Math.min(desiredSpeed, 2.0); // 7 km/h cornering
       }
 
-      // Export loading run: drive to crane stop and wait until crane GRABs the container
+      // Quay transfer run (export pickup or import drop-off): drive to crane stop and wait
       if (tObj.exportTask) {
         const stopT = pathInfo.exportCraneStopT !== undefined ? pathInfo.exportCraneStopT : pathInfo.craneStopT;
         if (!tObj.exportTask.pickedUp) {
@@ -403,6 +403,7 @@ export class VehicleFleet {
           }
         } else if (tObj.progress >= 0.72) {
           tObj.exportTask = null;
+          tObj.bedContainer.visible = false;
           this.syncTruckStateMachine(tObj, tObj.data || { status: 'Available' });
           continue;
         }
@@ -492,19 +493,26 @@ export class VehicleFleet {
   }
 
   /**
-   * Dispatch a truck for an export loading run to a berth's quay crane stop.
+   * Dispatch a truck for a quay transfer run (mode: 'export' | 'import') to a berth's quay crane stop.
    */
-  dispatchExportTruck(truckId, berthId, containerId, containerData) {
+  dispatchQuayTruck(truckId, berthId, containerId, containerData, mode = 'export') {
     if (!this.roadCurves || this.roadCurves.length === 0) return null;
     const berthIdx = layout.berthIndexById(berthId || 'B1') % this.roadCurves.length;
+    const bx = layout.berthCenterX(berthIdx);
 
     let tObj = truckId ? this.trucks.get(truckId) : null;
     if (!tObj || tObj.state === 'maintenance' || (tObj.exportTask && !tObj.exportTask.pickedUp)) {
-      // Pick any available non-maintenance truck not currently on an export pickup
+      tObj = null;
+      let bestDist = Infinity;
+      // Prefer nearest idle/available truck, otherwise any non-maintenance truck not waiting at quay
       for (const candidate of this.trucks.values()) {
-        if (candidate.state !== 'maintenance' && (!candidate.exportTask || candidate.exportTask.pickedUp)) {
+        if (candidate.state === 'maintenance') continue;
+        if (candidate.exportTask && !candidate.exportTask.pickedUp) continue;
+        const isIdle = candidate.state === 'idle' || candidate.data.status === 'Idle' || candidate.data.status === 'Available';
+        const d = Math.hypot(candidate.group.position.x - bx, candidate.group.position.z - 6) + (isIdle ? 0 : 1000);
+        if (d < bestDist) {
+          bestDist = d;
           tObj = candidate;
-          break;
         }
       }
     }
@@ -512,11 +520,12 @@ export class VehicleFleet {
 
     const pathInfo = this.roadCurves[berthIdx];
     const stopT = pathInfo.exportCraneStopT !== undefined ? pathInfo.exportCraneStopT : pathInfo.craneStopT;
-    const startT = (stopT - 0.04 + 1.0) % 1.0; // Berth cross-lane approaching quay crane stop
+    const startT = (stopT - 0.005 + 1.0) % 1.0; // Pull into quay crane stop cleanly (~5m approach)
     const startPt = pathInfo.curve.getPointAt(startT);
     const startTan = pathInfo.curve.getTangentAt(startT);
 
     tObj.exportTask = {
+      mode,
       berthId: berthId || layout.berthIdByIndex(berthIdx),
       berthIdx,
       containerId,
@@ -524,7 +533,7 @@ export class VehicleFleet {
       pickedUp: false
     };
     tObj.isParked = false;
-    tObj.state = 'loaded';
+    tObj.state = mode === 'export' ? 'loaded' : 'allocated';
     tObj.curveIdx = berthIdx;
     tObj.progress = startT;
     tObj.stopTimer = 0;
@@ -544,8 +553,36 @@ export class VehicleFleet {
     } else {
       tObj.bedMesh.material = this.cargoMaterials.General;
     }
-    tObj.bedContainer.visible = true;
+    tObj.bedContainer.visible = (mode === 'export');
     return tObj;
+  }
+
+  dispatchExportTruck(truckId, berthId, containerId, containerData) {
+    return this.dispatchQuayTruck(truckId, berthId, containerId, containerData, 'export');
+  }
+
+  getAssignedQuayTruckId(berthId, containerId) {
+    const berthIdx = layout.berthIndexById(berthId || 'B1');
+    for (const tObj of this.trucks.values()) {
+      if (tObj.exportTask && !tObj.exportTask.pickedUp) {
+        if (containerId && tObj.exportTask.containerId === containerId) return tObj.id;
+        if (tObj.exportTask.berthIdx === berthIdx || tObj.exportTask.berthId === berthId) return tObj.id;
+      }
+    }
+    return null;
+  }
+
+  onQuayTruckDropped(tObj, containerData) {
+    if (!tObj) return;
+    const cargo = (containerData && containerData.cargo_type) || 'General';
+    if (this.cargoMaterials[cargo]) {
+      tObj.bedMesh.material = this.cargoMaterials[cargo];
+    }
+    tObj.bedContainer.visible = true;
+    if (tObj.exportTask) {
+      tObj.exportTask.waitingAtQuay = false;
+      tObj.exportTask.pickedUp = true;
+    }
   }
 
   getExportTruckAtQuayStop(berthId, containerId) {

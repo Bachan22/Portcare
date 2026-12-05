@@ -88,6 +88,7 @@ export class TwinOrchestrator {
       await this.app.fleet.updateFleet(shipsList, berths, vm);
     }
     if (this.app.cranes && snapshot.cranes) {
+      this.app.cranes.lastSnapshot = snapshot;
       await this.app.cranes.updateCranes(snapshot.cranes, berths, shipsList);
       if (this.app.cranes.updateLoadingBadge) {
         this.app.cranes.updateLoadingBadge(vm);

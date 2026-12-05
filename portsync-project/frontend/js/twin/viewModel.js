@@ -1,6 +1,6 @@
 /* ===== Digital Twin Single Source of Truth ViewModel ===== */
 (function (root) {
-  function getTwinViewModel(snapshot) {
+  function getTwinViewModel(snapshot, liveCraneStates) {
     var snap = snapshot || {};
     var shipsRaw = Array.isArray(snap.ships) ? snap.ships : [];
     var berths = Array.isArray(snap.berths) ? snap.berths : [];
@@ -48,8 +48,32 @@
     });
 
     var berthsUsed = berths.filter(function (b) { return b.status === 'Occupied'; }).length;
-    var cranesActive = cranes.filter(function (c) { return c.status === 'Active'; }).length;
     var trucksIdle = vehicles.filter(function (v) { return v.status === 'Idle' || v.status === 'Available' || v.status === 'Loading'; }).length;
+
+    // Determine docked ships by berth for crane active rule
+    var dockedByBerth = Object.create(null);
+    ships.forEach(function (s) {
+      if ((s.status || s.st) === 'Docked') {
+        var bId = s.berth_id || s.berth;
+        if (bId) dockedByBerth[bId] = s;
+      }
+    });
+    var assignedLoadingBerths = Object.create(null);
+    var cranesActive = 0;
+    cranes.forEach(function (c, idx) {
+      var st = c.status || 'Idle';
+      if (st === 'Maintenance' || st === 'Breakdown') return;
+      var bId = c.berth_id || c.berth || ('B' + (idx + 1));
+      var dockedShip = dockedByBerth[bId];
+      if (!dockedShip) return;
+      var liveInfo = liveCraneStates && liveCraneStates[c.id];
+      var hasTransfer = !!(liveInfo && liveInfo.hasTransfer);
+      var isLoadingShip = (dockedShip.export_phase === 'loading') && !assignedLoadingBerths[bId];
+      if (isLoadingShip) assignedLoadingBerths[bId] = true;
+      if (hasTransfer || isLoadingShip || st === 'Active') {
+        cranesActive++;
+      }
+    });
 
     // Pre-aggregate container counts per ship from trackedContainers / conts
     var importByShip = Object.create(null);
