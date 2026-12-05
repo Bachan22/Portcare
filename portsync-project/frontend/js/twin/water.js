@@ -231,15 +231,19 @@ export class HarbourWater {
     }
 
     this.nearGeom.setAttribute('color', new THREE.BufferAttribute(colorAttr, 3));
+    this.nearGeom.computeBoundingBox();
+    this.nearGeom.computeBoundingSphere();
     this.nearPos = this.nearGeom.attributes.position.array;
     this.nearCol = this.nearGeom.attributes.color.array;
 
     if (!this.nearMesh) {
       this.nearMesh = new THREE.Mesh(this.nearGeom, this.material);
       this.nearMesh.name = 'harbour_water_near';
+      this.nearMesh.frustumCulled = false;
       this.group.add(this.nearMesh);
     } else {
       this.nearMesh.geometry = this.nearGeom;
+      this.nearMesh.frustumCulled = false;
     }
   }
 
@@ -311,13 +315,17 @@ export class HarbourWater {
     this.farGeom = new THREE.BufferGeometry();
     this.farGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.farGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.farGeom.computeBoundingBox();
+    this.farGeom.computeBoundingSphere();
 
     if (!this.farMesh) {
       this.farMesh = new THREE.Mesh(this.farGeom, this.material);
       this.farMesh.name = 'harbour_water_far';
+      this.farMesh.frustumCulled = false;
       this.group.add(this.farMesh);
     } else {
       this.farMesh.geometry = this.farGeom;
+      this.farMesh.frustumCulled = false;
     }
   }
 
@@ -397,7 +405,23 @@ export class HarbourWater {
       return;
     }
 
-    // Monotonically increasing time in seconds
+    try {
+      this._updateWaveMesh(realTimeSec);
+    } catch (err) {
+      // Fall back to static sea level so sea never renders half-built
+      const pos = this.nearPos;
+      if (pos) {
+        const vCount = this.nearTriCount * 3;
+        for (let i = 0; i < vCount; i++) {
+          pos[i * 3 + 1] = waveState.baseLevel;
+        }
+        this.nearGeom.attributes.position.needsUpdate = true;
+      }
+      throw err;
+    }
+  }
+
+  _updateWaveMesh(realTimeSec) {
     let t = realTimeSec;
     if (t === undefined || isNaN(t)) {
       const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();

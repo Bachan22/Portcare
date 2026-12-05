@@ -201,27 +201,39 @@ export class ModelLibrary {
   async getShip() {
     const shipNode = await this.getSeparatedNode('Ship');
     if (shipNode) {
-      const clone = this.cloneShared(shipNode);
-      const bakedCargoMeshes = [];
+      const countStats = (root) => {
+        let meshes = 0;
+        let tris = 0;
+        root.traverse(c => {
+          if (c.isMesh && c.geometry) {
+            meshes++;
+            const g = c.geometry;
+            tris += g.index ? g.index.count / 3 : (g.attributes.position ? g.attributes.position.count / 3 : 0);
+          }
+        });
+        return { meshes, tris: Math.round(tris) };
+      };
+      const origStats = countStats(shipNode);
+      let clone = this.cloneShared(shipNode);
       clone.traverse(child => {
         if (child.isMesh) {
-          const matName = child.material ? child.material.name : '';
-          // Remove baked container primitives on ship deck once at load time to expose a clean bare deck
-          if (
-            ['mat12', 'mat8', 'mat5', 'mat14', 'mat10', 'mat3'].includes(matName) ||
-            (matName === 'mat21' && child.name && child.name.includes('1196106066'))
-          ) {
-            bakedCargoMeshes.push(child);
-          } else {
+          child.visible = true;
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      const cloneStats = countStats(clone);
+      if (cloneStats.meshes !== origStats.meshes || cloneStats.tris !== origStats.tris) {
+        console.warn(`[ModelLibrary] Ship mesh/tri mismatch (clone ${cloneStats.meshes}/${cloneStats.tris} vs orig ${origStats.meshes}/${origStats.tris}); rebuilding from original.`);
+        clone = shipNode.clone(true);
+        clone.traverse(child => {
+          if (child.isMesh) {
             child.visible = true;
             child.castShadow = true;
             child.receiveShadow = true;
           }
-        }
-      });
-      bakedCargoMeshes.forEach(m => {
-        if (m.parent) m.parent.remove(m);
-      });
+        });
+      }
       return this.normalizeAsset(clone, { targetLength: 76.0, rotation: { y: Math.PI / 2 } });
     }
 
@@ -284,6 +296,9 @@ export class ModelLibrary {
       if (targetMesh && targetMesh.geometry) {
         // Clone and normalize geometry to 40ft ISO dimensions (12.19m x 2.59m x 2.44m)
         const geom = targetMesh.geometry.clone();
+        if (geom.attributes && geom.attributes.color) {
+          geom.deleteAttribute('color');
+        }
         geom.computeBoundingBox();
         const bbox = geom.boundingBox;
         const sizeX = bbox.max.x - bbox.min.x;
@@ -297,9 +312,10 @@ export class ModelLibrary {
         geom.center();
         geom.scale(scaleX, scaleY, scaleZ);
 
-        // Instanced material with vertex colors / instanceColor support
+        // Instanced material with white base color and vertexColors=false so instanceColor drives tint cleanly
         const mat = new THREE.MeshLambertMaterial({
           color: 0xffffff,
+          vertexColors: false,
           roughness: 0.6
         });
 

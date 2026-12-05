@@ -51,6 +51,13 @@ export class ContainerManager {
     // 1. InstancedMesh for Tracked Database Containers
     this.meshTracked = new THREE.InstancedMesh(geometry, material, this.maxTracked);
     this.meshTracked.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const defaultCol = new THREE.Color(0x2bd4e8);
+    for (let i = 0; i < this.maxTracked; i++) {
+      this.meshTracked.setColorAt(i, defaultCol);
+    }
+    if (this.meshTracked.instanceColor) {
+      this.meshTracked.instanceColor.needsUpdate = true;
+    }
     this.meshTracked.castShadow = true;
     this.meshTracked.receiveShadow = true;
     this.meshTracked.name = 'containers_tracked';
@@ -185,6 +192,7 @@ export class ContainerManager {
     if (!vm || !vm.perShip || !this.app || !this.app.fleet || !this.app.fleet.ships) return;
     let corrected = false;
     for (const sObj of this.app.fleet.ships.values()) {
+      if (!sObj.docked) continue;
       const info = vm.perShip[sObj.name] || vm.perShip[sObj.id];
       if (!info || !sObj.deckContainersMesh) continue;
       const expected = info.total_onboard;
@@ -385,14 +393,26 @@ export class ContainerManager {
       this.meshTracked.instanceColor.needsUpdate = true;
     }
 
-    // Flush updates to ship-local deck containers
+    // Flush updates to ship-local deck containers (and fallback decorative/count load for non-docked ships)
     if (this.app && this.app.fleet && this.app.fleet.ships) {
       for (const sObj of this.app.fleet.ships.values()) {
-        if (sObj.deckContainersMesh && sObj.deckContainersMesh.count > 0) {
-          sObj.deckContainersMesh.instanceMatrix.needsUpdate = true;
-          if (sObj.deckContainersMesh.instanceColor) {
-            sObj.deckContainersMesh.instanceColor.needsUpdate = true;
+        const dMesh = sObj.deckContainersMesh;
+        if (!dMesh) continue;
+        // Non-docked ships (Waiting approval / Approaching) must never look bare if they have cargo_count
+        if (!sObj.docked && dMesh.count === 0) {
+          const fallbackCnt = Math.min(30, (sObj.data && sObj.data.container_count) || sObj.onboardCount || 6);
+          for (let k = 0; k < fallbackCnt; k++) {
+            this.computeShipDeckSlot(sObj, k, { id: `${sObj.id}-F-${k}`, stage: 0, direction: 'import', cargo_type: (sObj.data && sObj.data.cargo_type) || 'General', priority: (sObj.data && sObj.data.priority) || 'Medium' });
           }
+        }
+        if (dMesh.count > 0) {
+          dMesh.visible = true;
+          dMesh.instanceMatrix.needsUpdate = true;
+          if (dMesh.instanceColor) {
+            dMesh.instanceColor.needsUpdate = true;
+          }
+        } else {
+          dMesh.visible = false;
         }
       }
     }

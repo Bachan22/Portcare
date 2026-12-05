@@ -122,9 +122,44 @@ export class ShipFleet {
       shipObj.targetPos.copy(pt);
       shipObj.currentPos.copy(pt);
 
+      this.populateAmbientCargo(shipObj, i);
       this.group.add(shipObj.group);
       this.ambientShips.push(shipObj);
     }
+  }
+
+  populateAmbientCargo(shipObj, seedIdx) {
+    if (!shipObj || !shipObj.deckContainersMesh) return;
+    const THREE = this.THREE;
+    const dMesh = shipObj.deckContainersMesh;
+    const bays = [-6.4, 0.0, 6.4, 12.8, 19.2];
+    const rows = [-2.6, 0.0, 2.6];
+    const deckY = (shipObj.deckY !== undefined) ? shipObj.deckY : 11.41;
+    const palette = [0xff7a33, 0x14b8a6, 0x2680eb, 0xffb020, 0x2bd4e8];
+    const targetCount = 20 + (seedIdx % 4); // ~67-77% of 30 slots
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+
+    for (let s = 0; s < targetCount; s++) {
+      const tier = Math.floor(s / 15);
+      const subIdx = s % 15;
+      const localX = bays[Math.floor(subIdx / 3)];
+      const localZ = rows[subIdx % 3];
+      const localY = deckY + 1.30 + (tier * 2.59);
+      dummy.position.set(localX, localY, localZ);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      dMesh.setMatrixAt(s, dummy.matrix);
+      col.setHex(palette[(s * 7 + seedIdx * 3) % palette.length]);
+      dMesh.setColorAt(s, col);
+    }
+    dMesh.count = targetCount;
+    dMesh.visible = true;
+    dMesh.instanceMatrix.needsUpdate = true;
+    if (dMesh.instanceColor) dMesh.instanceColor.needsUpdate = true;
+    shipObj.onboardCount = targetCount;
+    shipObj.draughtOffset = -0.10;
   }
 
   async createShipMesh(shipData) {
@@ -137,6 +172,7 @@ export class ShipFleet {
     if (glbShip) {
       glbShip.traverse(child => {
         if (child.isMesh) {
+          child.visible = true;
           child.castShadow = true;
           child.receiveShadow = true;
         }
@@ -213,6 +249,13 @@ export class ShipFleet {
     const { geometry, material } = await modelLibrary.getContainerGeometryAndMaterial();
     const deckContainersMesh = new THREE.InstancedMesh(geometry, material, 32);
     deckContainersMesh.name = `deck_containers_${shipData.id}`;
+    const initCol = new THREE.Color(0xff7a33);
+    for (let i = 0; i < 32; i++) {
+      deckContainersMesh.setColorAt(i, initCol);
+    }
+    if (deckContainersMesh.instanceColor) {
+      deckContainersMesh.instanceColor.needsUpdate = true;
+    }
     deckContainersMesh.count = 0;
     deckContainersMesh.visible = false;
     deckContainersMesh.castShadow = true;
@@ -457,7 +500,7 @@ export class ShipFleet {
       const waveY = getWaveHeight(pos.x, pos.z, realTimeSec, this.isMonsoon);
       const { slopeX, slopeZ } = getWaveSlope(pos.x, pos.z, realTimeSec, this.isMonsoon);
       const waveOffset = waveY - (-1.20);
-      const targetDraught = (shipObj.onboardCount || 0) === 0 ? 0.55 : -0.10;
+      const targetDraught = (shipObj.docked && (shipObj.onboardCount || 0) === 0) ? 0.55 : -0.10;
       shipObj.draughtOffset = THREE.MathUtils.lerp(
         shipObj.draughtOffset !== undefined ? shipObj.draughtOffset : targetDraught,
         targetDraught,
