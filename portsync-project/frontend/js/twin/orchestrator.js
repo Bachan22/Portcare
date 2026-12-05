@@ -107,6 +107,30 @@ export class TwinOrchestrator {
   handleEvent(event, latestSnapshot) {
     if (!latestSnapshot) return;
 
+    const events = Array.isArray(event) ? event : (event ? [event] : []);
+    for (const ev of events) {
+      if (ev && ev.type === 'EXPORT_CONTAINER_LOADED' && ev.containerId) {
+        const contData = (latestSnapshot.trackedContainers || []).find(c => c.id === ev.containerId) || null;
+        if (this.app.containers) {
+          this.app.containers.markExportTransferPending(ev.containerId);
+        }
+        if (this.app.cranes) {
+          this.app.cranes.queueExportTransfer({
+            type: 'LOAD',
+            direction: 'export',
+            containerId: ev.containerId,
+            containerData: contData,
+            vesselId: ev.vesselId,
+            berthId: ev.berthId || 'B1',
+            slotIndex: ev.slotIndex !== undefined ? ev.slotIndex : 0,
+            from: 'TRUCK',
+            to: 'SHIP',
+            truckId: ev.truckId || null
+          });
+        }
+      }
+    }
+
     // Check if queue is getting backed up (> 10s of animation)
     if (this.animationQueue.length > 5) {
       // Parallelize / shorten animation speed up to 3x
@@ -166,7 +190,7 @@ export class TwinOrchestrator {
 
   computeStateHash(snap) {
     try {
-      const sCounts = (snap.ships || []).map(s => `${s.id}:${s.status}:${s.berth_id}`).join('|');
+      const sCounts = (snap.ships || []).map(s => `${s.id}:${s.status}:${s.berth_id}:${s.export_phase || ''}:${s.onboard_export_count || 0}`).join('|');
       const bCounts = (snap.berths || []).map(b => `${b.id}:${b.status}:${b.ship}`).join('|');
       const cCounts = (snap.cranes || []).map(c => `${c.id}:${c.status}`).join('|');
       return `${sCounts}#${bCounts}#${cCounts}`;

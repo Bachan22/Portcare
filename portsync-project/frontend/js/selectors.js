@@ -60,7 +60,12 @@
       var list = rawWh.map(function (w) {
         var cap = w.capacity_units || 50;
         var base = w.base_load_units || 0;
-        var assigned = conts.filter(function (c) { return c.warehouse_id === w.id && c.stage < 4; });
+        var assigned = conts.filter(function (c) {
+          return c.warehouse_id === w.id && (
+            (c.direction !== 'export' && c.stage < 4) ||
+            (c.direction === 'export' && c.export_stage !== 'export_on_vessel' && c.export_stage !== 'exported')
+          );
+        });
         var used = w.used_units !== undefined ? w.used_units : Math.min(cap, base + assigned.length);
         var pct = Math.min(100, Math.max(0, Math.round((used / cap) * 100)));
         return Object.assign({}, w, {

@@ -26,6 +26,7 @@ export class ShipFleet {
     this.scene.add(this.group);
 
     this.ships = new Map(); // id -> shipObject
+    this.departingShips = []; // Vessels playing departure sail-out sequence
     this.ambientShips = []; // Ambient sailing ships
     this.isMonsoon = false;
     this.qualityTier = 'High';
@@ -274,6 +275,10 @@ export class ShipFleet {
       s.name = s.name || s.ship_name || shipId;
       s.berth_id = s.berth_id || s.berth || null;
 
+      if (s.status === 'Departed') {
+        continue;
+      }
+
       if (s.status === 'Docked') {
         if (berthsData && Array.isArray(berthsData)) {
           const b = berthsData.find(b => b.id === s.berth_id);
@@ -302,13 +307,72 @@ export class ShipFleet {
       shipObj.docked = (s.status === 'Docked');
     }
 
-    // 3. Remove departed ships
-    for (const [id, shipObj] of this.ships.entries()) {
+    // 3. Start departure sequence for departed ships
+    for (const [id, shipObj] of [...this.ships.entries()]) {
       if (!activeIds.has(id)) {
-        this.group.remove(shipObj.group);
-        this.ships.delete(id);
+        this.startDepartureSequence(shipObj);
       }
     }
+  }
+
+  startDepartureSequence(shipObj) {
+    if (!shipObj) return;
+    const THREE = this.THREE;
+    this.ships.delete(shipObj.id);
+
+    shipObj.docked = false;
+    shipObj.isDeparting = true;
+    shipObj.departPhase = 'unberth';
+    shipObj.departSpeed = 0.4;
+
+    const berthId = (shipObj.data && (shipObj.data.berth_id || shipObj.data.berth)) || 'B1';
+    if (this.app && this.app.cranes && this.app.cranes.onShipDeparting) {
+      this.app.cranes.onShipDeparting(shipObj.id, berthId, shipObj);
+    }
+    if (this.app && this.app.vehicles && this.app.vehicles.releaseBerthExportTrucks) {
+      this.app.vehicles.releaseBerthExportTrucks(berthId);
+    }
+    if (this.app && this.app.containers && this.app.containers.freeAllSlotsForShip) {
+      this.app.containers.freeAllSlotsForShip(shipObj.name || shipObj.id);
+    }
+
+    const sx = shipObj.group.position.x;
+    const sz = shipObj.group.position.z;
+    const uz = Math.max(67.5, sz + 38.0);
+    shipObj.departStartZ = sz;
+    shipObj.departUnberthZ = uz;
+
+    const sailPts = [
+      new THREE.Vector3(sx, -0.2, uz),
+      new THREE.Vector3(sx + 55, -0.2, 76),
+      new THREE.Vector3(Math.max(sx + 130, 380), -0.2, 84),
+      new THREE.Vector3(525, -0.2, 105),
+      new THREE.Vector3(600, -0.2, 185),
+      new THREE.Vector3(660, -0.2, 260)
+    ];
+    shipObj.departCurve = new THREE.CatmullRomCurve3(sailPts, false, 'centripetal', 0.2);
+    shipObj.departCurveLength = shipObj.departCurve.getLength();
+    shipObj.departProgress = 0;
+
+    this.departingShips.push(shipObj);
+  }
+
+  disposeShipObject(shipObj) {
+    if (!shipObj || !shipObj.group) return;
+    this.group.remove(shipObj.group);
+    if (shipObj.deckContainersMesh && typeof shipObj.deckContainersMesh.dispose === 'function') {
+      shipObj.deckContainersMesh.dispose();
+    }
+    if (shipObj.wake && shipObj.wake.geometry) {
+      shipObj.wake.geometry.dispose();
+    }
+    shipObj.group.traverse(c => {
+      if (c.material && c.material.map && c.material.map.isCanvasTexture) {
+        c.material.map.dispose();
+        c.material.dispose();
+        if (c.geometry) c.geometry.dispose();
+      }
+    });
   }
 
   calculateShipTargetPos(s) {
@@ -400,6 +464,51 @@ export class ShipFleet {
         shipObj.group.rotation.x = THREE.MathUtils.lerp(shipObj.group.rotation.x, targetPitch, Math.min(1, dt * 2.5));
         shipObj.group.rotation.z = THREE.MathUtils.lerp(shipObj.group.rotation.z, targetRoll, Math.min(1, dt * 2.5));
       }
+    }
+
+    // 1b. Update Departing Vessels (quay-normal unberth -> CatmullRomCurve3 sail-out -> dispose)
+    for (let i = this.departingShips.length - 1; i >= 0; i--) {
+      const dShip = this.departingShips[i];
+      const pos = dShip.group.position;
+      dShip.wake.visible = true;
+
+      if (dShip.departPhase === 'unberth') {
+        dShip.departSpeed = Math.min(3.4, dShip.departSpeed + dt * 1.8);
+        pos.z += dShip.departSpeed * dt;
+        dShip.group.rotation.y = THREE.MathUtils.lerp(dShip.group.rotation.y, 0, Math.min(1, dt * 3.0));
+        if (pos.z >= dShip.departUnberthZ) {
+          dShip.departPhase = 'sailout';
+          dShip.departProgress = 0;
+        }
+      } else {
+        dShip.departSpeed = Math.min(3.8, dShip.departSpeed + dt * 1.2);
+        dShip.departProgress += (dShip.departSpeed * dt) / dShip.departCurveLength;
+        if (dShip.departProgress >= 1.0) {
+          this.disposeShipObject(dShip);
+          this.departingShips.splice(i, 1);
+          continue;
+        }
+        const pt = dShip.departCurve.getPointAt(dShip.departProgress);
+        const tangent = dShip.departCurve.getTangentAt(dShip.departProgress);
+        pos.x = pt.x;
+        pos.z = pt.z;
+        if (tangent) {
+          const targetYaw = -Math.atan2(tangent.z, tangent.x);
+          let diff = targetYaw - dShip.group.rotation.y;
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+          dShip.group.rotation.y += diff * Math.min(1, dt * 2.5);
+        }
+      }
+
+      const waveY = getWaveHeight(pos.x, pos.z, realTimeSec, this.isMonsoon);
+      const { slopeX, slopeZ } = getWaveSlope(pos.x, pos.z, realTimeSec, this.isMonsoon);
+      const waveOffset = waveY - (-1.20);
+      const targetY = -0.20 + waveOffset * 0.55;
+      const targetPitch = Math.max(-0.04, Math.min(0.04, -slopeZ * 0.60));
+      const targetRoll = Math.max(-0.04, Math.min(0.04, slopeX * 0.60));
+      pos.y = THREE.MathUtils.lerp(pos.y, targetY, Math.min(1, dt * 2.5));
+      dShip.group.rotation.x = THREE.MathUtils.lerp(dShip.group.rotation.x, targetPitch, Math.min(1, dt * 2.5));
+      dShip.group.rotation.z = THREE.MathUtils.lerp(dShip.group.rotation.z, targetRoll, Math.min(1, dt * 2.5));
     }
 
     // 2. Update Ambient Sailing Ships in Open Water
@@ -497,7 +606,7 @@ export class ShipFleet {
 
   dispose() {
     this.scene.remove(this.group);
-    const allShips = [...this.ships.values(), ...this.ambientShips];
+    const allShips = [...this.ships.values(), ...this.departingShips, ...this.ambientShips];
     allShips.forEach(s => {
       if (s.group) {
         s.group.traverse(c => {
@@ -510,6 +619,7 @@ export class ShipFleet {
       }
     });
     this.ships.clear();
+    this.departingShips = [];
     this.ambientShips = [];
   }
 }

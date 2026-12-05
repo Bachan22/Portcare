@@ -24,7 +24,7 @@ export const warehouseRepository = {
 
   recomputeAllUtilizations(db = getDatabase()) {
     const warehouses = this.findAll(db);
-    const countStmt = db.prepare('SELECT COUNT(*) as cnt FROM containers WHERE warehouse_id = ? AND stage < 4');
+    const countStmt = db.prepare("SELECT COUNT(*) as cnt FROM containers WHERE warehouse_id = ? AND ((direction != 'export' AND stage < 4) OR (direction = 'export' AND (export_stage IS NULL OR export_stage NOT IN ('export_on_vessel', 'exported'))))");
     const updStmt = db.prepare('UPDATE warehouses SET utilization_pct = ? WHERE id = ?');
     for (const w of warehouses) {
       const assigned = countStmt.get(w.id).cnt || 0;

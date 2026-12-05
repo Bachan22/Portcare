@@ -21,7 +21,7 @@ export function migrate(db = getDatabase()) {
       id TEXT PRIMARY KEY,
       bill_of_lading TEXT NOT NULL,
       booking_no TEXT NOT NULL,
-      ship_id TEXT NOT NULL,
+      ship_id TEXT NULL,
       stage INTEGER NOT NULL CHECK(stage BETWEEN 0 AND 4),
       priority TEXT NOT NULL,
       location TEXT NOT NULL,
@@ -252,6 +252,61 @@ export function migrate(db = getDatabase()) {
     CREATE INDEX IF NOT EXISTS idx_containers_warehouse ON containers(warehouse_id);
     CREATE INDEX IF NOT EXISTS idx_containers_dispatch ON containers(dispatch_id);
   `);
+
+  // Ensure containers.ship_id is nullable for unbooked export containers
+  const contCols = db.prepare('PRAGMA table_info(containers)').all();
+  const shipIdCol = contCols.find(c => c.name === 'ship_id');
+  if (shipIdCol && shipIdCol.notnull === 1) {
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      CREATE TABLE containers_new (
+        id TEXT PRIMARY KEY,
+        bill_of_lading TEXT NOT NULL,
+        booking_no TEXT NOT NULL,
+        ship_id TEXT NULL,
+        stage INTEGER NOT NULL CHECK(stage BETWEEN 0 AND 4),
+        priority TEXT NOT NULL,
+        location TEXT NOT NULL,
+        cargo_type TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        warehouse_id INTEGER NULL,
+        dispatch_id TEXT NULL,
+        FOREIGN KEY (ship_id) REFERENCES ships(name) ON DELETE CASCADE
+      );
+      INSERT INTO containers_new (id, bill_of_lading, booking_no, ship_id, stage, priority, location, cargo_type, created_at, warehouse_id, dispatch_id)
+      SELECT id, bill_of_lading, booking_no, ship_id, stage, priority, location, cargo_type, created_at, warehouse_id, dispatch_id FROM containers;
+      DROP TABLE containers;
+      ALTER TABLE containers_new RENAME TO containers;
+      CREATE INDEX IF NOT EXISTS idx_containers_ship ON containers(ship_id);
+      CREATE INDEX IF NOT EXISTS idx_containers_stage ON containers(stage);
+      CREATE INDEX IF NOT EXISTS idx_containers_warehouse ON containers(warehouse_id);
+      CREATE INDEX IF NOT EXISTS idx_containers_dispatch ON containers(dispatch_id);
+      PRAGMA foreign_keys = ON;
+    `);
+  }
+
+  // Additive Export (loading) flow columns
+  if (!hasCol('containers', 'direction')) {
+    db.exec("ALTER TABLE containers ADD COLUMN direction TEXT NOT NULL DEFAULT 'import'");
+  }
+  if (!hasCol('containers', 'origin')) {
+    db.exec('ALTER TABLE containers ADD COLUMN origin TEXT NULL');
+  }
+  if (!hasCol('containers', 'destination_port')) {
+    db.exec('ALTER TABLE containers ADD COLUMN destination_port TEXT NULL');
+  }
+  if (!hasCol('containers', 'booked_vessel_id')) {
+    db.exec('ALTER TABLE containers ADD COLUMN booked_vessel_id TEXT NULL');
+  }
+  if (!hasCol('containers', 'export_stage')) {
+    db.exec('ALTER TABLE containers ADD COLUMN export_stage TEXT NULL');
+  }
+  if (!hasCol('ships', 'export_phase')) {
+    db.exec("ALTER TABLE ships ADD COLUMN export_phase TEXT NOT NULL DEFAULT 'none'");
+  }
+  if (!hasCol('ships', 'capacity_teu')) {
+    db.exec('ALTER TABLE ships ADD COLUMN capacity_teu INTEGER NOT NULL DEFAULT 24');
+  }
 
   // Ensure dispatches CHECK constraint supports full lifecycle ('Planned', 'En Route', 'Delivered')
   const dispTbl = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='dispatches'").get();

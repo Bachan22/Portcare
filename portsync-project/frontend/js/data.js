@@ -10,6 +10,7 @@ var STAGES = [
   { id: "driver", label: "Driver Console", alias: ["drivers", "incab"] },
   { id: "yard", label: "Yard & Cargo", alias: ["containers"] },
   { id: "dispatch", label: "Dispatch", alias: ["warehouse"] },
+  { id: "export", label: "Export" },
   { id: "pulse", label: "Operations Pulse", alias: ["dashboard"] },
   { id: "twin", label: "Digital Twin 3D" },
   { id: "insights", label: "Insights", alias: ["analytics"] }

@@ -136,7 +136,7 @@ export const kpiService = {
       });
 
     for (const s of waitingShips) {
-      const cnt = containers.filter(c => c.ship_id === s.name).length;
+      const cnt = containers.filter(c => c.ship_id === s.name && c.direction !== 'export').length;
       actions.push({
         id: `ship-${s.name}`,
         rank: s.status === 'Waiting approval' ? 100 : 85,
@@ -309,9 +309,14 @@ export const kpiService = {
     // 3. Idle cranes
     const idleCranesCount = cranes.filter(c => c.status === 'Idle').length;
 
-    // 4. Pipeline counts: containers per stage 0..4
+    // 4. Pipeline counts: import containers per stage 0..4 (export isolated)
     const pipelineCounts = [0, 0, 0, 0, 0];
+    let exportedContainers = 0;
     for (const c of containers) {
+      if (c.direction === 'export') {
+        if (c.export_stage === 'exported') exportedContainers++;
+        continue;
+      }
       if (c.stage >= 0 && c.stage <= 4) {
         pipelineCounts[c.stage]++;
       }
@@ -390,6 +395,7 @@ export const kpiService = {
       },
       avgTurnaround,
       pipelineCounts,
+      exportedContainers,
       shipsWaitingCount,
       waitingShips: waitingShips.map(s => s.name),
       fuelUsedTodayL: totalFuelUsedL,

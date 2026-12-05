@@ -104,11 +104,24 @@ export class VehicleFleet {
       const curve = new THREE.CatmullRomCurve3(waypoints, true, 'centripetal', 0.2);
       const curveLength = curve.getLength();
 
+      // Find exact curve parameter t closest to quay crane stop (bx, 0.08, 6)
+      let exportCraneStopT = 0.44;
+      let bestDistSq = Infinity;
+      for (let s = 0.0; s < 1.0; s += 0.002) {
+        const p = curve.getPointAt(s);
+        const dSq = (p.x - bx) * (p.x - bx) + (p.z - 6) * (p.z - 6);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          exportCraneStopT = s;
+        }
+      }
+
       this.roadCurves.push({
         dockIndex: d,
         curve,
         curveLength,
         craneStopT: 0.44, // Under crane at Z = 6
+        exportCraneStopT,
         yardStopT: 0.26   // At warehouse bay at Z = -30
       });
     }
@@ -254,6 +267,10 @@ export class VehicleFleet {
    * Sync truck 5-stage state machine from live database telemetry.
    */
   syncTruckStateMachine(tObj, v) {
+    if (tObj.exportTask) {
+      return;
+    }
+
     const status = v.status;
     const hasCargo = !!v.assigned_container;
 
@@ -346,7 +363,7 @@ export class VehicleFleet {
     // List active moving trucks for anti-collision queueing
     const activeMovingTrucks = [];
     for (const tObj of this.trucks.values()) {
-      if (!tObj.isParked && (tObj.state === 'allocated' || tObj.state === 'delivering' || tObj.state === 'loaded')) {
+      if (!tObj.isParked && (tObj.exportTask || tObj.state === 'allocated' || tObj.state === 'delivering' || tObj.state === 'loaded')) {
         activeMovingTrucks.push(tObj);
       }
     }
@@ -366,6 +383,29 @@ export class VehicleFleet {
       const isNearCorner = (t > 0.05 && t < 0.12) || (t > 0.48 && t < 0.55) || (t > 0.70 && t < 0.77);
       if (isNearCorner) {
         desiredSpeed = Math.min(desiredSpeed, 2.0); // 7 km/h cornering
+      }
+
+      // Export loading run: drive to crane stop and wait until crane GRABs the container
+      if (tObj.exportTask) {
+        const stopT = pathInfo.exportCraneStopT !== undefined ? pathInfo.exportCraneStopT : pathInfo.craneStopT;
+        if (!tObj.exportTask.pickedUp) {
+          const distToCrane = Math.abs(tObj.progress - stopT);
+          if (tObj.exportTask.waitingAtQuay || distToCrane < 0.015) {
+            tObj.exportTask.waitingAtQuay = true;
+            tObj.progress = stopT;
+            const stopPt = pathInfo.curve.getPointAt(stopT);
+            tObj.group.position.set(stopPt.x, 0.08 + Math.sin(timeSec * 25) * 0.004, stopPt.z);
+            tObj.group.rotation.x = 0;
+            tObj.group.rotation.z = 0;
+            tObj.currentSpeed = 0;
+            tObj.beacon.visible = (Math.sin(timeSec * 6) > 0);
+            continue;
+          }
+        } else if (tObj.progress >= 0.72) {
+          tObj.exportTask = null;
+          this.syncTruckStateMachine(tObj, tObj.data || { status: 'Available' });
+          continue;
+        }
       }
 
       // Crane stop pause logic (at quay transfer stop)
@@ -447,6 +487,94 @@ export class VehicleFleet {
         tObj.group.position.y = 0.08;
         tObj.group.rotation.x = 0;
         tObj.group.rotation.z = 0;
+      }
+    }
+  }
+
+  /**
+   * Dispatch a truck for an export loading run to a berth's quay crane stop.
+   */
+  dispatchExportTruck(truckId, berthId, containerId, containerData) {
+    if (!this.roadCurves || this.roadCurves.length === 0) return null;
+    const berthIdx = layout.berthIndexById(berthId || 'B1') % this.roadCurves.length;
+
+    let tObj = truckId ? this.trucks.get(truckId) : null;
+    if (!tObj || tObj.state === 'maintenance' || (tObj.exportTask && !tObj.exportTask.pickedUp)) {
+      // Pick any available non-maintenance truck not currently on an export pickup
+      for (const candidate of this.trucks.values()) {
+        if (candidate.state !== 'maintenance' && (!candidate.exportTask || candidate.exportTask.pickedUp)) {
+          tObj = candidate;
+          break;
+        }
+      }
+    }
+    if (!tObj) return null;
+
+    const pathInfo = this.roadCurves[berthIdx];
+    const stopT = pathInfo.exportCraneStopT !== undefined ? pathInfo.exportCraneStopT : pathInfo.craneStopT;
+    const startT = (stopT - 0.04 + 1.0) % 1.0; // Berth cross-lane approaching quay crane stop
+    const startPt = pathInfo.curve.getPointAt(startT);
+    const startTan = pathInfo.curve.getTangentAt(startT);
+
+    tObj.exportTask = {
+      berthId: berthId || layout.berthIdByIndex(berthIdx),
+      berthIdx,
+      containerId,
+      waitingAtQuay: false,
+      pickedUp: false
+    };
+    tObj.isParked = false;
+    tObj.state = 'loaded';
+    tObj.curveIdx = berthIdx;
+    tObj.progress = startT;
+    tObj.stopTimer = 0;
+    tObj.currentSpeed = 2.0;
+    tObj.group.position.set(startPt.x, 0.08, startPt.z);
+    if (startTan) {
+      tObj.group.rotation.y = Math.atan2(startTan.x, startTan.z);
+    }
+    tObj.group.rotation.x = 0;
+    tObj.group.rotation.z = 0;
+    tObj.beacon.material = this.beaconActiveMat;
+    tObj.beacon.visible = true;
+
+    const cargo = (containerData && containerData.cargo_type) || 'General';
+    if (this.cargoMaterials[cargo]) {
+      tObj.bedMesh.material = this.cargoMaterials[cargo];
+    } else {
+      tObj.bedMesh.material = this.cargoMaterials.General;
+    }
+    tObj.bedContainer.visible = true;
+    return tObj;
+  }
+
+  getExportTruckAtQuayStop(berthId, containerId) {
+    const berthIdx = layout.berthIndexById(berthId || 'B1');
+    for (const tObj of this.trucks.values()) {
+      if (tObj.exportTask && tObj.exportTask.waitingAtQuay && !tObj.exportTask.pickedUp) {
+        if (containerId && tObj.exportTask.containerId === containerId) return tObj;
+        if (tObj.exportTask.berthIdx === berthIdx || tObj.exportTask.berthId === berthId) return tObj;
+      }
+    }
+    return null;
+  }
+
+  onExportTruckGrabbed(tObj) {
+    if (!tObj) return;
+    tObj.bedContainer.visible = false;
+    if (tObj.exportTask) {
+      tObj.exportTask.waitingAtQuay = false;
+      tObj.exportTask.pickedUp = true;
+    }
+  }
+
+  releaseBerthExportTrucks(berthId) {
+    const berthIdx = layout.berthIndexById(berthId || 'B1');
+    for (const tObj of this.trucks.values()) {
+      if (tObj.exportTask && (tObj.exportTask.berthId === berthId || tObj.exportTask.berthIdx === berthIdx)) {
+        tObj.bedContainer.visible = false;
+        tObj.exportTask = null;
+        this.syncTruckStateMachine(tObj, tObj.data || { status: 'Available' });
       }
     }
   }

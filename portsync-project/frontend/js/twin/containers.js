@@ -28,6 +28,9 @@ export class ContainerManager {
 
     // Previous stages for diffing and event emission
     this.previousStages = new Map();
+    this.previousExportStages = new Map();
+    this.pendingExportLoadIds = new Set();
+    this.completedExportLoadIds = new Set();
     this.isFirstLoad = true;
     this.carriedContainers = new Set(); // Containers currently held by crane spreader
 
@@ -115,6 +118,50 @@ export class ContainerManager {
     }
   }
 
+  markExportTransferPending(containerId) {
+    if (!containerId || this.completedExportLoadIds.has(containerId)) return;
+    this.pendingExportLoadIds.add(containerId);
+    this.carriedContainers.add(containerId);
+  }
+
+  completeExportLoad(containerId, optionalShipObj) {
+    if (!containerId) return;
+    this.pendingExportLoadIds.delete(containerId);
+    this.carriedContainers.delete(containerId);
+    this.completedExportLoadIds.add(containerId);
+
+    if (optionalShipObj && optionalShipObj.deckContainersMesh) {
+      const c = this.trackedContainers.find(x => x.id === containerId) || { id: containerId, stage: 0, direction: 'export', export_stage: 'export_on_vessel' };
+      const shipKey = optionalShipObj.name || optionalShipObj.id;
+      const slotIdx = this.getAssignedSlot(shipKey, containerId);
+      this.computeShipDeckSlot(optionalShipObj, slotIdx, c);
+      optionalShipObj.deckContainersMesh.instanceMatrix.needsUpdate = true;
+      if (optionalShipObj.deckContainersMesh.instanceColor) {
+        optionalShipObj.deckContainersMesh.instanceColor.needsUpdate = true;
+      }
+      return;
+    }
+
+    if (this.trackedContainers.length > 0) {
+      this.updateTracked(this.trackedContainers, null, null);
+    }
+  }
+
+  cancelExportLoad(containerId) {
+    if (!containerId) return;
+    this.pendingExportLoadIds.delete(containerId);
+    this.carriedContainers.delete(containerId);
+    if (this.trackedContainers.length > 0) {
+      this.updateTracked(this.trackedContainers, null, null);
+    }
+  }
+
+  freeAllSlotsForShip(shipKey) {
+    if (!shipKey) return;
+    this.shipSlotAssignments.delete(shipKey);
+    this.shipSlotOccupancy.delete(shipKey);
+  }
+
   updateTracked(containers, berths, ships) {
     if (!this.meshTracked) return;
 
@@ -156,6 +203,35 @@ export class ContainerManager {
     // Stage diffing and Transfer Event emission (Requirement D)
     if (!this.isFirstLoad && this.app && this.app.cranes) {
       for (const c of this.trackedContainers) {
+        if (c.direction === 'export') {
+          const prevExp = this.previousExportStages.get(c.id);
+          if (prevExp !== undefined && prevExp !== 'export_on_vessel' && c.export_stage === 'export_on_vessel') {
+            if (!this.completedExportLoadIds.has(c.id) && !this.pendingExportLoadIds.has(c.id)) {
+              const vesselRef = c.booked_vessel_id || c.ship_id;
+              const ship = shipLocMap.get(vesselRef);
+              const shipKey = ship ? (ship.name || ship.id || vesselRef) : vesselRef;
+              const berthId = ship ? (ship.data && (ship.data.berth_id || ship.data.berth) || ship.berth_id || ship.berth || 'B1') : 'B1';
+              const slotIndex = this.getAssignedSlot(shipKey, c.id);
+              this.markExportTransferPending(c.id);
+              this.app.cranes.queueExportTransfer({
+                type: 'LOAD',
+                direction: 'export',
+                containerId: c.id,
+                containerData: c,
+                vesselId: vesselRef,
+                shipId: vesselRef,
+                shipObj: ship,
+                berthId,
+                slotIndex,
+                from: 'TRUCK',
+                to: 'SHIP',
+                truckId: c.truck_id || null
+              });
+            }
+          }
+          continue;
+        }
+
         const prevStage = this.previousStages.get(c.id);
         if (prevStage !== undefined && prevStage !== c.stage) {
           const ship = shipLocMap.get(c.ship_id);
@@ -194,12 +270,23 @@ export class ContainerManager {
           }
         }
       }
+    } else if (this.isFirstLoad) {
+      // On first load, place existing onboard export cargo directly in slots with no animation
+      for (const c of this.trackedContainers) {
+        if (c.direction === 'export' && c.export_stage === 'export_on_vessel') {
+          this.completedExportLoadIds.add(c.id);
+        }
+      }
     }
 
     // Update previous stages map and cleanup vacated slots
     for (const c of this.trackedContainers) {
       this.previousStages.set(c.id, c.stage);
-      if (c.stage !== 0) {
+      if (c.direction === 'export') {
+        this.previousExportStages.set(c.id, c.export_stage);
+      }
+      const isOnShip = c.direction === 'export' ? (c.export_stage === 'export_on_vessel') : (c.stage === 0);
+      if (!isOnShip) {
         for (const [shipKey, assignments] of this.shipSlotAssignments.entries()) {
           if (assignments.has(c.id)) {
             this.freeAssignedSlot(shipKey, c.id);
@@ -326,6 +413,31 @@ export class ContainerManager {
 
   computeContainerPosition(c, index, shipLocMap) {
     const THREE = this.THREE;
+
+    if (c.direction === 'export') {
+      const expStage = c.export_stage || 'export_in_yard';
+      if (expStage === 'export_on_vessel') {
+        const vesselRef = c.booked_vessel_id || c.ship_id;
+        const ship = shipLocMap.get(vesselRef);
+        if (ship && ship.status !== 'Departed') {
+          const shipKey = ship.name || ship.id || vesselRef;
+          const slotIdx = this.getAssignedSlot(shipKey, c.id);
+          return this.computeShipDeckSlot(ship, slotIdx, c);
+        }
+        return new THREE.Vector3(0, -500, 0);
+      }
+      if (expStage === 'export_in_yard') {
+        const whNum = layout.berthIndexById(c.warehouse_id || 'WH-1');
+        const bx = layout.berthCenterX(whNum);
+        const slot = index % 4;
+        const row = Math.floor((index % 12) / 4);
+        const tier = Math.floor(index / 12) * 2.6;
+        return new THREE.Vector3(bx + (slot * 6.5) - 8, 1.3 + tier, -20 - (row * 3.4));
+      }
+      // export_at_dock (on truck/spreader) or exported (left port)
+      return new THREE.Vector3(0, -500, 0);
+    }
+
     const stage = c.stage;
 
     if (stage === 0) {

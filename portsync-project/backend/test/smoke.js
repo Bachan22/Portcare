@@ -173,7 +173,7 @@ try {
   const depBerthId = depShipPre.berth_id;
   assert.ok(depBerthId, 'MV DepartSmoke should have a berth before depart');
 
-  r = await api('POST', '/api/ships/depart', { name: 'MV DepartSmoke' });
+  r = await api('POST', '/api/ships/depart', { name: 'MV DepartSmoke', confirm: true });
   assert.equal(r.status, 200);
   const postDepState = (await api('GET', '/api/state')).data;
   const depShipPost = postDepState.ships.find(s => s.name === 'MV DepartSmoke');
@@ -199,10 +199,15 @@ try {
   // Static audit: every data-a in frontend HTML/views has a handler in actions.js
   const feRoot = path.resolve(process.cwd(), '../frontend');
   const actionsJs = fs.readFileSync(path.join(feRoot, 'js/actions.js'), 'utf8');
-  const definedActs = new Set([...actionsJs.matchAll(/ACT\.([a-zA-Z0-9_]+)\s*=/g)].map(m => m[1]));
+  const exportJs = fs.readFileSync(path.join(feRoot, 'js/exportView.js'), 'utf8');
+  const definedActs = new Set([
+    ...[...actionsJs.matchAll(/ACT\.([a-zA-Z0-9_]+)\s*=/g)].map(m => m[1]),
+    ...[...exportJs.matchAll(/ACT\.([a-zA-Z0-9_]+)\s*=/g)].map(m => m[1])
+  ]);
   const uiFiles = [
     path.join(feRoot, 'index.html'),
     path.join(feRoot, 'js/views.js'),
+    path.join(feRoot, 'js/exportView.js'),
     path.join(feRoot, 'js/roleViews.js')
   ];
   for (const uf of uiFiles) {
@@ -251,7 +256,7 @@ try {
   // (c) Depart all docked ships -> generate arrivals refills queue without restart
   let sState = (await api('GET', '/api/state')).data;
   for (const docked of sState.ships.filter(s => s.status === 'Docked')) {
-    r = await api('POST', '/api/ships/depart', { name: docked.name });
+    r = await api('POST', '/api/ships/depart', { name: docked.name, confirm: true });
     assert.equal(r.status, 200);
   }
   r = await api('POST', '/api/ships/generate', { count: 3 });
@@ -272,6 +277,290 @@ try {
   assert.equal(bStats.occupied, sState.berths.filter(b => b.status === 'Occupied').length);
   assert.equal(cStats.idle, sState.cranes.filter(c => c.status === 'Idle').length);
   console.log('  PASS lifecycle, warehouse, dispatch, maintenance & selector checks');
+
+  // 11f. Export Loading Flow
+  r = await api('POST', '/api/admin/reset');
+  assert.equal(r.status, 200);
+
+  // Empty ship confirm test on MV Kaveri (0 export containers)
+  r = await api('POST', '/api/ships/depart', { name: 'MV Kaveri' });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.needsConfirm, true, 'Departing empty ship without confirm must return needsConfirm');
+  r = await api('POST', '/api/ships/depart', { name: 'MV Kaveri', confirm: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ship.status, 'Departed');
+
+  // Arrive MV ExportSmoke with 6 import containers -> allocate -> discharge all
+  r = await api('POST', '/api/ships', { name: 'MV ExportSmoke', priority: 'High', cargo_type: 'General', container_count: 6, eta_min: 0 });
+  assert.equal(r.status, 201);
+  r = await api('POST', '/api/ships/arrive', { name: 'MV ExportSmoke' });
+  assert.equal(r.status, 200);
+  r = await api('POST', '/api/allocation/quick', { shipId: 'MV ExportSmoke' });
+  assert.equal(r.status, 200);
+
+  let expState = (await api('GET', '/api/state')).data;
+  const deliveredBefore = expState.kpis.pipelineCounts[4];
+  const impConts = expState.conts.filter(c => c.ship === 'MV ExportSmoke' && c.direction !== 'export');
+  // Stage 1 -> 2 (discharged to dock/yard)
+  r = await api('POST', '/api/containers/move', { ids: impConts.map(c => c.id), toStage: 2 });
+  assert.equal(r.status, 200);
+
+  // Create 4 export containers in Cold store W3 (plenty of room)
+  const w3List = (await api('GET', '/api/warehouses')).data;
+  const w3Block = w3List.find(w => w.name === 'Cold store W3') || w3List[0];
+  const w3Before = (await api('GET', `/api/warehouses/${w3Block.id}`)).data;
+  r = await api('POST', '/api/export/containers', { count: 4, cargo_type: 'Machinery', destination_port: 'Rotterdam', block_id: w3Block.id });
+  assert.equal(r.status, 201);
+  const createdExpIds = r.data.containers.map(c => c.id);
+  const w3AfterCreate = (await api('GET', `/api/warehouses/${w3Block.id}`)).data;
+  assert.equal(w3AfterCreate.used_units, w3Before.used_units + 4, 'Block used_units must increase by 4');
+
+  // Book 4 onto MV ExportSmoke
+  r = await api('POST', '/api/export/book', { vessel_id: 'MV ExportSmoke', container_ids: createdExpIds });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.booked.length, 4);
+
+  // Capacity limit enforcement (ship capacity_teu = 24; creating 21 more exceeds 24)
+  r = await api('POST', '/api/export/containers', { count: 21, cargo_type: 'General', destination_port: 'Singapore', block_id: w3Block.id });
+  if (r.status === 201) {
+    const tooManyIds = r.data.containers.map(c => c.id);
+    const capRes = await api('POST', '/api/export/book', { vessel_id: 'MV ExportSmoke', container_ids: tooManyIds });
+    assert.equal(capRes.status, 409, 'Booking past ship capacity must fail with 409');
+  }
+
+  // Crane unavailable check: put assigned crane in Maintenance -> step fails cleanly without changing state
+  const ov1 = (await api('GET', '/api/export/overview')).data;
+  const expVessel = ov1.vessels.find(v => v.name === 'MV ExportSmoke');
+  assert.ok(expVessel && expVessel.crane_id, 'MV ExportSmoke must have an assigned crane');
+  await api('POST', `/api/cranes/${expVessel.crane_id}/toggle-service`);
+  const failStep = await api('POST', '/api/export/load/step', { vessel_id: 'MV ExportSmoke' });
+  assert.equal(failStep.status, 409, 'Loading without available crane must fail cleanly');
+  await api('POST', `/api/cranes/${expVessel.crane_id}/toggle-service`);
+
+  // Start loading & load all 4 containers
+  r = await api('POST', '/api/export/load/start', { vessel_id: 'MV ExportSmoke' });
+  assert.equal(r.status, 200);
+  for (let i = 0; i < 4; i++) {
+    r = await api('POST', '/api/export/load/step', { vessel_id: 'MV ExportSmoke' });
+    assert.equal(r.status, 200);
+  }
+
+  const ovLoaded = (await api('GET', '/api/export/overview')).data;
+  const expLoadedVessel = ovLoaded.vessels.find(v => v.name === 'MV ExportSmoke');
+  assert.equal(expLoadedVessel.onboard_count, 4, 'Onboard count must be 4 before departure');
+  assert.equal(expLoadedVessel.export_phase, 'ready_to_depart');
+  const w3AfterLoad = (await api('GET', `/api/warehouses/${w3Block.id}`)).data;
+  assert.equal(w3AfterLoad.used_units, w3AfterCreate.used_units - 4, 'Block used_units must decrease by 4 after loading');
+
+  // Depart with 4 export containers onboard (no confirm needed)
+  r = await api('POST', '/api/ships/depart', { name: 'MV ExportSmoke' });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ship.status, 'Departed');
+
+  const postExpState = (await api('GET', '/api/state')).data;
+  assert.equal(postExpState.kpis.exportedContainers, 4, 'Exported KPI must equal 4');
+  assert.equal(postExpState.kpis.pipelineCounts[4], deliveredBefore, 'Import Delivered count must be unchanged');
+  const exportedRows = postExpState.conts.filter(c => createdExpIds.includes(c.id));
+  assert.ok(exportedRows.every(c => c.export_stage === 'exported'), 'All 4 export containers must be marked exported');
+
+  const expAudits = (await api('GET', '/api/auth/audit-logs')).data;
+  assert.ok(expAudits.some(l => l.action === 'EXPORT_BOOKED' && l.resource === 'MV ExportSmoke'));
+  assert.ok(expAudits.some(l => l.action === 'EXPORT_CONTAINER_LOADED'));
+  assertInvariants('11f. full export flow');
+
+  // 11g. Real Frontend Export Handler & MV Godavari End-to-End Check (using index.html script order)
+  await api('POST', '/api/admin/reset');
+  // Put MV Godavari on B1 and discharge its import cargo so export_phase = 'discharged'
+  await api('POST', '/api/ships/depart', { name: 'MV Kaveri', confirm: true });
+  await api('POST', '/api/ships', { name: 'MV Godavari', priority: 'High', cargo_type: 'General', container_count: 4, eta_min: 0 });
+  await api('POST', '/api/ships/arrive', { name: 'MV Godavari' });
+  await api('POST', '/api/allocation/quick', { shipId: 'MV Godavari' });
+  const godavariInitState = (await api('GET', '/api/state')).data;
+  const godavariImp = godavariInitState.conts.filter(c => c.ship === 'MV Godavari' && c.direction !== 'export');
+  await api('POST', '/api/containers/move', { ids: godavariImp.map(c => c.id), toStage: 2 });
+  const statePreExport = (await api('GET', '/api/state')).data;
+  const importCountsBefore = [...statePreExport.kpis.pipelineCounts];
+
+  const indexHtml = fs.readFileSync(path.join(feRoot, 'index.html'), 'utf8');
+  const scriptSrcs = [...indexHtml.matchAll(/<script\s+src=["'](js\/[^"']+)["']><\/script>/g)]
+    .map(m => m[1])
+    .filter(s => s !== 'js/main.js');
+
+  const toasts = [];
+  const createdElements = [];
+  const elementsById = new Map();
+  let lastExportHtml = '';
+  let checkedExpIds = [];
+
+  function makeMockEl(tag, id) {
+    const el = {
+      tagName: String(tag || 'DIV').toUpperCase(),
+      id: id || '',
+      value: '',
+      innerHTML: '',
+      textContent: '',
+      checked: false,
+      disabled: false,
+      className: '',
+      style: {},
+      dataset: {},
+      classList: { add() {}, remove() {}, contains() { return false; } },
+      setAttribute() {},
+      removeAttribute() {},
+      appendChild(child) { createdElements.push(child); return child; },
+      remove() { if (el.id) elementsById.delete(el.id); }
+    };
+    if (el.id) elementsById.set(el.id, el);
+    return el;
+  }
+
+  const toastEl = makeMockEl('DIV', 'toast');
+  let _toastText = '';
+  Object.defineProperty(toastEl, 'textContent', {
+    get() { return _toastText; },
+    set(v) { _toastText = String(v); toasts.push(_toastText); }
+  });
+
+  const feSandbox = {
+    console,
+    FormData,
+    setTimeout,
+    clearTimeout,
+    fetch: (url, opts = {}) => fetch(`${baseUrl}${url}`, {
+      ...opts,
+      headers: opts.headers || {}
+    }),
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { hash: '#export', search: '' },
+    confirm: () => true,
+    alert: () => {},
+    toast: (msg) => { toasts.push(String(msg)); },
+    esc: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    safeRender: () => { lastExportHtml = feSandbox.V.export(); },
+    render: () => { lastExportHtml = feSandbox.V.export(); },
+    refresh: async () => {
+      const rState = await api('GET', '/api/state');
+      feSandbox.D.ships = rState.data.ships;
+      feSandbox.D.berths = rState.data.berths;
+      feSandbox.D.cranes = rState.data.cranes;
+      feSandbox.D.vehicles = rState.data.vehicles;
+      feSandbox.D.conts = rState.data.conts;
+      feSandbox.D.wh = rState.data.wh;
+      feSandbox.D.kpis = rState.data.kpis;
+    },
+    broadcastLocalSync: () => {},
+    document: {
+      body: makeMockEl('BODY'),
+      createElement: (tag) => makeMockEl(tag),
+      getElementById: (id) => {
+        if (elementsById.has(id)) return elementsById.get(id);
+        if (id === 'exm-count' || id === 'exm-cargo' || id === 'exm-port' || id === 'exm-block' || id === 'exm-submit' || id === 'exm-close' || id === 'exm-cancel') {
+          const m = makeMockEl('INPUT', id);
+          elementsById.set(id, m);
+          return m;
+        }
+        return null;
+      },
+      querySelector: (sel) => (sel === '#toast' || sel === '#toast-text' ? toastEl : null),
+      querySelectorAll: (sel) => {
+        if (sel.includes('.exp-chk:checked')) {
+          return checkedExpIds.map(id => ({ value: id, checked: true, disabled: false }));
+        }
+        if (sel.includes('.exp-chk:not(:disabled)')) {
+          return (feSandbox.D.conts || [])
+            .filter(c => c.direction === 'export' && c.export_stage === 'export_in_yard' && !c.booked_vessel_id)
+            .map(c => ({ value: c.id, checked: false, disabled: false }));
+        }
+        return [];
+      },
+      addEventListener: () => {}
+    }
+  };
+  feSandbox.window = feSandbox;
+  feSandbox.globalThis = feSandbox;
+
+  for (const src of scriptSrcs) {
+    const code = fs.readFileSync(path.join(feRoot, src), 'utf8');
+    vm.runInNewContext(code, feSandbox, { filename: src });
+  }
+
+  await feSandbox.refresh();
+  lastExportHtml = feSandbox.V.export();
+
+  // Verify every data-a rendered on #export has a live function on ACT
+  for (const m of lastExportHtml.matchAll(/data-a=["']([a-zA-Z0-9_]+)["']/g)) {
+    assert.equal(typeof feSandbox.ACT[m[1]], 'function', `#export data-a="${m[1]}" must have a registered ACT handler`);
+  }
+
+  // Step 1: Select MV Godavari
+  feSandbox.ACT.exportSelectVessel('MV Godavari');
+  assert.equal(feSandbox.window.EXPORT_SELECTED_VESSEL, 'MV Godavari');
+
+  // Step 2: Generate sample (4) via real handler
+  const sampleBtn = makeMockEl('BUTTON');
+  await feSandbox.ACT.exportSampleCargo(4, sampleBtn);
+  assert.ok(toasts.some(t => t.includes('Generated 4 sample export container')), 'Sample cargo toast expected, got: ' + JSON.stringify(toasts));
+  const sample4Ids = feSandbox.D.conts.filter(c => c.direction === 'export' && c.export_stage === 'export_in_yard').map(c => c.id);
+  assert.equal(sample4Ids.length, 4, '4 export containers should appear in yard');
+  for (const id of sample4Ids) {
+    assert.ok(lastExportHtml.includes(id), `Rendered #export table must show ${id}`);
+  }
+
+  // Step 3: Add export container modal validation + creation via real handler
+  feSandbox.ACT.exportOpenAddModal();
+  const modalSubmit = elementsById.get('exm-submit');
+  assert.ok(modalSubmit && typeof modalSubmit.onclick === 'function', 'Add export modal submit handler must be attached');
+  feSandbox.document.getElementById('exm-count').value = '0';
+  feSandbox.document.getElementById('exm-cargo').value = 'General';
+  feSandbox.document.getElementById('exm-port').value = 'Rotterdam';
+  feSandbox.document.getElementById('exm-block').value = String(feSandbox.Selectors.getWarehouseStats().list[0].id);
+  await modalSubmit.onclick.call(modalSubmit);
+  assert.ok(toasts.some(t => t.includes('between 1 and 20')), 'Invalid modal count must show validation toast');
+
+  // Step 4: Tick all 4 and Book on MV Godavari
+  checkedExpIds = [...sample4Ids];
+  const bookBtn = makeMockEl('BUTTON');
+  await feSandbox.ACT.exportBookSelected('MV Godavari', bookBtn);
+  assert.ok(toasts.some(t => t.includes('Booked 4 export container')), 'Book toast expected');
+  assert.ok(lastExportHtml.includes('data-a="exportStartLoad" data-i="MV Godavari" >Start loading') || !/data-a="exportStartLoad"[^>]*disabled/.test(lastExportHtml), 'Start loading must be enabled after booking');
+  assert.ok(/data-a="exportStepLoad"[^>]*disabled/.test(lastExportHtml), 'Load next must remain disabled before Start loading');
+
+  // Step 5: Start loading
+  await feSandbox.ACT.exportStartLoad('MV Godavari', makeMockEl('BUTTON'));
+  assert.ok(!/data-a="exportStepLoad"[^>]*disabled/.test(lastExportHtml), 'Load next must be enabled in loading phase');
+  assert.ok(!/data-a="exportAutoLoad"[^>]*disabled/.test(lastExportHtml), 'Load all (auto) must be enabled in loading phase');
+  assert.ok(!/data-a="exportCancelLoad"[^>]*disabled/.test(lastExportHtml), 'Cancel must be enabled in loading phase');
+
+  // Step 6: Load next (1)
+  await feSandbox.ACT.exportStepLoad('MV Godavari', makeMockEl('BUTTON'));
+  assert.ok(feSandbox.window.EXPORT_STEP_TEXT.includes('MV Godavari'), 'Step text must show transfer details');
+  assert.ok(lastExportHtml.includes('1/4 loaded'), 'Loading queue must show 1/4 loaded');
+  assert.equal(feSandbox.window.EXPORT_SELECTED_VESSEL, 'MV Godavari', 'Selected vessel must persist across re-render');
+
+  // Step 7: Cancel remaining 3, then re-book & Load all (auto)
+  await feSandbox.ACT.exportCancelLoad('MV Godavari', makeMockEl('BUTTON'));
+  assert.ok(toasts.some(t => t.includes('cancelled')), 'Cancel toast expected');
+  const remaining3 = feSandbox.D.conts.filter(c => c.direction === 'export' && c.export_stage === 'export_in_yard').map(c => c.id);
+  assert.equal(remaining3.length, 3);
+  checkedExpIds = [...remaining3];
+  await feSandbox.ACT.exportBookSelected('MV Godavari', makeMockEl('BUTTON'));
+  await feSandbox.ACT.exportStartLoad('MV Godavari', makeMockEl('BUTTON'));
+  await feSandbox.ACT.exportAutoLoad('MV Godavari', makeMockEl('BUTTON'));
+  for (let w = 0; w < 25; w++) {
+    await new Promise(res => setTimeout(res, 350));
+    await feSandbox.refresh();
+    const gShip = feSandbox.D.ships.find(s => s.name === 'MV Godavari');
+    if (gShip && gShip.export_phase === 'ready_to_depart') break;
+  }
+  lastExportHtml = feSandbox.V.export();
+  assert.ok(lastExportHtml.includes('4 / 24'), 'MV Godavari must show Onboard 4 / 24');
+  assert.ok(lastExportHtml.includes('4/4 loaded'), 'Loading queue must show 4/4 loaded');
+
+  // Step 8: Depart MV Godavari with 4 containers -> KPI exportedContainers = 4, import counts unchanged
+  await feSandbox.ACT.dep('MV Godavari', makeMockEl('BUTTON'));
+  assert.equal(feSandbox.D.kpis.exportedContainers, 4, 'Exported containers KPI must show 4');
+  assert.deepEqual(feSandbox.D.kpis.pipelineCounts, importCountsBefore, 'Import pipeline counts must remain unchanged');
+  console.log('  PASS 11g. frontend Export handlers & MV Godavari E2E check');
 
   // 12. Reset and reseed
   r = await api('POST', '/api/admin/reset');

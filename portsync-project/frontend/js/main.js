@@ -297,6 +297,7 @@ function setLiveIndicator(isLive) {
 
 // SSE Connection & Auto-reconnect with Heartbeat & Instant Sync
 var lastServerPing = Date.now();
+var PENDING_TWIN_EVENTS = [];
 function setupSSE() {
   if (!window.EventSource) {
     setLiveIndicator(false);
@@ -330,6 +331,10 @@ function setupSSE() {
       try {
         var evData = JSON.parse(e.data);
         broadcastLocalSync(evData);
+        if (evData && evData.type) {
+          PENDING_TWIN_EVENTS.push(evData);
+          if (PENDING_TWIN_EVENTS.length > 50) PENDING_TWIN_EVENTS.shift();
+        }
       } catch(parseErr) {}
 
       clearTimeout(sseTimeout);
@@ -440,10 +445,11 @@ async function applyLiveUpdate() {
 
   if (r === "twin") {
     if (window.PORT_TWIN) {
+      var evBatch = PENDING_TWIN_EVENTS.splice(0, PENDING_TWIN_EVENTS.length);
       fetch('/api/twin')
         .then(function(res) { return res.json(); })
         .then(function(snap) {
-          if (window.PORT_TWIN) window.PORT_TWIN.handleLiveEvent(null, snap);
+          if (window.PORT_TWIN) window.PORT_TWIN.handleLiveEvent(evBatch.length ? evBatch : null, snap);
         })
         .catch(function() {});
       return;
@@ -686,6 +692,7 @@ document.addEventListener("click", function(e) {
 (async function init() {
   await refresh();
   render();
+  validateActionBindings(document);
   setupSSE();
   tick();
   setInterval(tick, 1000);

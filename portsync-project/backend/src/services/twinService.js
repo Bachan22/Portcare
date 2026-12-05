@@ -29,25 +29,34 @@ export const twinService = {
     // Map drivers to vehicles
     const driverMap = new Map(drivers.map(d => [d.id, d.name]));
 
-    // Map container counts to ships
+    // Map container counts to ships (import + onboard export counts)
     const shipContainers = {};
+    const shipExportContainers = {};
     for (const c of containers) {
+      if (c.direction === 'export') {
+        if (c.booked_vessel_id && c.export_stage === 'export_on_vessel') {
+          shipExportContainers[c.booked_vessel_id] = (shipExportContainers[c.booked_vessel_id] || 0) + 1;
+        }
+        continue;
+      }
       if (c.ship_id) {
         shipContainers[c.ship_id] = (shipContainers[c.ship_id] || 0) + 1;
       }
     }
 
-    // Map container counts to warehouses
+    // Map container counts to warehouses (exclude export_on_vessel & exported)
     const warehouseContainers = {};
     for (const c of containers) {
-      if (c.warehouse_id) {
+      if (c.warehouse_id && (c.direction !== 'export' || (c.export_stage !== 'export_on_vessel' && c.export_stage !== 'exported'))) {
         if (!warehouseContainers[c.warehouse_id]) warehouseContainers[c.warehouse_id] = [];
         warehouseContainers[c.warehouse_id].push({
           id: c.id,
           stage: c.stage,
           ship_id: c.ship_id,
           priority: c.priority,
-          cargo_type: c.cargo_type
+          cargo_type: c.cargo_type,
+          direction: c.direction || 'import',
+          export_stage: c.export_stage || null
         });
       }
     }
@@ -74,6 +83,8 @@ export const twinService = {
       eta: s.eta_min,
       eta_min: s.eta_min,
       container_count: shipContainers[s.name] || 0,
+      onboard_export_count: shipExportContainers[s.name] || 0,
+      export_phase: s.export_phase || 'none',
       docked_at: s.docked_at
     }));
 
@@ -208,7 +219,11 @@ export const twinService = {
       cargo_type: c.cargo_type,
       location: c.location,
       warehouse_id: c.warehouse_id,
-      dispatch_id: c.dispatch_id
+      dispatch_id: c.dispatch_id,
+      direction: c.direction || 'import',
+      export_stage: c.export_stage || null,
+      booked_vessel_id: c.booked_vessel_id || null,
+      destination_port: c.destination_port || null
     }));
 
     return {

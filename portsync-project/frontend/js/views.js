@@ -1209,7 +1209,7 @@ V.equipment = function() {
 // 5. ===== Yard & Cargo (Compact Stage Bar + Vessel-Grouped Table) =====
 V.yard = function() {
   var berths = D.berths || [];
-  var conts = D.conts || [];
+  var conts = (D.conts || []).filter(function(c) { return c.direction !== 'export'; });
   var stageLabels = ["Waiting", "Allocated", "At dock", "In transit", "Delivered"];
   var stageCounts = [0, 0, 0, 0, 0];
   conts.forEach(function(c) {
@@ -1259,7 +1259,7 @@ V.yard = function() {
 // Board render function for Yard & Cargo
 function board(q) {
   q = (q || "").toLowerCase();
-  var all = D.conts || [];
+  var all = (D.conts || []).filter(function(c) { return c.direction !== 'export'; });
   var L = all.filter(function(c) {
     var id = c.id || "";
     var bl = c.bl || c.bill_of_lading || "";
@@ -1318,7 +1318,7 @@ function board(q) {
               </div>
             ` : ''}
           </td>
-          <td><span class="badge-tag ${stCls}">${esc(stageName)}</span></td>
+          <td><span class="badge-tag ${stCls}">${esc(stageName)}</span> <span class="badge-tag">Import</span></td>
           <td class="num">${g.items.length} containers</td>
           <td>${esc((g.items[0] && g.items[0].cargo_type) || "General")}</td>
           <td>
@@ -1513,7 +1513,7 @@ V.dispatch = function() {
                   var sCls = (d.status === "En Route" || d.status === "Departed") ? "ok" : (d.status === "Delayed" ? "bd" : "wa");
                   return `<tr>
                     <td><b>#${esc(d.id)}</b></td>
-                    <td>${esc(d.destination)}</td>
+                    <td>${esc(d.destination)} <span class="badge-tag">Import</span></td>
                     <td>${d.container_count != null ? d.container_count : (d.n != null ? d.n : 0)}</td>
                     <td>${esc(d.departs_at || "18:00")}</td>
                     <td><span class="badge-tag ${sCls}">${esc(d.status)}</span></td>
@@ -1783,7 +1783,7 @@ V.insights = function() {
 V.driver = function() {
   var drivers = D.drivers || [];
   var trucks = D.vehicles || D.trucks || [];
-  var conts = D.conts || [];
+  var conts = (D.conts || []).filter(function(c) { return c.direction !== 'export'; });
 
   var activeDriverName = window.ACTIVE_DRIVER_NAME || (drivers[0] && drivers[0].name) || "Ravi Patil";
   var driver = drivers.find(function(d) { return d.name === activeDriverName || String(d.id) === String(activeDriverName); }) || drivers[0] || {

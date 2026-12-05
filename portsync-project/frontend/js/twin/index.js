@@ -51,7 +51,7 @@ export class PortSyncDigitalTwin {
       this.containers = new ContainerManager(this.engine.scene, this.assets, this);
 
       // 5. Fleets & Cranes
-      this.fleet = new ShipFleet(this.engine.scene, this.assets);
+      this.fleet = new ShipFleet(this.engine.scene, this.assets, this);
       this.cranes = new CraneFleet(this.engine.scene, this.assets, this);
       this.vehicles = new VehicleFleet(this.engine.scene, this.assets);
 

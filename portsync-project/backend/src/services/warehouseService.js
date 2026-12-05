@@ -19,7 +19,7 @@ function logAudit(db, actor, action, resource, details) {
 }
 
 function formatWarehouse(w, db) {
-  const containers = db.prepare('SELECT * FROM containers WHERE warehouse_id = ? AND stage < 4 ORDER BY created_at ASC').all(w.id);
+  const containers = db.prepare("SELECT * FROM containers WHERE warehouse_id = ? AND ((direction != 'export' AND stage < 4) OR (direction = 'export' AND (export_stage IS NULL OR export_stage NOT IN ('export_on_vessel', 'exported')))) ORDER BY created_at ASC").all(w.id);
   const cap = w.capacity_units || 50;
   const base = w.base_load_units || 0;
   const usedUnits = Math.min(cap, base + containers.length);
@@ -77,8 +77,8 @@ export const warehouseService = {
           moved += info.changes || 0;
         }
       } else {
-        // Move all discharged/quay containers (stage 1..2) without a warehouse into this block
-        const info = db.prepare('UPDATE containers SET warehouse_id = ?, stage = 2, location = ? WHERE warehouse_id IS NULL AND stage IN (1, 2)').run(w.id, w.name);
+        // Move all discharged/quay import containers (stage 1..2) without a warehouse into this block
+        const info = db.prepare("UPDATE containers SET warehouse_id = ?, stage = 2, location = ? WHERE warehouse_id IS NULL AND direction != 'export' AND stage IN (1, 2)").run(w.id, w.name);
         moved = info.changes || 0;
       }
       warehouseRepository.recomputeAllUtilizations(db);
@@ -146,7 +146,7 @@ export const warehouseService = {
         throw err;
       }
 
-      const blockConts = db.prepare('SELECT id FROM containers WHERE warehouse_id = ? AND stage < 3').all(w.id);
+      const blockConts = db.prepare("SELECT id FROM containers WHERE warehouse_id = ? AND direction != 'export' AND stage < 3").all(w.id);
       let targetIds = Array.isArray(containerIds) && containerIds.length ? containerIds : (dispatchAll ? blockConts.map(c => c.id) : []);
       let unitsDispatched = targetIds.length;
 

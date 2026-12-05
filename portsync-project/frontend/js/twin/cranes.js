@@ -24,6 +24,10 @@ export class CraneFleet {
 
     this.cranes = new Map(); // id -> craneObject
     this.extraCranesOffline = 0;
+    this.queuedExportIds = new Set();
+    this.exportBatchTotal = 0;
+    this.exportBatchCompleted = 0;
+    this.exportLoadingBadge = null;
 
     // Reusable math vectors to guarantee zero heap allocation in frame loop
     this.tempVec = new this.THREE.Vector3();
@@ -198,6 +202,123 @@ export class CraneFleet {
     }
   }
 
+  ensureExportLoadingBadge() {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+    if (!this.exportLoadingBadge) {
+      let badge = document.getElementById('twin-export-loading-badge');
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'twin-export-loading-badge';
+        badge.style.cssText = `
+          position: absolute; bottom: 48px; right: 16px; z-index: 25;
+          background: rgba(8, 24, 38, 0.92); border: 1px solid rgba(43, 212, 232, 0.45);
+          color: #2bd4e8; padding: 6px 12px; border-radius: 6px; font-size: 12px;
+          font-family: 'IBM Plex Sans', sans-serif; font-weight: 600; display: none;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.4); pointer-events: none;
+        `;
+        const container = document.getElementById('tw') || document.body;
+        container.appendChild(badge);
+      }
+      this.exportLoadingBadge = badge;
+    }
+    return this.exportLoadingBadge;
+  }
+
+  updateExportLoadingBadge() {
+    const badge = this.ensureExportLoadingBadge();
+    if (!badge) return;
+    if (this.exportBatchTotal > 0 && this.exportBatchCompleted < this.exportBatchTotal) {
+      const currentNum = Math.min(this.exportBatchTotal, this.exportBatchCompleted + 1);
+      badge.textContent = `Loading ${currentNum} / ${this.exportBatchTotal}`;
+      badge.style.display = 'block';
+    } else {
+      badge.style.display = 'none';
+      if (this.exportBatchTotal > 0 && this.exportBatchCompleted >= this.exportBatchTotal) {
+        this.exportBatchTotal = 0;
+        this.exportBatchCompleted = 0;
+      }
+    }
+  }
+
+  queueExportTransfer(event) {
+    if (!event || !event.containerId) return;
+    if (this.queuedExportIds.has(event.containerId)) return;
+
+    const berthId = event.berthId || 'B1';
+    const berthIdx = layout.berthIndexById(berthId);
+    let assignedCrane = null;
+    for (const cObj of this.cranes.values()) {
+      if (cObj.berthId === berthId || cObj.berthIndex === berthIdx) {
+        assignedCrane = cObj;
+        break;
+      }
+    }
+    if (!assignedCrane) return;
+
+    this.queuedExportIds.add(event.containerId);
+    assignedCrane.eventQueue.push({
+      ...event,
+      type: 'LOAD',
+      direction: 'export',
+      berthId,
+      truckDispatched: false
+    });
+    this.exportBatchTotal++;
+    this.updateExportLoadingBadge();
+  }
+
+  onShipDeparting(shipId, berthId, shipObj) {
+    const berthIdx = layout.berthIndexById(berthId || 'B1');
+    const pastGrabStates = new Set(['HOIST', 'TRAVERSE', 'LOWER_DROP', 'RELEASE']);
+
+    for (const cObj of this.cranes.values()) {
+      const sameBerth = (cObj.berthId === berthId || cObj.berthIndex === berthIdx);
+      const t = cObj.activeTransfer;
+      const matchesShip = t && (t.shipId === shipId || t.vesselId === shipId || sameBerth);
+
+      if (t && matchesShip) {
+        if (pastGrabStates.has(cObj.state)) {
+          if (t.type === 'LOAD' && this.app && this.app.containers) {
+            this.app.containers.completeExportLoad(t.containerId, shipObj);
+            this.exportBatchCompleted++;
+          } else if (this.app && this.app.containers) {
+            this.app.containers.setContainerCarried(t.containerId, false);
+          }
+        } else {
+          if (t.type === 'LOAD' && this.app && this.app.containers) {
+            this.app.containers.cancelExportLoad(t.containerId);
+            this.exportBatchCompleted++;
+          } else if (this.app && this.app.containers) {
+            this.app.containers.setContainerCarried(t.containerId, false);
+          }
+        }
+        this.queuedExportIds.delete(t.containerId);
+        if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+        cObj.activeTransfer = null;
+        cObj.state = 'IDLE';
+        cObj.stateTimer = 0;
+      }
+
+      if (cObj.eventQueue.length > 0) {
+        const remaining = [];
+        for (const q of cObj.eventQueue) {
+          const qMatch = (q.shipId === shipId || q.vesselId === shipId || sameBerth);
+          if (qMatch) {
+            this.queuedExportIds.delete(q.containerId);
+            if (q.type === 'LOAD' && this.app && this.app.containers) {
+              this.app.containers.cancelExportLoad(q.containerId);
+              this.exportBatchCompleted++;
+            }
+          } else {
+            remaining.push(q);
+          }
+        }
+        cObj.eventQueue = remaining;
+      }
+    }
+    this.updateExportLoadingBadge();
+  }
+
   async updateCranes(cranesData, berthsData, shipsData) {
     this.extraCranesOffline = (window.SC && window.SC.cd) ? parseInt(window.SC.cd, 10) : 0;
     const activeIds = new Set();
@@ -307,7 +428,11 @@ export class CraneFleet {
       const hasShip = cObj.hasActiveShip && (dockedShip !== null);
 
       if (isMaint) {
-        // Maintenance status: red beacon, boom raised up 45 deg, ZERO animation
+        // Maintenance status: red beacon, boom raised up 45 deg, ZERO animation; transfer waits
+        if (cObj.activeTransfer) {
+          cObj.eventQueue.unshift(cObj.activeTransfer);
+          cObj.activeTransfer = null;
+        }
         if (cObj.boomPivot) cObj.boomPivot.rotation.x = -Math.PI / 4.2;
         cObj.beacon.material = this.maintBeaconMat;
         cObj.beacon.visible = (Math.sin(timeSec * 8) > 0);
@@ -350,6 +475,15 @@ export class CraneFleet {
           const nextEvent = cObj.eventQueue[0];
           // For discharge: initiate transfer if truck is arrived or apron drop
           cObj.activeTransfer = cObj.eventQueue.shift();
+          if (cObj.activeTransfer.type === 'LOAD' && !cObj.activeTransfer.truckDispatched && fleet && fleet.dispatchExportTruck) {
+            cObj.activeTransfer.truckDispatched = true;
+            fleet.dispatchExportTruck(
+              cObj.activeTransfer.truckId,
+              cObj.berthId,
+              cObj.activeTransfer.containerId,
+              cObj.activeTransfer.containerData
+            );
+          }
           cObj.state = 'MOVE_TO_PICKUP';
           cObj.stateTimer = 0;
         }
@@ -479,6 +613,114 @@ export class CraneFleet {
               cObj.activeTransfer = null;
             }
           }
+        } else if (transfer.type === 'LOAD') {
+          // Export LOAD: Pickup = container on assigned truck bed at quay stop; Drop = ship slot
+          const exportTruck = (fleet && fleet.getExportTruckAtQuayStop)
+            ? fleet.getExportTruckAtQuayStop(cObj.berthId, transfer.containerId)
+            : truckAtQuayStop;
+          const pickupX = exportTruck ? exportTruck.group.position.x : berthCenterX;
+          const pickupZ = exportTruck ? exportTruck.group.position.z : QUAY_ROAD_Z;
+
+          this.computeSlotWorldPosition(dockedShip, transfer.slotIndex, this.slotWorldPos);
+
+          if (cObj.state === 'MOVE_TO_PICKUP') {
+            targetX = pickupX;
+            targetZ = pickupZ;
+            targetY = travelHeight;
+
+            const dx = Math.abs(cObj.currentGantryX - targetX);
+            const dz = Math.abs(cObj.currentTrolleyWorldZ - targetZ);
+            if (dx < 0.25 && dz < 0.25 && exportTruck) {
+              cObj.state = 'LOWER';
+              cObj.stateTimer = 0;
+            }
+          } else if (cObj.state === 'LOWER') {
+            targetX = pickupX;
+            targetZ = pickupZ;
+            targetY = 3.2;
+
+            if (Math.abs(cObj.currentSpreaderWorldY - targetY) < 0.20) {
+              cObj.state = 'GRAB';
+              cObj.stateTimer = 0;
+            }
+          } else if (cObj.state === 'GRAB') {
+            targetX = pickupX;
+            targetZ = pickupZ;
+            targetY = 3.2;
+            cObj.stateTimer += dt;
+
+            if (cObj.stateTimer >= 0.35) {
+              if (fleet && fleet.onExportTruckGrabbed && exportTruck) {
+                fleet.onExportTruckGrabbed(exportTruck);
+              } else if (exportTruck && exportTruck.bedContainer) {
+                exportTruck.bedContainer.visible = false;
+              }
+              if (cObj.spreaderContainer) {
+                cObj.spreaderContainer.visible = true;
+                if (this.app && this.app.containers) {
+                  const col = this.app.containers.getContainerColor(transfer.containerData || { stage: 0 });
+                  cObj.spreaderContainer.material.color.copy(col);
+                }
+              }
+              cObj.state = 'HOIST';
+              cObj.stateTimer = 0;
+            }
+          } else if (cObj.state === 'HOIST') {
+            targetX = pickupX;
+            targetZ = pickupZ;
+            targetY = travelHeight;
+
+            if (Math.abs(cObj.currentSpreaderWorldY - travelHeight) < 0.25) {
+              cObj.state = 'TRAVERSE';
+              cObj.stateTimer = 0;
+            }
+          } else if (cObj.state === 'TRAVERSE') {
+            targetX = this.slotWorldPos.x;
+            targetZ = this.slotWorldPos.z;
+            targetY = travelHeight;
+
+            const dx = Math.abs(cObj.currentGantryX - targetX);
+            const dz = Math.abs(cObj.currentTrolleyWorldZ - targetZ);
+            if (dx < 0.25 && dz < 0.25) {
+              cObj.state = 'LOWER_DROP';
+              cObj.stateTimer = 0;
+            }
+          } else if (cObj.state === 'LOWER_DROP') {
+            targetX = this.slotWorldPos.x;
+            targetZ = this.slotWorldPos.z;
+            targetY = this.slotWorldPos.y + 1.30;
+
+            if (Math.abs(cObj.currentSpreaderWorldY - targetY) < 0.20) {
+              cObj.state = 'RELEASE';
+              cObj.stateTimer = 0;
+            }
+          } else if (cObj.state === 'RELEASE') {
+            targetX = this.slotWorldPos.x;
+            targetZ = this.slotWorldPos.z;
+            targetY = this.slotWorldPos.y + 1.30;
+            cObj.stateTimer += dt;
+
+            if (cObj.stateTimer >= 0.35) {
+              if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+              this.queuedExportIds.delete(transfer.containerId);
+              if (this.app && this.app.containers) {
+                this.app.containers.completeExportLoad(transfer.containerId);
+              }
+              this.exportBatchCompleted++;
+              this.updateExportLoadingBadge();
+              cObj.state = 'HOIST_EMPTY';
+              cObj.stateTimer = 0;
+            }
+          } else if (cObj.state === 'HOIST_EMPTY') {
+            targetX = berthCenterX;
+            targetZ = QUAY_ROAD_Z;
+            targetY = 20.0;
+
+            if (Math.abs(cObj.currentSpreaderWorldY - 20.0) < 0.3) {
+              cObj.state = 'IDLE';
+              cObj.activeTransfer = null;
+            }
+          }
         }
 
         // Clamp gantry X travel to berth's rail segment
@@ -538,5 +780,8 @@ export class CraneFleet {
 
   dispose() {
     this.scene.remove(this.group);
+    if (this.exportLoadingBadge && this.exportLoadingBadge.parentNode) {
+      this.exportLoadingBadge.parentNode.removeChild(this.exportLoadingBadge);
+    }
   }
 }

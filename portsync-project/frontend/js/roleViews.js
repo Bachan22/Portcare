@@ -71,7 +71,7 @@ V.admin = function () {
   var drivers = D.drivers || [];
   var availDrivers = drivers.filter(function (d) { return (d.duty || d.status) === "Available"; });
 
-  var conts = D.conts || [];
+  var conts = (D.conts || []).filter(function (c) { return c.direction !== "export"; });
   var transitConts = conts.filter(function (c) { return c.stage === 1 || c.stage === 2; });
   var wh = whStats.list;
   var yardUtilPct = whStats.avgUtilizationPct;
@@ -929,7 +929,7 @@ V.fleetManager = function () {
 V.warehouseManager = function () {
   var whStats = Selectors.getWarehouseStats();
   var wh = whStats.list;
-  var conts = D.conts || [];
+  var conts = (D.conts || []).filter(function (c) { return c.direction !== "export"; });
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">

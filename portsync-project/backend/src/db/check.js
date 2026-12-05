@@ -52,12 +52,12 @@ export function runChecks(db = getDatabase()) {
   const badWh = db.prepare('SELECT name, utilization_pct FROM warehouses WHERE utilization_pct < 0 OR utilization_pct > 100').all();
   check('4. Warehouse utilization between 0 and 100', badWh.length === 0, badWh.length ? JSON.stringify(badWh) : '');
 
-  // 5. Every container's stage is consistent with its ship (Waiting queue stage 0 never belongs to a Docked ship with live allocation)
+  // 5. Every import container's stage is consistent with its ship (Waiting queue stage 0 never belongs to a Docked ship with live allocation)
   const badConts = db.prepare(`
     SELECT c.id, c.ship_id FROM containers c
     JOIN ships s ON c.ship_id = s.name
     JOIN allocations a ON a.ship_id = s.name AND a.released_at IS NULL
-    WHERE s.status = 'Docked' AND c.stage = 0
+    WHERE s.status = 'Docked' AND c.stage = 0 AND c.direction = 'import'
   `).all();
   check('5. Container stages consistent with allocated ships', badConts.length === 0, badConts.length ? `Found ${badConts.length} stage-0 containers on docked ship` : '');
 
@@ -83,6 +83,22 @@ export function runChecks(db = getDatabase()) {
     kpi1.idleCranes.count === kpi2.idleCranes.count &&
     JSON.stringify(kpi1.pipelineCounts) === JSON.stringify(kpi2.pipelineCounts);
   check('7. Derived KPIs deterministic and consistent', inv7);
+
+  // 8. Warehouse utilization matches used_units (including active export cargo in block, excluding exported) and no export container in import dispatches
+  const whRows = db.prepare('SELECT * FROM warehouses').all();
+  const whCountStmt = db.prepare("SELECT COUNT(*) as cnt FROM containers WHERE warehouse_id = ? AND ((direction != 'export' AND stage < 4) OR (direction = 'export' AND (export_stage IS NULL OR export_stage NOT IN ('export_on_vessel', 'exported'))))");
+  const badWhSync = [];
+  for (const w of whRows) {
+    const cap = w.capacity_units || 50;
+    const base = w.base_load_units || 0;
+    const assigned = whCountStmt.get(w.id).cnt || 0;
+    const expectedPct = Math.min(100, Math.max(0, Math.round(((base + assigned) / cap) * 100)));
+    if (w.utilization_pct !== expectedPct) {
+      badWhSync.push(`${w.name}: stored=${w.utilization_pct}% vs expected=${expectedPct}%`);
+    }
+  }
+  const leakedExports = db.prepare("SELECT COUNT(*) as cnt FROM containers WHERE direction = 'export' AND dispatch_id IS NOT NULL").get().cnt;
+  check('8. Warehouse units consistent & export isolated from import dispatches', badWhSync.length === 0 && leakedExports === 0, badWhSync.join('; ') || (leakedExports ? `${leakedExports} export containers in import dispatch` : ''));
 
   return results;
 }

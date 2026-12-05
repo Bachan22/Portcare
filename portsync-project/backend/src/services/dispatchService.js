@@ -33,10 +33,12 @@ export const dispatchService = {
       }, db);
 
       if (linkedIds.length > 0) {
-        const stmt = db.prepare('UPDATE containers SET dispatch_id = ? WHERE id = ?');
+        const stmt = db.prepare("UPDATE containers SET dispatch_id = ? WHERE id = ? AND direction != 'export'");
         for (const cid of linkedIds) {
           stmt.run(nextId, cid);
         }
+        const actualCount = db.prepare('SELECT COUNT(*) as cnt FROM containers WHERE dispatch_id = ?').get(nextId).cnt;
+        dispatchRepository.update(nextId, { container_count: actualCount }, db);
       }
 
       return created;

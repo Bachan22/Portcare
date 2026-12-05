@@ -43,24 +43,33 @@ router.get('/state', (req, res, next) => {
     };
 
     // Map to preserve both structured and frontend-expected shorthand keys
-    const ships = rawShips.map(s => ({
-      id: s.id,
-      name: s.name,
-      n: s.name,
-      priority: s.priority,
-      pr: s.priority,
-      cargo_type: s.cargo_type,
-      type: s.cargo_type,
-      eta_min: s.eta_min,
-      eta: s.eta_min,
-      status: s.status,
-      st: s.status,
-      berth_id: s.berth_id,
-      b: s.berth_id || '-',
-      arrived_at: s.arrived_at,
-      docked_at: s.docked_at,
-      departed_at: s.departed_at
-    }));
+    const ships = rawShips.map(s => {
+      let effPhase = s.export_phase || 'none';
+      if (effPhase === 'none' && s.status === 'Docked') {
+        const onboardImp = rawConts.filter(c => c.ship_id === s.name && c.direction !== 'export' && c.stage === 0).length;
+        if (onboardImp === 0) effPhase = 'discharged';
+      }
+      return {
+        id: s.id,
+        name: s.name,
+        n: s.name,
+        priority: s.priority,
+        pr: s.priority,
+        cargo_type: s.cargo_type,
+        type: s.cargo_type,
+        eta_min: s.eta_min,
+        eta: s.eta_min,
+        status: s.status,
+        st: s.status,
+        berth_id: s.berth_id,
+        b: s.berth_id || '-',
+        export_phase: effPhase,
+        capacity_teu: s.capacity_teu || 24,
+        arrived_at: s.arrived_at,
+        docked_at: s.docked_at,
+        departed_at: s.departed_at
+      };
+    });
 
     const conts = rawConts.map(c => ({
       id: c.id,
@@ -79,7 +88,12 @@ router.get('/state', (req, res, next) => {
       cargo_type: c.cargo_type,
       c: c.cargo_type,
       warehouse_id: c.warehouse_id,
-      dispatch_id: c.dispatch_id
+      dispatch_id: c.dispatch_id,
+      direction: c.direction || 'import',
+      origin: c.origin || null,
+      destination_port: c.destination_port || null,
+      booked_vessel_id: c.booked_vessel_id || null,
+      export_stage: c.export_stage || null
     }));
 
     const berths = rawBerths.map(b => {
@@ -135,7 +149,7 @@ router.get('/state', (req, res, next) => {
     }));
 
     const wh = rawWh.map(w => {
-      const assigned = conts.filter(c => c.warehouse_id === w.id && c.stage < 4).length;
+      const assigned = conts.filter(c => c.warehouse_id === w.id && ((c.direction !== 'export' && c.stage < 4) || (c.direction === 'export' && c.export_stage !== 'export_on_vessel' && c.export_stage !== 'exported'))).length;
       const cap = w.capacity_units || 50;
       const base = w.base_load_units || 0;
       const used = Math.min(cap, base + assigned);

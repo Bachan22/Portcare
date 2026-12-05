@@ -69,8 +69,12 @@ router.post('/ships/:id/arrive', (req, res, next) => {
 router.post('/ships/depart', (req, res, next) => {
   try {
     const name = req.body.name || req.body.id || req.body.shipId;
-    const updated = shipService.departShip(name, req.user);
-    res.json({ message: `${updated.name} departed`, ship: updated });
+    const confirm = req.body && req.body.confirm === true;
+    const result = shipService.departShip(name, req.user, confirm);
+    if (result && result.needsConfirm) {
+      return res.json(result);
+    }
+    res.json({ message: `${result.name} departed`, ship: result });
   } catch (err) {
     next(err);
   }
@@ -78,8 +82,12 @@ router.post('/ships/depart', (req, res, next) => {
 
 router.post('/ships/:id/depart', (req, res, next) => {
   try {
-    const updated = shipService.departShip(req.params.id, req.user);
-    res.json({ message: `${updated.name} departed`, ship: updated });
+    const confirm = (req.body && req.body.confirm === false) ? false : true;
+    const result = shipService.departShip(req.params.id, req.user, confirm);
+    if (result && result.needsConfirm) {
+      return res.json(result);
+    }
+    res.json({ message: `${result.name} departed`, ship: result });
   } catch (err) {
     next(err);
   }

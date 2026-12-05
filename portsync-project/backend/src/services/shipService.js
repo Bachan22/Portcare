@@ -95,7 +95,7 @@ export const shipService = {
     return updated;
   },
 
-  departShip(shipId, actor = null) {
+  departShip(shipId, actor = null, confirm = true) {
     const db = getDatabase();
 
     const execute = db.transaction(() => {
@@ -109,6 +109,19 @@ export const shipService = {
         const err = new Error(`Ship ${ship.name} is not docked (current status: ${ship.status}).`);
         err.status = 400;
         throw err;
+      }
+
+      // Check export loading state
+      const pendingExport = db.prepare("SELECT COUNT(*) as cnt FROM containers WHERE booked_vessel_id = ? AND direction = 'export' AND export_stage IN ('export_in_yard', 'export_at_dock')").get(ship.name).cnt;
+      if (pendingExport > 0) {
+        const err = new Error(`Finish or cancel export loading (${pendingExport} container(s) still queued) before departing.`);
+        err.status = 400;
+        throw err;
+      }
+
+      const onboardExport = db.prepare("SELECT COUNT(*) as cnt FROM containers WHERE booked_vessel_id = ? AND direction = 'export' AND export_stage = 'export_on_vessel'").get(ship.name).cnt;
+      if (onboardExport === 0 && !confirm) {
+        return { needsConfirm: true, message: 'This ship will leave empty' };
       }
 
       const now = new Date().toISOString();
@@ -140,13 +153,19 @@ export const shipService = {
       // Dismiss any active alerts mentioning this departed vessel
       db.prepare('UPDATE alerts SET dismissed = 1 WHERE dismissed = 0 AND message LIKE ?').run(`%${ship.name}%`);
 
-      // Clear any remaining onboard containers (stage 0) into Yard flow
-      db.prepare("UPDATE containers SET stage = 2, location = 'Yard' WHERE ship_id = ? AND stage = 0").run(ship.name);
+      // Clear any remaining onboard IMPORT containers (stage 0) into Yard flow (never touch export containers)
+      db.prepare("UPDATE containers SET stage = 2, location = 'Yard' WHERE ship_id = ? AND direction != 'export' AND stage = 0").run(ship.name);
+
+      // Mark onboard EXPORT containers as exported
+      if (onboardExport > 0) {
+        db.prepare("UPDATE containers SET export_stage = 'exported', location = 'Exported' WHERE booked_vessel_id = ? AND direction = 'export' AND export_stage = 'export_on_vessel'").run(ship.name);
+      }
 
       // Mark ship departed
       const departed = shipRepository.update(ship.name, {
         status: 'Departed',
         berth_id: null,
+        export_phase: 'none',
         departed_at: now
       }, db);
 
@@ -159,16 +178,17 @@ export const shipService = {
         actor?.username || 'operator',
         actor?.role || 'admin',
         departed.name,
-        `Vessel ${departed.name} departed from berth ${prevBerth || 'N/A'}; berth and allocated resources released`,
+        `Vessel ${departed.name} departed from berth ${prevBerth || 'N/A'} (${onboardExport} export container(s) onboard); berth and allocated resources released`,
         now
       );
 
       return departed;
     });
 
-    const departed = execute();
-    publish({ type: 'SHIP_DEPARTED', entity: 'ship', id: departed.name });
-    return departed;
+    const result = execute();
+    if (result && result.needsConfirm) return result;
+    publish({ type: 'SHIP_DEPARTED', entity: 'ship', id: result.name });
+    return result;
   },
 
   recycleShip(shipName, actor = null) {
@@ -184,8 +204,8 @@ export const shipService = {
       const priority = prios[Math.floor(Math.random() * prios.length)];
       const containerCount = 4 + Math.floor(Math.random() * 5);
 
-      // Clear previous voyage containers that aren't delivered/in-transit
-      db.prepare('DELETE FROM containers WHERE ship_id = ? AND stage < 3').run(ship.name);
+      // Clear previous voyage import containers that aren't delivered/in-transit (leave exported history intact)
+      db.prepare("DELETE FROM containers WHERE ship_id = ? AND direction != 'export' AND stage < 3").run(ship.name);
 
       const updated = shipRepository.update(ship.name, {
         status: 'Approaching',
@@ -193,6 +213,7 @@ export const shipService = {
         cargo_type: cargoType,
         eta_min: etaMin,
         berth_id: null,
+        export_phase: 'none',
         arrived_at: null,
         docked_at: null,
         departed_at: null

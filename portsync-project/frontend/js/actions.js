@@ -3,11 +3,14 @@ var ACT = {};
 
 // Button pending state helper
 async function withButtonLock(btn, asyncFn) {
+  var origHtml = null;
   if (btn) {
     if (btn.disabled || btn.classList.contains("btn-pending")) return;
+    origHtml = btn.innerHTML;
     btn.disabled = true;
     btn.setAttribute("aria-busy", "true");
     btn.classList.add("btn-pending");
+    btn.innerHTML = '<span style="display:inline-block;width:11px;height:11px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-1px;margin-right:4px"></span>...';
   }
   try {
     var result = await asyncFn();
@@ -20,6 +23,7 @@ async function withButtonLock(btn, asyncFn) {
       btn.disabled = false;
       btn.removeAttribute("aria-busy");
       btn.classList.remove("btn-pending");
+      if (origHtml !== null) btn.innerHTML = origHtml;
     }
   }
 }
@@ -475,6 +479,13 @@ ACT.dep = async function(name, btn) {
   await withButtonLock(btn, async function() {
     var res = await api.post("/api/ships/depart", { name: name }, "Departure failed");
     if (!res.ok) return;
+    if (res.data && res.data.needsConfirm) {
+      if (!confirm((res.data.message || "This ship will leave empty") + ". Depart anyway?")) {
+        return;
+      }
+      var res2 = await api.post("/api/ships/depart", { name: name, confirm: true }, "Departure failed");
+      if (!res2.ok) return;
+    }
     toast(name + " departed harbor. Berth and resources released.");
     await refreshAndSync();
   });
