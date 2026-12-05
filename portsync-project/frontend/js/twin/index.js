@@ -18,13 +18,30 @@ import { TwinScenario } from './scenario.js';
 import { TwinUI } from './ui.js';
 import { modelLibrary } from './modelLibrary.js';
 
+let currentTwinInstance = null;
+let currentMountToken = 0;
+
 export class PortSyncDigitalTwin {
-  constructor(containerEl) {
+  constructor(containerEl, mountToken) {
     this.container = containerEl;
+    this.mountToken = mountToken || ++currentMountToken;
     this.isDisposed = false;
+    this.isReady = false;
     this.timeSec = 0;
+    this.subsystemErrors = Object.create(null);
+    this.subsystemLogAt = Object.create(null);
+    this.disabledSubsystems = new Set();
+    this.frameTaskQueue = [];
+    this.frameWatchdogTimer = null;
+    this.watchdogRestartAttempted = false;
+    this.partialModeBanner = null;
+    this.reconnectingBanner = null;
 
     this.init();
+  }
+
+  isStale() {
+    return this.isDisposed || this.mountToken !== currentMountToken;
   }
 
   async init() {
@@ -65,13 +82,22 @@ export class PortSyncDigitalTwin {
       // 7. Orchestrator
       this.orchestrator = new TwinOrchestrator(this);
 
-      // 8. Initial Data Fetch & Snap
-      await this.loadInitialState();
+      // Register singleton reference immediately so rapid tab switches & live events see this instance
+      currentTwinInstance = this;
+      window.PORT_TWIN = this;
+
+      if (this.isStale()) {
+        this.dispose();
+        return;
+      }
+
+      this.startFrameWatchdog();
+
+      // 8. Non-blocking Initial Data Fetch & Reconcile
+      this.loadInitialState();
 
       // Cinematic fly-in (if motion preferred)
       this.playOpeningFlyIn();
-
-      window.PORT_TWIN = this;
     } catch (err) {
       console.error('PortSync 3D Digital Twin initialization failed:', err);
       this.renderFallbackCard(err.message);
@@ -81,25 +107,123 @@ export class PortSyncDigitalTwin {
   async loadInitialState() {
     try {
       const res = await fetch('/api/twin');
+      if (this.isStale()) return;
       if (res.ok) {
         const snap = await res.json();
-        if (typeof window !== 'undefined') window.TWIN_LAST_SYNC_MS = Date.now();
-        this.orchestrator.reconcileSnapshot(snap);
+        if (this.isStale()) return;
+        if (typeof window !== 'undefined') {
+          window.TWIN_LAST_SYNC_MS = Date.now();
+          window.TWIN_SYNCING = false;
+          if (typeof window.updateTwinHeaderChips === 'function') window.updateTwinHeaderChips(snap);
+          if (typeof window.updateTwinLiveSyncBadge === 'function') window.updateTwinLiveSyncBadge();
+        }
+        await this.orchestrator.reconcileSnapshot(snap);
+        if (this.isStale()) return;
+        this.isReady = true;
       }
     } catch (e) {
       console.warn('Initial twin snapshot fetch failed:', e);
     }
   }
 
+  enqueueFrameTask(fn) {
+    if (typeof fn === 'function' && !this.isDisposed) {
+      this.frameTaskQueue.push(fn);
+    }
+  }
+
+  runSubsystem(name, fn) {
+    if (this.disabledSubsystems.has(name)) return;
+    try {
+      fn();
+      this.subsystemErrors[name] = 0;
+    } catch (err) {
+      const now = performance.now();
+      const last = this.subsystemLogAt[name] || 0;
+      if (last === 0 || (now - last) >= 5000) {
+        this.subsystemLogAt[name] = now;
+        console.error(`[TwinSubsystem:${name}]`, err);
+      }
+      this.subsystemErrors[name] = (this.subsystemErrors[name] || 0) + 1;
+      if (this.subsystemErrors[name] >= 30) {
+        this.disabledSubsystems.add(name);
+        console.warn(`[TwinSubsystem:${name}] Disabled after 30 consecutive frame errors.`);
+        this.showPartialModeBanner();
+      }
+    }
+  }
+
+  showPartialModeBanner() {
+    if (typeof document === 'undefined' || !this.container) return;
+    if (!this.partialModeBanner) {
+      const el = document.createElement('div');
+      el.id = 'twin-partial-mode-banner';
+      el.textContent = '3D partial mode';
+      el.style.cssText = 'position:absolute;top:56px;right:16px;z-index:26;background:rgba(120,53,15,0.9);border:1px solid #f59e0b;color:#fde68a;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;pointer-events:none;';
+      this.container.appendChild(el);
+      this.partialModeBanner = el;
+    }
+  }
+
+  setReconnectingBanner(visible) {
+    if (typeof document === 'undefined' || !this.container) return;
+    if (visible) {
+      if (!this.reconnectingBanner) {
+        const el = document.createElement('div');
+        el.id = 'twin-reconnecting-banner';
+        el.textContent = 'Reconnecting 3D view';
+        el.style.cssText = 'position:absolute;top:56px;left:16px;z-index:26;background:rgba(15,23,42,0.92);border:1px solid #38bdf8;color:#bae6fd;padding:5px 12px;border-radius:6px;font-size:11.5px;font-weight:600;pointer-events:none;';
+        this.container.appendChild(el);
+        this.reconnectingBanner = el;
+      }
+      this.reconnectingBanner.style.display = 'block';
+    } else if (this.reconnectingBanner) {
+      this.reconnectingBanner.style.display = 'none';
+    }
+  }
+
+  startFrameWatchdog() {
+    if (this.frameWatchdogTimer) clearInterval(this.frameWatchdogTimer);
+    this.frameWatchdogTimer = setInterval(() => {
+      if (this.isStale() || !this.engine || this.engine.isDisposed) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const stallMs = performance.now() - (this.engine.lastCompletedFrameAt || 0);
+      if (stallMs > 4000 && this.watchdogRestartAttempted) {
+        console.warn('[Twin Watchdog] Render loop still stalled; recreating engine from fresh snapshot.');
+        this.setReconnectingBanner(true);
+        const container = this.container;
+        startDigitalTwin(container);
+      } else if (stallMs > 2000 && !this.watchdogRestartAttempted) {
+        console.warn(`[Twin Watchdog] No animation frame for ${Math.round(stallMs)}ms; restarting render loop.`);
+        this.watchdogRestartAttempted = true;
+        this.setReconnectingBanner(true);
+        this.engine.restartLoop();
+      } else if (stallMs <= 1000) {
+        this.watchdogRestartAttempted = false;
+        this.setReconnectingBanner(false);
+      }
+    }, 1000);
+  }
+
   onFrameUpdate(dt, now, realTimeSec) {
+    if (this.isStale()) return;
     this.timeSec += dt;
     const waveTime = (realTimeSec !== undefined) ? realTimeSec : this.timeSec;
 
-    if (this.water) this.water.update(waveTime);
-    if (this.fleet) this.fleet.update(dt, waveTime);
-    if (this.cranes) this.cranes.update(dt, this.timeSec, this.vehicles);
-    if (this.vehicles) this.vehicles.update(dt, this.timeSec);
-    if (this.ui) this.ui.updateMonsoon(dt);
+    this.runSubsystem('water', () => { if (this.water) this.water.update(waveTime); });
+    this.runSubsystem('fleet', () => { if (this.fleet) this.fleet.update(dt, waveTime); });
+    this.runSubsystem('cranes', () => { if (this.cranes) this.cranes.update(dt, this.timeSec, this.vehicles); });
+    this.runSubsystem('vehicles', () => { if (this.vehicles) this.vehicles.update(dt, this.timeSec); });
+    this.runSubsystem('ui', () => { if (this.ui) this.ui.updateMonsoon(dt); });
+
+    // Spread deferred setup/reconciliation tasks within a 6 ms per-frame budget
+    if (this.frameTaskQueue.length > 0) {
+      const budgetStart = performance.now();
+      while (this.frameTaskQueue.length > 0 && (performance.now() - budgetStart) < 6.0) {
+        const task = this.frameTaskQueue.shift();
+        this.runSubsystem('orchestrator', task);
+      }
+    }
   }
 
   playOpeningFlyIn() {
@@ -126,14 +250,16 @@ export class PortSyncDigitalTwin {
   }
 
   handleLiveEvent(event, snapshot) {
+    if (this.isStale() || !this.isReady) return;
     if (this.orchestrator) {
       this.orchestrator.handleEvent(event, snapshot);
     }
   }
 
   reconcileSnapshot(snapshot) {
+    if (this.isStale()) return;
     if (this.orchestrator) {
-      this.orchestrator.reconcileSnapshot(snapshot);
+      return this.orchestrator.reconcileSnapshot(snapshot);
     }
   }
 
@@ -164,6 +290,18 @@ export class PortSyncDigitalTwin {
 
   dispose() {
     this.isDisposed = true;
+    this.isReady = false;
+    this.frameTaskQueue = [];
+    if (this.frameWatchdogTimer) {
+      clearInterval(this.frameWatchdogTimer);
+      this.frameWatchdogTimer = null;
+    }
+    if (this.partialModeBanner && this.partialModeBanner.parentNode) {
+      this.partialModeBanner.parentNode.removeChild(this.partialModeBanner);
+    }
+    if (this.reconnectingBanner && this.reconnectingBanner.parentNode) {
+      this.reconnectingBanner.parentNode.removeChild(this.reconnectingBanner);
+    }
     if (this.orchestrator) this.orchestrator.dispose();
     if (this.picking) this.picking.dispose();
     if (this.inspector) this.inspector.dispose();
@@ -179,15 +317,25 @@ export class PortSyncDigitalTwin {
     if (modelLibrary) modelLibrary.dispose();
     if (this.engine) this.engine.dispose();
 
-    window.PORT_TWIN = null;
+    if (currentTwinInstance === this) currentTwinInstance = null;
+    if (typeof window !== 'undefined' && window.PORT_TWIN === this) window.PORT_TWIN = null;
   }
 }
 
 export function startDigitalTwin(containerEl) {
-  if (window.PORT_TWIN) {
-    window.PORT_TWIN.dispose();
+  const token = ++currentMountToken;
+  if (currentTwinInstance) {
+    currentTwinInstance.dispose();
+    currentTwinInstance = null;
   }
-  return new PortSyncDigitalTwin(containerEl);
+  if (typeof window !== 'undefined' && window.PORT_TWIN) {
+    window.PORT_TWIN.dispose();
+    window.PORT_TWIN = null;
+  }
+  const twin = new PortSyncDigitalTwin(containerEl, token);
+  currentTwinInstance = twin;
+  if (typeof window !== 'undefined') window.PORT_TWIN = twin;
+  return twin;
 }
 
 export function stopDigitalTwin() {

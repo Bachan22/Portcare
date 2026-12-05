@@ -84,12 +84,15 @@ export class TwinOrchestrator {
     }
 
     // 4. Update fleet, cranes, vehicles, containers, yard
+    if (this.app.isStale && this.app.isStale()) return;
     if (this.app.fleet) {
       await this.app.fleet.updateFleet(shipsList, berths, vm);
+      if (this.app.isStale && this.app.isStale()) return;
     }
     if (this.app.cranes && snapshot.cranes) {
       this.app.cranes.lastSnapshot = snapshot;
       await this.app.cranes.updateCranes(snapshot.cranes, berths, shipsList);
+      if (this.app.isStale && this.app.isStale()) return;
       if (this.app.cranes.updateLoadingBadge) {
         this.app.cranes.updateLoadingBadge(vm);
       }
@@ -97,6 +100,7 @@ export class TwinOrchestrator {
     if (this.app.vehicles) {
       const vList = snapshot.vehicles || snapshot.trucks || [];
       await this.app.vehicles.updateVehicles(vList, snapshot.dispatches, snapshot.allocations);
+      if (this.app.isStale && this.app.isStale()) return;
     }
     if (this.app.yard && snapshot.warehouses) {
       this.app.yard.updateWarehouses(snapshot.warehouses, 0);
@@ -130,8 +134,13 @@ export class TwinOrchestrator {
   // Handle live incoming server events from SSE stream
   handleEvent(event, latestSnapshot) {
     if (!latestSnapshot) return;
+    if (this.app && this.app.isStale && this.app.isStale()) return;
 
     const events = Array.isArray(event) ? event : (event ? [event] : []);
+    if (events.length > 50) {
+      this.reconcileSnapshot(latestSnapshot);
+      return;
+    }
     for (const ev of events) {
       if (!ev || !ev.type) continue;
       if (ev.type === 'EXPORT_CONTAINER_LOADED' && ev.containerId) {

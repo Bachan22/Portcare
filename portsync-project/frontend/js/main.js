@@ -298,12 +298,22 @@ function setLiveIndicator(isLive) {
 // SSE Connection & Auto-reconnect with Heartbeat & Instant Sync
 var lastServerPing = Date.now();
 window.TWIN_LAST_SYNC_MS = Date.now();
+window.TWIN_SYNCING = false;
 var PENDING_TWIN_EVENTS = [];
+var MISSED_TWIN_EVENTS = 0;
+var PENDING_TWIN_RECONCILE = false;
 var twinSyncTimer = null;
+var twinMountToken = 0;
 
 function updateTwinLiveSyncBadge() {
   var badge = document.getElementById("twin-live-sync-badge");
-  if (!badge || typeof getLiveSyncStatus !== "function") return;
+  if (!badge) return;
+  if (window.TWIN_SYNCING) {
+    badge.className = "badge-tag live";
+    badge.textContent = "Syncing...";
+    return;
+  }
+  if (typeof getLiveSyncStatus !== "function") return;
   var st = getLiveSyncStatus(window.TWIN_LAST_SYNC_MS || 0, Date.now());
   badge.className = st.cls;
   badge.textContent = st.label;
@@ -395,8 +405,15 @@ function setupSSE() {
         var evData = JSON.parse(e.data);
         broadcastLocalSync(evData);
         if (evData && evData.type) {
-          PENDING_TWIN_EVENTS.push(evData);
-          if (PENDING_TWIN_EVENTS.length > 50) PENDING_TWIN_EVENTS.shift();
+          if (getActiveRoute() === "twin" && window.PORT_TWIN && window.PORT_TWIN.isReady) {
+            PENDING_TWIN_EVENTS.push(evData);
+            if (PENDING_TWIN_EVENTS.length > 50) {
+              PENDING_TWIN_EVENTS.length = 0;
+              PENDING_TWIN_RECONCILE = true;
+            }
+          } else {
+            MISSED_TWIN_EVENTS++;
+          }
         }
       } catch(parseErr) {}
 
@@ -508,15 +525,24 @@ async function applyLiveUpdate() {
 
   if (r === "twin") {
     if (window.PORT_TWIN) {
-      var evBatch = PENDING_TWIN_EVENTS.splice(0, PENDING_TWIN_EVENTS.length);
+      var shouldReconcile = PENDING_TWIN_RECONCILE;
+      PENDING_TWIN_RECONCILE = false;
+      var evBatch = shouldReconcile ? [] : PENDING_TWIN_EVENTS.splice(0, PENDING_TWIN_EVENTS.length);
       fetch('/api/twin')
         .then(function(res) { return res.ok ? res.json() : null; })
         .then(function(snap) {
           if (!snap) return;
           window.TWIN_LAST_SYNC_MS = Date.now();
+          window.TWIN_SYNCING = false;
           updateTwinHeaderChips(snap);
           updateTwinLiveSyncBadge();
-          if (window.PORT_TWIN) window.PORT_TWIN.handleLiveEvent(evBatch.length ? evBatch : null, snap);
+          if (window.PORT_TWIN) {
+            if (shouldReconcile && window.PORT_TWIN.reconcileSnapshot) {
+              window.PORT_TWIN.reconcileSnapshot(snap);
+            } else {
+              window.PORT_TWIN.handleLiveEvent(evBatch.length ? evBatch : null, snap);
+            }
+          }
         })
         .catch(function() {});
       return;
@@ -568,8 +594,10 @@ function render() {
     renderPaletteResults(pInput ? pInput.value : "");
   }
 
+  var myTwinToken = ++twinMountToken;
   if (r !== "twin") {
     stopTwinSyncTimer();
+    window.TWIN_SYNCING = false;
     if (window.PORT_TWIN) {
       window.PORT_TWIN.dispose();
       window.PORT_TWIN = null;
@@ -578,6 +606,15 @@ function render() {
       twStop();
     }
   } else {
+    // Discard unmounted backlog; fresh snapshot will reconcile directly
+    PENDING_TWIN_EVENTS.length = 0;
+    MISSED_TWIN_EVENTS = 0;
+    PENDING_TWIN_RECONCILE = false;
+    window.TWIN_SYNCING = true;
+    if (window.PORT_TWIN) {
+      window.PORT_TWIN.dispose();
+      window.PORT_TWIN = null;
+    }
     startTwinSyncTimer();
   }
 
@@ -606,18 +643,20 @@ function render() {
     var twEl = $("#tw");
     if (twEl) {
       ensureThreeLoaded().then(async function() {
-        if (getActiveRoute() !== "twin") return;
+        if (myTwinToken !== twinMountToken || getActiveRoute() !== "twin") return;
         if (isLegacy) {
           if (typeof twStart === "function") {
             twStart();
           } else {
             await loadScript("js/twin-legacy.js");
+            if (myTwinToken !== twinMountToken || getActiveRoute() !== "twin") return;
             if (typeof twStart === "function") twStart();
           }
           if (typeof scen === "function") scen();
         } else {
           try {
             const { startDigitalTwin } = await import('./twin/index.js');
+            if (myTwinToken !== twinMountToken || getActiveRoute() !== "twin") return;
             startDigitalTwin(twEl);
           } catch (twinErr) {
             console.error("Modern Digital Twin load error:", twinErr);

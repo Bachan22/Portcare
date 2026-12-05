@@ -15,9 +15,12 @@ export class TwinEngine {
     this.qualityTier = 'High'; // High, Medium, Low
     this.fpsHistory = [];
     this.lastFrameTime = performance.now();
+    this.lastCompletedFrameAt = performance.now();
+    this.frameCount = 0;
+    this.errorLogTimestamps = Object.create(null);
     this.fps = 60;
     this.highFpsDuration = 0;
-    this.isPaused = false;
+    this.isPaused = (typeof document !== 'undefined') ? !!document.hidden : false;
     this.isDisposed = false;
     this.realTimeSec = 0;
     this.rafId = null;
@@ -144,17 +147,44 @@ export class TwinEngine {
     }
   }
 
+  logRateLimited(key, err) {
+    const now = performance.now();
+    const last = this.errorLogTimestamps[key] || 0;
+    if (last === 0 || (now - last) >= 5000) {
+      this.errorLogTimestamps[key] = now;
+      console.error(`[TwinEngine:${key}]`, err);
+    }
+  }
+
+  restartLoop() {
+    if (this.isDisposed) return;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.isPaused = false;
+    this.lastFrameTime = performance.now();
+    this.rafId = requestAnimationFrame(this.animate);
+  }
+
   renderLoop(now) {
     if (this.isDisposed) return;
 
+    // Schedule next frame FIRST so no exception can ever kill the render loop
+    this.rafId = requestAnimationFrame(this.animate);
+
+    if (typeof document !== 'undefined' && !document.hidden && this.isPaused) {
+      this.isPaused = false;
+      this.lastFrameTime = now;
+    }
+
     if (!this.isPaused) {
-      const dtMs = now - this.lastFrameTime;
+      const dtMs = Math.max(0, now - this.lastFrameTime);
       const realDt = Math.min(0.1, dtMs / 1000);
       this.realTimeSec += realDt;
       const dt = Math.min(0.1, realDt * this.speedMultiplier);
       this.lastFrameTime = now;
 
-      // Calculate rolling FPS
       if (dtMs > 0) {
         const currentFps = 1000 / dtMs;
         this.fpsHistory.push(currentFps);
@@ -162,36 +192,48 @@ export class TwinEngine {
         this.fps = Math.round(this.fpsHistory.reduce((a, b) => a + b, 0) / this.fpsHistory.length);
       }
 
-      // Adaptive quality adjustment (check every 3 seconds)
-      this.checkAdaptiveQuality(dt);
+      try {
+        this.checkAdaptiveQuality(dt);
+      } catch (err) {
+        this.logRateLimited('adaptiveQuality', err);
+      }
 
-      // Smooth camera controls update
-      if (this.controls) this.controls.update();
+      try {
+        if (this.controls) this.controls.update();
+      } catch (err) {
+        this.logRateLimited('controls', err);
+      }
 
-      // Application update hook with dt and unscaled real-time for physical waves
       try {
         this.onUpdate(dt, now, this.realTimeSec);
       } catch (err) {
-        console.error('Twin render update error:', err);
+        this.logRateLimited('onUpdate', err);
       }
 
-      // Render Three scene
-      if (this.renderer && this.scene && this.camera) {
-        this.renderer.render(this.scene, this.camera);
+      try {
+        if (this.renderer && this.scene && this.camera) {
+          this.renderer.render(this.scene, this.camera);
+        }
+      } catch (err) {
+        this.logRateLimited('render', err);
       }
 
-      // Update stats overlay if visible
-      if (this.showStats && this.statsEl) {
-        const info = this.renderer.info;
-        this.statsEl.innerHTML = `
-          <div>FPS: <b style="color:${this.fps >= 50 ? '#00e5a3' : this.fps >= 30 ? '#ffb020' : '#ff4d4f'}">${this.fps}</b> (${this.qualityTier})</div>
-          <div>Calls: ${info.render.calls} / 150 · Tris: ${(info.render.triangles / 1000).toFixed(1)}k</div>
-          <div>Geom: ${info.memory.geometries} · Tex: ${info.memory.textures}</div>
-        `;
+      try {
+        if (this.showStats && this.statsEl && this.renderer) {
+          const info = this.renderer.info;
+          this.statsEl.innerHTML = `
+            <div>FPS: <b style="color:${this.fps >= 50 ? '#00e5a3' : this.fps >= 30 ? '#ffb020' : '#ff4d4f'}">${this.fps}</b> (${this.qualityTier})</div>
+            <div>Calls: ${info.render.calls} / 150 · Tris: ${(info.render.triangles / 1000).toFixed(1)}k</div>
+            <div>Geom: ${info.memory.geometries} · Tex: ${info.memory.textures}</div>
+          `;
+        }
+      } catch (err) {
+        this.logRateLimited('stats', err);
       }
+
+      this.frameCount++;
+      this.lastCompletedFrameAt = performance.now();
     }
-
-    this.rafId = requestAnimationFrame(this.animate);
   }
 
   checkAdaptiveQuality(dt) {
