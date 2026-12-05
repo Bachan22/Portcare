@@ -25,16 +25,27 @@ router.get('/driver-trips', (req, res, next) => {
 });
 
 const statusSchema = z.object({
-  status: z.enum(['Assigned', 'Accepted', 'Pickup Started', 'Container Loaded', 'In Transit', 'Arrived', 'Delivered']),
+  status: z.enum(['Assigned', 'Accepted', 'Pickup Started', 'Container Loaded', 'In Transit', 'Arrived', 'Delivered']).optional(),
   proofNote: z.string().optional()
 });
 
 router.post('/driver-trips/:id/status', (req, res, next) => {
   try {
-    const { status, proofNote } = statusSchema.parse(req.body);
+    const { status, proofNote } = statusSchema.parse(req.body || {});
     const driverName = req.user?.role === 'truck_driver' ? req.user?.full_name : null;
-    const updated = driverTripService.updateTripStatus(req.params.id, status, proofNote, driverName);
+    const updated = driverTripService.updateTripStatus(req.params.id, status || null, proofNote, driverName);
     res.json({ message: `Trip ${updated.id} status updated to ${updated.status}`, trip: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/driver-trips/:id/delay', (req, res, next) => {
+  try {
+    const reason = (req.body && req.body.reason) ? String(req.body.reason).trim() : 'Road congestion delay';
+    const delayMinutes = req.body && req.body.delayMinutes !== undefined ? Number(req.body.delayMinutes) : 15;
+    const result = driverTripService.reportDelay(req.params.id, reason, delayMinutes, req.user);
+    res.status(201).json({ message: `Delay logged on ${result.trip.id} (+${result.delayMinutes}m)`, ...result });
   } catch (err) {
     next(err);
   }

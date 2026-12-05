@@ -143,6 +143,136 @@ try {
   assert.ok(movedConts.every(c => c.stage === 3 && c.location === 'In transit'));
   assertInvariants('11. dispatch departed (containers In transit)');
 
+  // 11b. Breakdown, Delay, Alert Dismiss & Full Depart Flow
+  r = await api('POST', '/api/cranes/QC-03/breakdown', { reason: 'Smoke test hoist fault' });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.crane.status, 'Maintenance');
+  assertInvariants('11b. crane breakdown');
+
+  r = await api('POST', '/api/vehicles/TRK-104/breakdown', { reason: 'Smoke test tire fault' });
+  assert.equal(r.status, 201);
+  assert.equal(r.data.vehicle.status, 'Maintenance');
+  assertInvariants('11c. vehicle breakdown');
+
+  const tripsRes = await api('GET', '/api/driver-trips');
+  if (tripsRes.status === 200 && Array.isArray(tripsRes.data) && tripsRes.data.length > 0) {
+    const tripId = tripsRes.data[0].id;
+    r = await api('POST', `/api/driver-trips/${tripId}/delay`, { reason: 'Gate traffic', delayMinutes: 10 });
+    assert.equal(r.status, 201);
+  }
+
+  // Depart Flow: allocate a ship, verify alert + berth + crane/truck release + audit log
+  r = await api('POST', '/api/ships', { name: 'MV DepartSmoke', priority: 'High', cargo_type: 'General', container_count: 4, eta_min: 0 });
+  assert.equal(r.status, 201);
+  r = await api('POST', '/api/ships/arrive', { name: 'MV DepartSmoke' });
+  assert.equal(r.status, 200);
+  r = await api('POST', '/api/allocation/quick', { shipId: 'MV DepartSmoke' });
+  assert.equal(r.status, 200);
+  const preDepState = (await api('GET', '/api/state')).data;
+  const depShipPre = preDepState.ships.find(s => s.name === 'MV DepartSmoke');
+  const depBerthId = depShipPre.berth_id;
+  assert.ok(depBerthId, 'MV DepartSmoke should have a berth before depart');
+
+  r = await api('POST', '/api/ships/depart', { name: 'MV DepartSmoke' });
+  assert.equal(r.status, 200);
+  const postDepState = (await api('GET', '/api/state')).data;
+  const depShipPost = postDepState.ships.find(s => s.name === 'MV DepartSmoke');
+  const freedBerth = postDepState.berths.find(b => b.id === depBerthId);
+  assert.equal(depShipPost.status, 'Departed');
+  assert.equal(depShipPost.berth_id, null);
+  assert.equal(freedBerth.status, 'Vacant');
+  assert.equal(freedBerth.ship_id, null);
+  assert.ok(!postDepState.alerts.some(a => (a.message || '').includes('MV DepartSmoke')), 'Departed ship alert should be dismissed');
+
+  const auditRes = await api('GET', '/api/auth/audit-logs');
+  assert.equal(auditRes.status, 200);
+  assert.ok(auditRes.data.some(l => l.action === 'SHIP_DEPART' && l.resource === 'MV DepartSmoke'), 'SHIP_DEPART audit log must exist');
+  assertInvariants('11d. full depart flow');
+
+  // Alert dismiss
+  if (postDepState.alerts.length > 0) {
+    const aid = postDepState.alerts[0].id;
+    r = await api('DELETE', `/api/alerts/${aid}`);
+    assert.equal(r.status, 200);
+  }
+
+  // Static audit: every data-a in frontend HTML/views has a handler in actions.js
+  const feRoot = path.resolve(process.cwd(), '../frontend');
+  const actionsJs = fs.readFileSync(path.join(feRoot, 'js/actions.js'), 'utf8');
+  const definedActs = new Set([...actionsJs.matchAll(/ACT\.([a-zA-Z0-9_]+)\s*=/g)].map(m => m[1]));
+  const uiFiles = [
+    path.join(feRoot, 'index.html'),
+    path.join(feRoot, 'js/views.js'),
+    path.join(feRoot, 'js/roleViews.js')
+  ];
+  for (const uf of uiFiles) {
+    const content = fs.readFileSync(uf, 'utf8');
+    for (const m of content.matchAll(/data-a=["']([a-zA-Z0-9_]+)["']/g)) {
+      assert.ok(definedActs.has(m[1]), `Missing ACT handler for data-a="${m[1]}" in ${path.basename(uf)}`);
+    }
+  }
+  console.log('  PASS frontend data-a handler coverage audit');
+
+  // 11e. Lifecycle Tests: Warehouse dispatch, Dispatch advance, Maintenance sync, Ship recycling, and Selectors
+  // (a) Maintenance sync: toggle QC-05 to Maintenance -> ticket created -> resolve returns QC-05 to Idle
+  r = await api('POST', '/api/cranes/QC-05/toggle-service');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.crane.status, 'Maintenance');
+  let maintList = (await api('GET', '/api/maintenance')).data;
+  const qc05Ticket = maintList.find(m => m.asset_id === 'QC-05' && !m.done);
+  assert.ok(qc05Ticket, 'QC-05 must have an open maintenance ticket');
+  const maintState = (await api('GET', '/api/state')).data;
+  const maintAssetsCount = maintState.cranes.filter(c => c.status === 'Maintenance').length
+                         + maintState.vehicles.filter(v => v.status === 'Maintenance').length;
+  assert.equal(maintState.maintenance.length, maintAssetsCount, 'Open maintenance tickets must equal assets in Maintenance');
+
+  r = await api('POST', `/api/maintenance/${qc05Ticket.id}/resolve`);
+  assert.equal(r.status, 200);
+  const afterResolveState = (await api('GET', '/api/state')).data;
+  assert.equal(afterResolveState.cranes.find(c => c.id === 'QC-05').status, 'Idle', 'Resolving ticket must return QC-05 to Idle');
+
+  // (b) Warehouse dispatch lowers units & % consistently + Dispatch lifecycle Planned -> Loading -> En Route -> Delivered
+  const whBefore = (await api('GET', '/api/warehouses/1')).data;
+  const dispWhRes = await api('POST', '/api/warehouses/1/dispatch', { dispatchAll: true, mode: 'Rail', destination: 'Delhi ICD' });
+  assert.equal(dispWhRes.status, 201);
+  const whAfter = dispWhRes.data.warehouse;
+  assert.ok(whAfter.used_units < whBefore.used_units || whAfter.used_units === 0, 'Warehouse used_units must drop after dispatch');
+  assert.equal(whAfter.utilization_pct, Math.min(100, Math.round((whAfter.used_units / whAfter.capacity_units) * 100)), 'Warehouse % must match used/capacity');
+
+  const createdDispId = dispWhRes.data.dispatch.id;
+  assert.equal(dispWhRes.data.dispatch.status, 'Planned');
+  r = await api('POST', `/api/dispatches/${createdDispId}/advance`);
+  assert.equal(r.data.dispatch.status, 'Loading');
+  r = await api('POST', `/api/dispatches/${createdDispId}/advance`);
+  assert.equal(r.data.dispatch.status, 'En Route');
+  r = await api('POST', `/api/dispatches/${createdDispId}/advance`);
+  assert.equal(r.data.dispatch.status, 'Delivered');
+
+  // (c) Depart all docked ships -> generate arrivals refills queue without restart
+  let sState = (await api('GET', '/api/state')).data;
+  for (const docked of sState.ships.filter(s => s.status === 'Docked')) {
+    r = await api('POST', '/api/ships/depart', { name: docked.name });
+    assert.equal(r.status, 200);
+  }
+  r = await api('POST', '/api/ships/generate', { count: 3 });
+  assert.equal(r.status, 201);
+  assert.ok(r.data.ships.length >= 3, 'Generate arrivals must refill queue');
+  sState = (await api('GET', '/api/state')).data;
+  assert.ok(sState.ships.some(s => s.status === 'Approaching'), 'Recycled/generated ships must be Approaching');
+
+  // (d) Selectors consistency check against live state
+  const vm = await import('node:vm');
+  const selectorsCode = fs.readFileSync(path.join(feRoot, 'js/selectors.js'), 'utf8');
+  const sandbox = { globalThis: {} };
+  vm.runInNewContext(selectorsCode, sandbox);
+  const Sel = sandbox.globalThis.Selectors;
+  const bStats = Sel.getBerthStats(sState);
+  const cStats = Sel.getCraneStats(sState);
+  assert.equal(bStats.total, sState.berths.length);
+  assert.equal(bStats.occupied, sState.berths.filter(b => b.status === 'Occupied').length);
+  assert.equal(cStats.idle, sState.cranes.filter(c => c.status === 'Idle').length);
+  console.log('  PASS lifecycle, warehouse, dispatch, maintenance & selector checks');
+
   // 12. Reset and reseed
   r = await api('POST', '/api/admin/reset');
   assert.equal(r.status, 200);

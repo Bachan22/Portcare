@@ -44,7 +44,8 @@ var D = {
   actions: [],
   impact: null,
   forecast: null,
-  telemetry: null
+  telemetry: null,
+  _loaded: false
 };
 
 var ST = {
@@ -74,7 +75,7 @@ var chat = [["b", "Hi, I am the PortSync operator assistant. Ask about berths, c
 async function refresh() {
   try {
     var state = await API.get('/api/state');
-    D = Object.assign({}, D, state);
+    D = Object.assign({}, D, state, { _loaded: true });
 
     if (state.currentUser) {
       window.AUTH_USER = state.currentUser;

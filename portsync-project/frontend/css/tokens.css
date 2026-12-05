@@ -1,84 +1,104 @@
-/* ===== PortSync Enterprise Design Tokens ===== */
+/* ===== PortSync Calm High-Contrast Light Design System ===== */
 :root {
-  /* Enterprise Dark Zone Palette */
-  --ink-navy: #07111F;           /* Primary background: Deep Navy */
-  --bg-secondary: #0B1728;       /* Secondary background: Dark Blue */
-  --card-bg: #101F33;            /* Card background: Enterprise Dark Blue */
-  --card-hover: #162942;
-  --fjord-blue: #0B1728;
-  --fjord-blue-raised: #101F33;
-  --fjord-line: #1E3A5F;         /* Subtle enterprise border */
-  --line-subtle: #1E293B;
+  /* Core Surfaces & Text */
+  --bg-page: #F4F6F8;
+  --card-bg: #FFFFFF;
+  --card-hover: #F8FAFC;
+  --surface-subtle: #F8FAFC;
+  --border-subtle: #E2E8F0;
+  --border-strong: #CBD5E1;
 
-  --text-dark-pri: #F8FAFC;      /* Primary text: Crisp White */
-  --text-dark-sec: #94A3B8;      /* Secondary text: Slate Grey */
-  --text-dark-mu: #64748B;       /* Muted text */
+  --text-primary: #1F2937;
+  --text-secondary: #4B5563;
+  --text-muted: #6B7280;
 
-  /* Light Zone Palette (Clean & Legible) */
-  --chart-paper: #0B1728;
-  --surface-white: #101F33;
-  --surface-raised: #162942;
-  --surface-border: #1E3A5F;
-  --text-light-pri: #F8FAFC;
-  --text-light-sec: #94A3B8;
-  --text-light-mu: #64748B;
+  /* Single Brand Accent (Deep Teal-Blue, WCAG AA 5.4:1) */
+  --accent: #0F6FA8;
+  --accent-hover: #0C5B8A;
+  --accent-active: #09496E;
+  --accent-soft: #E0F2FE;
 
-  /* Premium Accents */
-  --primary-accent: #2685FF;     /* Electric Blue */
-  --secondary-accent: #22D3EE;   /* Cyan */
-  --electric-blue: #2685FF;
-  --signal-orange: #2685FF;      /* Mapped to Electric Blue for refined elegance */
-  --signal-orange-hover: #1A73E8;
-  --signal-orange-active: #0D62D1;
-  --signal-orange-dim: rgba(38, 133, 255, 0.14);
-  --signal-orange-focus: rgba(38, 133, 255, 0.35);
+  /* Semantic Status Colours (Status Only) */
+  --status-ok: #15803D;
+  --status-ok-dark: #166534;
+  --status-ok-bg: #DCFCE7;
+  --status-ok-border: #86EFAC;
 
-  --live-cyan: #22D3EE;
-  --live-cyan-hover: #06B6D4;
-  --live-cyan-dim: rgba(34, 211, 238, 0.14);
+  --status-warning: #B45309;
+  --status-warning-dark: #92400E;
+  --status-warning-bg: #FEF3C7;
+  --status-warning-border: #FCD34D;
 
-  /* Status Tokens */
-  --status-ok: #22C55E;          /* Success Green */
-  --status-ok-dark: #16A34A;
-  --status-ok-bg: rgba(34, 197, 94, 0.15);
-  --status-ok-border: rgba(34, 197, 94, 0.4);
+  --status-danger: #B91C1C;
+  --status-danger-dark: #991B1B;
+  --status-danger-bg: #FEE2E2;
+  --status-danger-border: #FCA5A5;
 
-  --status-warning: #F59E0B;     /* Amber Warning */
-  --status-warning-dark: #D97706;
-  --status-warning-bg: rgba(245, 158, 11, 0.16);
-  --status-warning-border: rgba(245, 158, 11, 0.4);
+  --status-idle: #4B5563;
+  --status-idle-bg: #F3F4F6;
+  --status-idle-border: #D1D5DB;
 
-  --status-danger: #EF4444;      /* Danger Red */
-  --status-danger-dark: #DC2626;
-  --status-danger-bg: rgba(239, 68, 68, 0.15);
-  --status-danger-border: rgba(239, 68, 68, 0.4);
+  /* Legacy Token Aliases Mapped to Light System */
+  --ink-navy: var(--bg-page);
+  --bg-secondary: var(--bg-page);
+  --fjord-blue: #FFFFFF;
+  --fjord-blue-raised: #F8FAFC;
+  --fjord-line: var(--border-subtle);
+  --line-subtle: var(--border-subtle);
+
+  --text-dark-pri: var(--text-primary);
+  --text-dark-sec: var(--text-secondary);
+  --text-dark-mu: var(--text-muted);
+
+  --chart-paper: var(--bg-page);
+  --surface-white: var(--card-bg);
+  --surface-raised: var(--surface-subtle);
+  --surface-border: var(--border-subtle);
+  --text-light-pri: var(--text-primary);
+  --text-light-sec: var(--text-secondary);
+  --text-light-mu: var(--text-muted);
+
+  --primary-accent: var(--accent);
+  --secondary-accent: var(--accent);
+  --electric-blue: var(--accent);
+  --signal-orange: var(--accent);
+  --signal-orange-hover: var(--accent-hover);
+  --signal-orange-active: var(--accent-active);
+  --signal-orange-dim: var(--accent-soft);
+  --signal-orange-focus: rgba(15, 111, 168, 0.25);
+
+  --live-cyan: var(--accent);
+  --live-cyan-hover: var(--accent-hover);
+  --live-cyan-dim: var(--accent-soft);
 
   /* Typography Scale */
-  --font-heading: 'Plus Jakarta Sans', 'Bricolage Grotesque', -apple-system, sans-serif;
+  --font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-body: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   --fs-12: 12px;
   --fs-13: 13px;
-  --fs-15: 14.5px;
-  --fs-18: 18px;
+  --fs-15: 14px;
+  --fs-18: 16px;
   --fs-24: 24px;
-  --fs-40: 38px;
+  --fs-40: 32px;
 
-  /* Dimensions & Spacing */
+  /* Dimensions & 8px Spacing Grid */
   --cmd-bar-h: 56px;
   --sidebar-w: 250px;
-  --stage-rail-h: 46px;
+  --stage-rail-h: 44px;
   --total-nav-h: calc(var(--cmd-bar-h) + var(--stage-rail-h));
   --radius-sm: 6px;
-  --radius-md: 9px;
-  --radius-lg: 14px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
   --radius-full: 9999px;
+
+  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
 
   /* Motion */
   --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-fast: 150ms;
-  --dur-normal: 220ms;
+  --dur-normal: 200ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

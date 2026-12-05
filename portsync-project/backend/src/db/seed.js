@@ -254,7 +254,8 @@ export function seed(db = getDatabase()) {
       { key: 'manual_fuel_cost_lakh', value: '1.84' },
       { key: 'manual_co2_tonnes', value: '12.6' },
       { key: 'berth_window_min', value: '5' },
-      { key: 'berth_window_max', value: '7' }
+      { key: 'berth_window_max', value: '7' },
+      { key: 'ship_recycle_delay_sec', value: '60' }
     ];
     for (const st of settingsData) {
       insertSetting.run(st);

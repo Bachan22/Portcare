@@ -148,7 +148,7 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <span class="badge-tag ok" id="tour-step-badge">Step 1 of 6</span>
     </div>
-    <h3 id="tour-title" style="font-family:var(--font-heading);font-size:18px;margin-bottom:8px;color:#fff"></h3>
+    <h3 id="tour-title" style="font-family:var(--font-heading);font-size:18px;margin-bottom:8px;color:var(--text-primary)"></h3>
     <p id="tour-desc" style="font-size:13.5px;color:var(--text-dark-sec);line-height:1.5;margin-bottom:18px"></p>
     <div style="display:flex;justify-content:space-between;align-items:center">
       <button class="btn btn-tertiary sm" data-a="closeTour">Skip Tour</button>
@@ -179,9 +179,9 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
     <button class="btn btn-secondary sm" data-a="askChip" data-i="Which equipment needs maintenance?">Equipment risk?</button>
     <button class="btn btn-secondary sm" data-a="askChip" data-i="Show carbon savings today">Carbon savings?</button>
   </div>
-  <div id="ch" style="flex:1;overflow-y:auto;background:rgba(8,24,38,0.5);border-radius:var(--radius-md);padding:12px;border:1px solid var(--fjord-line);display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+  <div id="ch" style="flex:1;overflow-y:auto;background:var(--surface-subtle);border-radius:var(--radius-md);padding:12px;border:1px solid var(--fjord-line);display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
   <div style="display:flex;gap:8px">
-    <input id="ci" style="flex:1;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px 12px;border-radius:var(--radius-md);outline:none;font-size:13.5px" placeholder="Ask question or enter command...">
+    <input id="ci" style="flex:1;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px 12px;border-radius:var(--radius-md);outline:none;font-size:13.5px" placeholder="Ask question or enter command...">
     <button class="btn btn-secondary" id="voice-btn" data-a="toggleVoice" title="Click to speak (Web Speech API)" aria-label="Voice input">
       <svg id="mic-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
     </button>
@@ -207,23 +207,23 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
   <div style="display:flex;flex-direction:column;gap:12px">
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Vessel Name
-      <input id="sn" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)" placeholder="e.g. MV Mahanadi">
+      <input id="sn" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)" placeholder="e.g. MV Mahanadi">
     </label>
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Priority
-      <select id="sp" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
+      <select id="sp" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
     </label>
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Cargo Type
-      <select id="sy" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
+      <select id="sy" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
     </label>
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Container Count (1-40)
-      <input id="sc" type="number" min="1" max="40" value="6" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)">
+      <input id="sc" type="number" min="1" max="40" value="6" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
     </label>
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       ETA (minutes from now)
-      <input id="se" type="number" min="0" value="12" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)">
+      <input id="se" type="number" min="0" value="12" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
     </label>
     <button class="btn btn-primary" style="margin-top:10px" data-a="addShip">Register Vessel</button>
   </div>
@@ -238,15 +238,15 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
   <div style="display:flex;flex-direction:column;gap:12px">
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Target Vessel
-      <select id="cs" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"></select>
+      <select id="cs" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"></select>
     </label>
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Cargo Type
-      <select id="cc" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
+      <select id="cc" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
     </label>
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Priority
-      <select id="cp" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
+      <select id="cp" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
     </label>
     <button class="btn btn-primary" style="margin-top:10px" data-a="addC">Add Container</button>
   </div>
@@ -261,7 +261,7 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
   <div style="display:flex;flex-direction:column;gap:12px">
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Freight Destination & Mode
-      <select id="disp-route" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)">
+      <select id="disp-route" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
         <option value="Rail - Delhi ICD" selected>Rail - Delhi ICD (Dedicated Freight)</option>
         <option value="Rail - Ahmedabad">Rail - Ahmedabad ICD</option>
         <option value="Road - Pune">Road - Pune Logistics Park</option>
@@ -270,7 +270,7 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
     </label>
     <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
       Scheduled Departure Time
-      <input id="disp-time" type="time" value="16:00" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:8px;border-radius:var(--radius-md)">
+      <input id="disp-time" type="time" value="16:00" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
     </label>
     <button class="btn btn-primary" style="margin-top:10px" data-a="addDispatch">Plan Outbound Dispatch</button>
   </div>
@@ -318,23 +318,23 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
       <div>
         <label style="font-size:11.5px;color:var(--text-dark-sec)">Full Name</label>
-        <input type="text" id="nu-name" placeholder="e.g. Vikram Sharma" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:7px 10px;border-radius:var(--radius-sm)">
+        <input type="text" id="nu-name" placeholder="e.g. Vikram Sharma" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
       </div>
       <div>
         <label style="font-size:11.5px;color:var(--text-dark-sec)">Username</label>
-        <input type="text" id="nu-user" placeholder="e.g. vikram.s" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:7px 10px;border-radius:var(--radius-sm)">
+        <input type="text" id="nu-user" placeholder="e.g. vikram.s" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
       </div>
       <div>
         <label style="font-size:11.5px;color:var(--text-dark-sec)">Password</label>
-        <input type="password" id="nu-pass" value="password123" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:7px 10px;border-radius:var(--radius-sm)">
+        <input type="password" id="nu-pass" value="password123" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
       </div>
       <div>
         <label style="font-size:11.5px;color:var(--text-dark-sec)">Department</label>
-        <input type="text" id="nu-dept" placeholder="e.g. Terminal Operations" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:7px 10px;border-radius:var(--radius-sm)">
+        <input type="text" id="nu-dept" placeholder="e.g. Terminal Operations" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
       </div>
       <div>
         <label style="font-size:11.5px;color:var(--text-dark-sec)">Role & Access Policy</label>
-        <select id="nu-role" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:7px 10px;border-radius:var(--radius-sm)">
+        <select id="nu-role" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
           <option value="admin">Central Administrator</option>
           <option value="port_manager">Port Manager</option>
           <option value="ship_ops">Ship Operations Officer</option>
@@ -351,7 +351,7 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
       </div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
         <button class="btn btn-secondary sm" data-a="closeAddUserModal">Cancel</button>
-        <button class="btn btn-primary sm" data-a="createUserSubmit">Create Account</button>
+        <button class="btn btn-primary sm" id="create-user-btn" data-a="createUserSubmit">Create Account</button>
       </div>
     </div>
   </div>
@@ -360,6 +360,7 @@ if (window.location.search.indexOf('ui=legacy') !== -1) {
 <!-- Scripts -->
 <script src="js/api.js"></script>
 <script src="js/data.js"></script>
+<script src="js/selectors.js"></script>
 <script src="js/views.js"></script>
 <script src="js/roleViews.js"></script>
 <script src="js/actions.js"></script>

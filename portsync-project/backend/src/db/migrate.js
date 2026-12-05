@@ -89,7 +89,7 @@ export function migrate(db = getDatabase()) {
       destination TEXT NOT NULL,
       departs_at TEXT NOT NULL,
       container_count INTEGER NOT NULL,
-      status TEXT NOT NULL CHECK(status IN ('Scheduled', 'Loading', 'Departed', 'Delayed'))
+      status TEXT NOT NULL CHECK(status IN ('Planned', 'Scheduled', 'Loading', 'En Route', 'Departed', 'Delayed', 'Delivered'))
     );
 
     CREATE TABLE IF NOT EXISTS maintenance (
@@ -252,6 +252,24 @@ export function migrate(db = getDatabase()) {
     CREATE INDEX IF NOT EXISTS idx_containers_warehouse ON containers(warehouse_id);
     CREATE INDEX IF NOT EXISTS idx_containers_dispatch ON containers(dispatch_id);
   `);
+
+  // Ensure dispatches CHECK constraint supports full lifecycle ('Planned', 'En Route', 'Delivered')
+  const dispTbl = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='dispatches'").get();
+  if (dispTbl && dispTbl.sql && !dispTbl.sql.includes('Delivered')) {
+    db.exec(`
+      CREATE TABLE dispatches_new (
+        id TEXT PRIMARY KEY,
+        mode TEXT NOT NULL CHECK(mode IN ('Rail', 'Road')),
+        destination TEXT NOT NULL,
+        departs_at TEXT NOT NULL,
+        container_count INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('Planned', 'Scheduled', 'Loading', 'En Route', 'Departed', 'Delayed', 'Delivered'))
+      );
+      INSERT INTO dispatches_new SELECT id, mode, destination, departs_at, container_count, status FROM dispatches;
+      DROP TABLE dispatches;
+      ALTER TABLE dispatches_new RENAME TO dispatches;
+    `);
+  }
 }
 
 export function rollbackV2(db = getDatabase()) {

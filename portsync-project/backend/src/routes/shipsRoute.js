@@ -37,6 +37,16 @@ router.post('/ships', (req, res, next) => {
   }
 });
 
+router.post('/ships/generate', (req, res, next) => {
+  try {
+    const count = req.body && req.body.count !== undefined ? Number(req.body.count) : 3;
+    const ships = shipService.generateSampleArrivals(count, req.user);
+    res.status(201).json({ message: `Generated ${ships.length} vessel arrival(s)`, ships });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/ships/arrive', (req, res, next) => {
   try {
     const name = req.body.name || req.body.id || req.body.shipId;
@@ -59,7 +69,7 @@ router.post('/ships/:id/arrive', (req, res, next) => {
 router.post('/ships/depart', (req, res, next) => {
   try {
     const name = req.body.name || req.body.id || req.body.shipId;
-    const updated = shipService.departShip(name);
+    const updated = shipService.departShip(name, req.user);
     res.json({ message: `${updated.name} departed`, ship: updated });
   } catch (err) {
     next(err);
@@ -68,7 +78,7 @@ router.post('/ships/depart', (req, res, next) => {
 
 router.post('/ships/:id/depart', (req, res, next) => {
   try {
-    const updated = shipService.departShip(req.params.id);
+    const updated = shipService.departShip(req.params.id, req.user);
     res.json({ message: `${updated.name} departed`, ship: updated });
   } catch (err) {
     next(err);
@@ -79,15 +89,6 @@ router.delete('/ships/:id', (req, res, next) => {
   try {
     const result = shipService.removeShip(req.params.id);
     res.json({ message: `${result.ship} removed`, success: true });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/ships/:id/depart', (req, res, next) => {
-  try {
-    const departed = shipService.departShip(req.params.id);
-    res.json({ message: `${departed.name} departed. Berth is free`, ship: departed });
   } catch (err) {
     next(err);
   }

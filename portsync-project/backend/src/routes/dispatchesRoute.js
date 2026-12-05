@@ -34,7 +34,19 @@ const handleDepart = (req, res, next) => {
   }
 };
 
+const handleAdvance = (req, res, next) => {
+  try {
+    const targetStatus = req.body && req.body.status ? req.body.status : null;
+    const updated = dispatchService.advanceDispatch(req.params.id, targetStatus, req.user);
+    res.json({ message: `${updated.id} is now ${updated.status}`, dispatch: updated });
+  } catch (err) {
+    next(err);
+  }
+};
+
 router.post('/dispatches/:id/depart', handleDepart);
 router.post('/dispatch/:id/depart', handleDepart);
+router.post('/dispatches/:id/advance', handleAdvance);
+router.post('/dispatch/:id/advance', handleAdvance);
 
 export default router;

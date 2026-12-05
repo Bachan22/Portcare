@@ -7,6 +7,8 @@ import { containerRepository } from '../repositories/containerRepository.js';
 import { maintenanceRepository } from '../repositories/maintenanceRepository.js';
 import { alertRepository } from '../repositories/alertRepository.js';
 import { warehouseRepository } from '../repositories/warehouseRepository.js';
+import { shipRepository } from '../repositories/shipRepository.js';
+import { settingsRepository } from '../repositories/settingsRepository.js';
 import { publish } from '../events.js';
 
 class AutopilotService {
@@ -126,16 +128,7 @@ class AutopilotService {
         case 5: {
           // 5. Simulated crane fault and alert
           try {
-            fleetService.toggleCraneService('QC-04');
-            maintenanceRepository.create({
-              asset: 'QC-04',
-              type: 'Crane',
-              work: 'Intermittent hoist sensor fault - calibration required'
-            });
-            alertRepository.create({
-              level: 'bd',
-              message: 'CRANE ALERT: QC-04 reported hoist sensor fault. Work orders dispatched.'
-            });
+            fleetService.reportCraneBreakdown('QC-04', 'Intermittent hoist sensor fault - calibration required');
             this.log('[Step 5] Equipment alert: QC-04 switched to maintenance for calibration.');
           } catch(e) {
             this.log('[Step 5] Crane maintenance logged.');
@@ -189,10 +182,31 @@ class AutopilotService {
         }
       }
 
+      // Recycle departed ships after configurable delay (default 60s demo time, scaled by speed)
+      this.recycleDepartedShips();
+
       publish({ type: 'AUTOPILOT_TICK', status: this.getStatus() });
     } catch(err) {
       console.error('Autopilot step error:', err);
     }
+  }
+
+  recycleDepartedShips() {
+    if (!this.isRunning) return;
+    try {
+      const settings = settingsRepository.getAll();
+      const delaySec = Math.max(5, parseFloat(settings.ship_recycle_delay_sec || '60'));
+      const effectiveMs = (delaySec * 1000) / (this.speed || 1);
+      const nowMs = Date.now();
+      const departed = shipRepository.findAll().filter(s => s.status === 'Departed' && s.departed_at);
+      for (const s of departed) {
+        const depMs = new Date(s.departed_at).getTime();
+        if (!isNaN(depMs) && (nowMs - depMs) >= effectiveMs) {
+          shipService.recycleShip(s.name);
+          this.log(`[Recycle] ${s.name} returned to Approaching queue.`);
+        }
+      }
+    } catch (e) {}
   }
 }
 

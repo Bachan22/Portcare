@@ -134,17 +134,25 @@ router.get('/state', (req, res, next) => {
       sk: d.skill
     }));
 
-    const wh = rawWh.map(w => ({
-      id: w.id,
-      name: w.name,
-      n: w.name,
-      utilization_pct: w.utilization_pct,
-      u: w.utilization_pct,
-      capacity_units: w.capacity_units || 50,
-      base_load_units: w.base_load_units || 0,
-      type: w.type,
-      t: w.type
-    }));
+    const wh = rawWh.map(w => {
+      const assigned = conts.filter(c => c.warehouse_id === w.id && c.stage < 4).length;
+      const cap = w.capacity_units || 50;
+      const base = w.base_load_units || 0;
+      const used = Math.min(cap, base + assigned);
+      const pct = Math.min(100, Math.max(0, Math.round((used / cap) * 100)));
+      return {
+        id: w.id,
+        name: w.name,
+        n: w.name,
+        utilization_pct: pct,
+        u: pct,
+        capacity_units: cap,
+        base_load_units: base,
+        used_units: used,
+        type: w.type,
+        t: w.type
+      };
+    });
 
     const disp = rawDisp.map(d => ({
       id: d.id,

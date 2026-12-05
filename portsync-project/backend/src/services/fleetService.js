@@ -56,7 +56,7 @@ export const fleetService = {
     return updated;
   },
 
-  toggleVehicleService(id) {
+  toggleVehicleService(id, actor = null) {
     const db = getDatabase();
     const execute = db.transaction(() => {
       const vehicle = vehicleRepository.findById(id, db);
@@ -66,7 +66,21 @@ export const fleetService = {
         throw err;
       }
       const nextStatus = vehicle.status === 'Maintenance' ? 'Idle' : 'Maintenance';
-      return vehicleRepository.update(id, { status: nextStatus }, db);
+      const updated = vehicleRepository.update(id, { status: nextStatus }, db);
+      const now = new Date().toISOString();
+      if (nextStatus === 'Maintenance') {
+        const openTicket = db.prepare('SELECT id FROM maintenance WHERE asset_id = ? AND done = 0').get(id);
+        if (!openTicket) {
+          maintenanceRepository.create({ asset_id: id, task: 'Scheduled service & inspection', scheduled_for: 'Immediate', done: 0 }, db);
+        }
+      } else {
+        db.prepare('UPDATE maintenance SET done = 1 WHERE asset_id = ? AND done = 0').run(id);
+      }
+      db.prepare(`
+        INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+        VALUES (?, ?, ?, 'VEHICLE_SERVICE', ?, ?, '127.0.0.1', ?)
+      `).run(actor?.id || null, actor?.username || 'operator', actor?.role || 'fleet_manager', id, `Status changed to ${nextStatus}`, now);
+      return updated;
     });
 
     const updated = execute();
@@ -79,7 +93,7 @@ export const fleetService = {
     return craneRepository.findAll();
   },
 
-  toggleCraneService(id) {
+  toggleCraneService(id, actor = null) {
     const db = getDatabase();
     const execute = db.transaction(() => {
       const crane = craneRepository.findById(id, db);
@@ -89,12 +103,96 @@ export const fleetService = {
         throw err;
       }
       const nextStatus = crane.status === 'Maintenance' ? 'Idle' : 'Maintenance';
-      return craneRepository.update(id, { status: nextStatus }, db);
+      const updated = craneRepository.update(id, { status: nextStatus }, db);
+      const now = new Date().toISOString();
+      if (nextStatus === 'Maintenance') {
+        const openTicket = db.prepare('SELECT id FROM maintenance WHERE asset_id = ? AND done = 0').get(id);
+        if (!openTicket) {
+          maintenanceRepository.create({ asset_id: id, task: 'Crane service & hoist inspection', scheduled_for: 'Immediate', done: 0 }, db);
+        }
+      } else {
+        db.prepare('UPDATE maintenance SET done = 1 WHERE asset_id = ? AND done = 0').run(id);
+      }
+      db.prepare(`
+        INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+        VALUES (?, ?, ?, 'CRANE_SERVICE', ?, ?, '127.0.0.1', ?)
+      `).run(actor?.id || null, actor?.username || 'operator', actor?.role || 'maintenance_engineer', id, `Status changed to ${nextStatus}`, now);
+      return updated;
     });
 
     const updated = execute();
     publish({ type: 'CRANE_UPDATED', entity: 'crane', id: updated.id });
     return updated;
+  },
+
+  reportCraneBreakdown(id, reason = 'Mechanical fault reported', actor = null) {
+    const db = getDatabase();
+    const execute = db.transaction(() => {
+      const crane = craneRepository.findById(id, db);
+      if (!crane) {
+        const err = new Error(`Crane not found: ${id}`);
+        err.status = 404;
+        throw err;
+      }
+      const now = new Date().toISOString();
+      const newHealth = Math.max(40, (crane.health || 90) - 25);
+      const updated = craneRepository.update(id, { status: 'Maintenance', health: newHealth }, db);
+      db.prepare("UPDATE crane_tasks SET status = 'Breakdown', notes = ? WHERE crane_id = ? AND status IN ('Pending', 'In Progress', 'Paused')").run(reason, id);
+      const ticket = maintenanceRepository.create({
+        asset_id: id,
+        task: `Breakdown: ${reason}`,
+        scheduled_for: 'Immediate',
+        done: 0
+      }, db);
+      db.prepare('INSERT INTO alerts (level, message, created_at, dismissed) VALUES (?, ?, ?, 0)').run(
+        'bd',
+        `Crane ${id} breakdown reported: ${reason}`,
+        now
+      );
+      db.prepare(`
+        INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+        VALUES (?, ?, ?, 'CRANE_BREAKDOWN', ?, ?, '127.0.0.1', ?)
+      `).run(actor?.id || null, actor?.username || 'operator', actor?.role || 'crane_operator', id, reason, now);
+      return { crane: updated, ticket };
+    });
+
+    const result = execute();
+    publish({ type: 'CRANE_BREAKDOWN', entity: 'crane', id });
+    return result;
+  },
+
+  reportVehicleBreakdown(id, reason = 'Vehicle issue reported', actor = null) {
+    const db = getDatabase();
+    const execute = db.transaction(() => {
+      const vehicle = vehicleRepository.findById(id, db);
+      if (!vehicle) {
+        const err = new Error(`Vehicle not found: ${id}`);
+        err.status = 404;
+        throw err;
+      }
+      const now = new Date().toISOString();
+      const updated = vehicleRepository.update(id, { status: 'Maintenance' }, db);
+      const ticket = maintenanceRepository.create({
+        asset_id: id,
+        task: `Breakdown: ${reason}`,
+        scheduled_for: 'Immediate',
+        done: 0
+      }, db);
+      db.prepare('INSERT INTO alerts (level, message, created_at, dismissed) VALUES (?, ?, ?, 0)').run(
+        'bd',
+        `Truck ${id} breakdown reported: ${reason}`,
+        now
+      );
+      db.prepare(`
+        INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+        VALUES (?, ?, ?, 'VEHICLE_BREAKDOWN', ?, ?, '127.0.0.1', ?)
+      `).run(actor?.id || null, actor?.username || 'driver', actor?.role || 'truck_driver', id, reason, now);
+      return { vehicle: updated, ticket };
+    });
+
+    const result = execute();
+    publish({ type: 'VEHICLE_BREAKDOWN', entity: 'vehicle', id });
+    return result;
   },
 
   // Drivers
@@ -155,7 +253,23 @@ export const fleetService = {
 
   // Maintenance
   getMaintenance() {
-    return maintenanceRepository.findAll();
+    const db = getDatabase();
+    // Ensure every crane/vehicle currently in Maintenance has an open ticket
+    const maintCranes = db.prepare("SELECT id FROM cranes WHERE status = 'Maintenance'").all();
+    const maintVehicles = db.prepare("SELECT id FROM vehicles WHERE status = 'Maintenance'").all();
+    for (const c of maintCranes) {
+      const hasTicket = db.prepare('SELECT id FROM maintenance WHERE asset_id = ? AND done = 0').get(c.id);
+      if (!hasTicket) {
+        maintenanceRepository.create({ asset_id: c.id, task: 'Crane maintenance inspection', scheduled_for: 'Immediate', done: 0 }, db);
+      }
+    }
+    for (const v of maintVehicles) {
+      const hasTicket = db.prepare('SELECT id FROM maintenance WHERE asset_id = ? AND done = 0').get(v.id);
+      if (!hasTicket) {
+        maintenanceRepository.create({ asset_id: v.id, task: 'Vehicle maintenance inspection', scheduled_for: 'Immediate', done: 0 }, db);
+      }
+    }
+    return maintenanceRepository.findAll(db);
   },
 
   scheduleMaintenance({ asset_id, task, scheduled_for }) {
@@ -170,10 +284,36 @@ export const fleetService = {
     return created;
   },
 
-  completeMaintenance(id) {
+  completeMaintenance(id, actor = null) {
     const db = getDatabase();
-    maintenanceRepository.markDone(id, db);
-    publish({ type: 'MAINTENANCE_DONE', entity: 'maintenance', id });
-    return { success: true };
+    const execute = db.transaction(() => {
+      const ticket = maintenanceRepository.findById(id, db);
+      maintenanceRepository.markDone(id, db);
+      if (ticket && ticket.asset_id) {
+        const assetId = ticket.asset_id;
+        const stillOpen = db.prepare('SELECT id FROM maintenance WHERE asset_id = ? AND done = 0').get(assetId);
+        if (!stillOpen) {
+          if (assetId.startsWith('QC-')) {
+            const crane = craneRepository.findById(assetId, db);
+            if (crane && crane.status === 'Maintenance') {
+              craneRepository.update(assetId, { status: 'Idle', health: Math.max(crane.health || 80, 90) }, db);
+            }
+          } else if (assetId.startsWith('TRK-')) {
+            const veh = vehicleRepository.findById(assetId, db);
+            if (veh && veh.status === 'Maintenance') {
+              vehicleRepository.update(assetId, { status: 'Idle', health_pct: Math.max(veh.health_pct || 80, 90) }, db);
+            }
+          }
+        }
+        db.prepare(`
+          INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+          VALUES (?, ?, ?, 'MAINTENANCE_RESOLVED', ?, ?, '127.0.0.1', ?)
+        `).run(actor?.id || null, actor?.username || 'engineer', actor?.role || 'maintenance_engineer', assetId, `Resolved ticket #${id}: ${ticket.task}`, new Date().toISOString());
+      }
+      return ticket;
+    });
+    const ticket = execute();
+    publish({ type: 'MAINTENANCE_DONE', entity: 'maintenance', id, asset_id: ticket?.asset_id });
+    return { success: true, ticket };
   }
 };

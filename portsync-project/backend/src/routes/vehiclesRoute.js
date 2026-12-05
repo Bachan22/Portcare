@@ -35,7 +35,7 @@ router.post('/vehicles/:id/refuel', (req, res, next) => {
 
 const handleToggleService = (req, res, next) => {
   try {
-    const updated = fleetService.toggleVehicleService(req.params.id);
+    const updated = fleetService.toggleVehicleService(req.params.id, req.user);
     res.json({ message: `${updated.id} is now ${updated.status}`, vehicle: updated });
   } catch (err) {
     next(err);
@@ -44,5 +44,15 @@ const handleToggleService = (req, res, next) => {
 
 router.post('/vehicles/:id/service', handleToggleService);
 router.post('/vehicles/:id/toggle-service', handleToggleService);
+
+router.post('/vehicles/:id/breakdown', (req, res, next) => {
+  try {
+    const reason = (req.body && req.body.reason) ? String(req.body.reason).trim() : 'Vehicle issue reported';
+    const result = fleetService.reportVehicleBreakdown(req.params.id, reason, req.user);
+    res.status(201).json({ message: `${result.vehicle.id} marked for breakdown maintenance`, ...result });
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;

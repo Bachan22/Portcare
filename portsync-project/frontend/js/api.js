@@ -83,3 +83,24 @@ var API = {
     return this.request(path, { method: 'DELETE' });
   }
 };
+
+// Shared safe API helper: returns { ok, data, error } and shows error toast on failure
+var api = {
+  async call(method, path, body, fallbackMsg) {
+    try {
+      var opts = { method: method };
+      if (body !== undefined) opts.body = body;
+      var data = await API.request(path, opts);
+      return { ok: true, data: data, error: null };
+    } catch (err) {
+      var msg = (err && err.message) ? err.message : (fallbackMsg || 'Request failed');
+      if (typeof toast === 'function') toast(msg);
+      return { ok: false, data: null, error: msg, raw: err };
+    }
+  },
+  get(path, fallbackMsg) { return this.call('GET', path, undefined, fallbackMsg); },
+  post(path, body, fallbackMsg) { return this.call('POST', path, body, fallbackMsg); },
+  put(path, body, fallbackMsg) { return this.call('PUT', path, body, fallbackMsg); },
+  patch(path, body, fallbackMsg) { return this.call('PATCH', path, body, fallbackMsg); },
+  delete(path, fallbackMsg) { return this.call('DELETE', path, undefined, fallbackMsg); }
+};

@@ -30,6 +30,7 @@ import winningRoute from './routes/winningRoute.js';
 import authRoute from './routes/authRoute.js';
 import driverTripRoute from './routes/driverTripRoute.js';
 import craneTaskRoute from './routes/craneTaskRoute.js';
+import warehousesRoute from './routes/warehousesRoute.js';
 import { authenticate } from './middleware/authMiddleware.js';
 import { telemetryAdapter } from './adapters/telemetryAdapter.js';
 import { autopilotService } from './services/autopilotService.js';
@@ -62,6 +63,7 @@ export function createApp() {
   apiRouter.use(maintenanceRoute);
   apiRouter.use(containersRoute);
   apiRouter.use(dispatchesRoute);
+  apiRouter.use(warehousesRoute);
   apiRouter.use(alertsRoute);
   apiRouter.use(twinRoute);
   apiRouter.use(assistantRoute);

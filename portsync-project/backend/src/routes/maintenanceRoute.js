@@ -27,8 +27,8 @@ router.post('/maintenance', (req, res, next) => {
 
 const handleResolve = (req, res, next) => {
   try {
-    fleetService.completeMaintenance(req.params.id);
-    res.json({ message: 'Marked done', success: true });
+    const result = fleetService.completeMaintenance(req.params.id, req.user);
+    res.json({ message: 'Maintenance ticket resolved and asset returned to Idle', ...result });
   } catch (err) {
     next(err);
   }

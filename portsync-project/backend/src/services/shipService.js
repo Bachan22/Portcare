@@ -95,7 +95,7 @@ export const shipService = {
     return updated;
   },
 
-  departShip(shipId) {
+  departShip(shipId, actor = null) {
     const db = getDatabase();
 
     const execute = db.transaction(() => {
@@ -112,10 +112,11 @@ export const shipService = {
       }
 
       const now = new Date().toISOString();
+      const prevBerth = ship.berth_id;
 
       // Release berth
-      if (ship.berth_id) {
-        berthRepository.update(ship.berth_id, { status: 'Vacant', ship_id: null }, db);
+      if (prevBerth) {
+        berthRepository.update(prevBerth, { status: 'Vacant', ship_id: null }, db);
       }
 
       // Find active allocation and release resources
@@ -136,6 +137,12 @@ export const shipService = {
         allocationRepository.releaseByShip(ship.name, db);
       }
 
+      // Dismiss any active alerts mentioning this departed vessel
+      db.prepare('UPDATE alerts SET dismissed = 1 WHERE dismissed = 0 AND message LIKE ?').run(`%${ship.name}%`);
+
+      // Clear any remaining onboard containers (stage 0) into Yard flow
+      db.prepare("UPDATE containers SET stage = 2, location = 'Yard' WHERE ship_id = ? AND stage = 0").run(ship.name);
+
       // Mark ship departed
       const departed = shipRepository.update(ship.name, {
         status: 'Departed',
@@ -143,12 +150,134 @@ export const shipService = {
         departed_at: now
       }, db);
 
+      // Record audit log entry
+      db.prepare(`
+        INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+        VALUES (?, ?, ?, 'SHIP_DEPART', ?, ?, '127.0.0.1', ?)
+      `).run(
+        actor?.id || null,
+        actor?.username || 'operator',
+        actor?.role || 'admin',
+        departed.name,
+        `Vessel ${departed.name} departed from berth ${prevBerth || 'N/A'}; berth and allocated resources released`,
+        now
+      );
+
       return departed;
     });
 
     const departed = execute();
     publish({ type: 'SHIP_DEPARTED', entity: 'ship', id: departed.name });
     return departed;
+  },
+
+  recycleShip(shipName, actor = null) {
+    const db = getDatabase();
+    const cargos = ['General', 'Reefer', 'Hazmat', 'Bulk'];
+    const prios = ['High', 'Medium', 'Low'];
+    const execute = db.transaction(() => {
+      const ship = shipRepository.findById(shipName, db);
+      if (!ship || ship.status !== 'Departed') return null;
+
+      const etaMin = 5 + Math.floor(Math.random() * 16);
+      const cargoType = cargos[Math.floor(Math.random() * cargos.length)];
+      const priority = prios[Math.floor(Math.random() * prios.length)];
+      const containerCount = 4 + Math.floor(Math.random() * 5);
+
+      // Clear previous voyage containers that aren't delivered/in-transit
+      db.prepare('DELETE FROM containers WHERE ship_id = ? AND stage < 3').run(ship.name);
+
+      const updated = shipRepository.update(ship.name, {
+        status: 'Approaching',
+        priority,
+        cargo_type: cargoType,
+        eta_min: etaMin,
+        berth_id: null,
+        arrived_at: null,
+        docked_at: null,
+        departed_at: null
+      }, db);
+
+      const containers = generateContainers(ship.name, containerCount, cargoType, priority, 0, 'On ship');
+      for (const c of containers) {
+        containerRepository.create(c, db);
+      }
+
+      db.prepare(`
+        INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+        VALUES (?, ?, ?, 'SHIP_RECYCLED', ?, ?, '127.0.0.1', ?)
+      `).run(
+        actor?.id || null,
+        actor?.username || 'autopilot',
+        actor?.role || 'system',
+        ship.name,
+        `Recycled ${ship.name} to Approaching (${containerCount} ${cargoType} containers, ETA ${etaMin}m)`,
+        new Date().toISOString()
+      );
+
+      return updated;
+    });
+
+    const recycled = execute();
+    if (recycled) {
+      publish({ type: 'SHIP_RECYCLED', entity: 'ship', id: recycled.name });
+    }
+    return recycled;
+  },
+
+  generateSampleArrivals(count = 3, actor = null) {
+    const db = getDatabase();
+    const fleet = ['MV Kaveri', 'MV Narmada', 'MV Godavari', 'MV Tapti', 'MV Sutlej', 'MV Mahanadi', 'MV Krishna', 'MV Persistent'];
+    const cargos = ['General', 'Reefer', 'Hazmat', 'Bulk'];
+    const prios = ['High', 'Medium', 'Low'];
+    const targetCount = Math.max(1, Math.min(8, parseInt(count, 10) || 3));
+    const generated = [];
+
+    // 1. Recycle departed ships first
+    const departed = shipRepository.findAll(db).filter(s => s.status === 'Departed');
+    for (const d of departed) {
+      if (generated.length >= targetCount) break;
+      const rec = this.recycleShip(d.name, actor);
+      if (rec) generated.push(rec);
+    }
+
+    // 2. Register missing named fleet ships
+    const existingNames = new Set(shipRepository.findAll(db).map(s => s.name));
+    for (const name of fleet) {
+      if (generated.length >= targetCount) break;
+      if (!existingNames.has(name)) {
+        const cargoType = cargos[generated.length % cargos.length];
+        const priority = prios[generated.length % prios.length];
+        const created = this.registerShip({
+          name,
+          priority,
+          cargo_type: cargoType,
+          container_count: 4 + (generated.length % 4),
+          eta_min: 6 + generated.length * 4
+        });
+        generated.push(created);
+        existingNames.add(name);
+      }
+    }
+
+    // 3. If all named ships are already active, generate numbered arrivals
+    let seq = 1;
+    while (generated.length < targetCount) {
+      const name = `MV Horizon ${seq++}`;
+      if (!existingNames.has(name)) {
+        const created = this.registerShip({
+          name,
+          priority: prios[generated.length % prios.length],
+          cargo_type: cargos[generated.length % cargos.length],
+          container_count: 5,
+          eta_min: 8 + generated.length * 3
+        });
+        generated.push(created);
+        existingNames.add(name);
+      }
+    }
+
+    return generated;
   },
 
   removeShip(shipId) {

@@ -1,6 +1,17 @@
 /* ===== Views (Harbour Signal v2 Redesign) ===== */
 var V = {};
 
+function emptyRecoveryBar(reasonText) {
+  return `<div style="margin-top:12px;padding:14px;border:1px dashed var(--fjord-line);border-radius:var(--radius-md);background:var(--surface-subtle);text-align:center">
+    <p style="font-size:12.5px;color:var(--text-dark-sec);margin:0 0 10px 0">${esc(reasonText || "No active items in queue. Generate new arrivals, register a vessel, or reset demo data.")}</p>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+      <button type="button" class="btn btn-primary sm" data-a="generateArrivals" data-i="3">Generate sample arrivals (3)</button>
+      <button type="button" class="btn btn-secondary sm" data-a="openShipDrawer">Register vessel</button>
+      <button type="button" class="btn btn-tertiary sm" data-a="resetDemoConfirm">Reset demo data</button>
+    </div>
+  </div>`;
+}
+
 // Helper: SVG Icons (line icons, no emoji)
 function iconSvg(name, size) {
   size = size || 16;
@@ -24,21 +35,25 @@ function iconSvg(name, size) {
 // 0. ===== Home Landing Page (Enterprise Platform Showcase) =====
 V.home = function() {
   var ships = D.ships || [];
+  var shipStats = Selectors.getShipStats();
+  var berthStats = Selectors.getBerthStats();
+  var craneStats = Selectors.getCraneStats();
+  var vehStats = Selectors.getVehicleStats();
   var approaching = ships.filter(function(s) { return s.status === "Approaching"; });
   var docked = ships.filter(function(s) { return s.status === "Docked"; });
   var waitingVessels = waiting();
-  var berths = D.berths || [];
-  var cranes = D.cranes || [];
-  var vehicles = D.vehicles || [];
+  var berths = berthStats.list;
+  var cranes = craneStats.list;
+  var vehicles = vehStats.list;
   var conts = D.conts || [];
   var k = D.kpis || { portHealthScore: 84, healthBand: "Optimal", avgTurnaround: 5.8 };
 
-  var occupiedBerths = berths.filter(function(b) { return b.status === "Occupied"; }).length;
-  var berthPct = berths.length ? Math.round((occupiedBerths / berths.length) * 100) : 75;
-  var activeCranes = cranes.filter(function(c) { return c.status === "Active"; }).length;
-  var idleCranes = cranes.filter(function(c) { return c.status === "Idle"; }).length;
-  var activeVehicles = vehicles.filter(function(v) { return v.status === "Loading" || v.status === "In transit"; }).length;
-  var idleVehicles = vehicles.filter(function(v) { return v.status === "Idle" || v.status === "Available"; }).length;
+  var occupiedBerths = berthStats.occupied;
+  var berthPct = berthStats.occupancyPct;
+  var activeCranes = craneStats.active;
+  var idleCranes = craneStats.idle;
+  var activeVehicles = vehStats.active;
+  var idleVehicles = vehStats.idle;
 
   return `<div class="landing-page-wrap">
     <!-- FULL-SCREEN CINEMATIC HERO SECTION -->
@@ -105,7 +120,7 @@ V.home = function() {
             <span class="live-pulse-dot"></span>
             <span style="font-size:12px;font-weight:700;letter-spacing:1px;color:var(--live-cyan);text-transform:uppercase">Live Terminal Telemetry</span>
           </div>
-          <h2 style="font-size:26px;font-family:var(--font-heading);margin-top:6px;color:#fff">Real-Time Operational Pulse</h2>
+          <h2 style="font-size:26px;font-family:var(--font-heading);margin-top:6px;color:var(--text-primary)">Real-Time Operational Pulse</h2>
           <p style="color:var(--text-dark-sec);font-size:14px;max-width:600px">Continuous live state directly aggregated from quayside sensors, RFID container gates, and terminal equipment.</p>
         </div>
 
@@ -178,7 +193,7 @@ V.home = function() {
       <div class="landing-container">
         <div class="landing-section-header" style="text-align:center;max-width:700px;margin:0 auto 40px auto">
           <span style="font-size:12px;font-weight:700;letter-spacing:1px;color:var(--live-cyan);text-transform:uppercase">System Transformation</span>
-          <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:6px;color:#fff">Bridging The Maritime Efficiency Gap</h2>
+          <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:6px;color:var(--text-primary)">Bridging The Maritime Efficiency Gap</h2>
           <p style="color:var(--text-dark-sec);font-size:14px">PortSync eliminates siloed communication, uncoordinated equipment bottlenecks, and costly berth overruns.</p>
         </div>
 
@@ -259,7 +274,7 @@ V.home = function() {
       <div class="landing-container">
         <div class="landing-section-header" style="text-align:center;max-width:700px;margin:0 auto 40px auto">
           <span style="font-size:12px;font-weight:700;letter-spacing:1px;color:var(--live-cyan);text-transform:uppercase">Complete Architectural Suite</span>
-          <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:6px;color:#fff">11 Core Enterprise Capabilities</h2>
+          <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:6px;color:var(--text-primary)">11 Core Enterprise Capabilities</h2>
           <p style="color:var(--text-dark-sec);font-size:14px">Every aspect of terminal logistics covered by purpose-built modules designed for 24/7 port operations.</p>
         </div>
 
@@ -349,7 +364,7 @@ V.home = function() {
       <div class="landing-container">
         <div class="landing-section-header" style="text-align:center;max-width:700px;margin:0 auto 36px auto">
           <span style="font-size:12px;font-weight:700;letter-spacing:1px;color:var(--live-cyan);text-transform:uppercase">Interconnected Maritime Flow</span>
-          <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:6px;color:#fff">The Seamless PortSync Workflow</h2>
+          <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:6px;color:var(--text-primary)">The Seamless PortSync Workflow</h2>
           <p style="color:var(--text-dark-sec);font-size:14px">Every container move flows through six synchronized stages without manual handoff friction.</p>
         </div>
 
@@ -415,7 +430,7 @@ V.home = function() {
         <div class="grid-12" style="align-items:center">
           <div class="col-6">
             <span style="font-size:12px;font-weight:700;letter-spacing:1px;color:var(--live-cyan);text-transform:uppercase">Explainable Intelligence</span>
-            <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:8px;color:#fff;line-height:1.25">
+            <h2 style="font-size:28px;font-family:var(--font-heading);margin-top:8px;color:var(--text-primary);line-height:1.25">
               No Black-Box Decisions.<br>
               <span class="gradient-text">Complete Operational Transparency.</span>
             </h2>
@@ -436,7 +451,7 @@ V.home = function() {
             <div class="ticket-card" style="box-shadow: 0 16px 40px rgba(0,0,0,0.5)">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
                 <div>
-                  <h3 style="font-size:18px;color:#fff">MV Kaveri · Allocation Model</h3>
+                  <h3 style="font-size:18px;color:var(--text-primary)">MV Kaveri · Allocation Model</h3>
                   <div style="font-size:12px;color:var(--text-dark-sec)">Manifest: 8 containers · General · High Priority</div>
                 </div>
                 <span class="badge-tag ok">AI Score: 96 / 100</span>
@@ -445,9 +460,9 @@ V.home = function() {
               <div class="ticket-row">
                 <span class="ticket-step-label">${iconSvg("dock")} 1. Assigned Berth</span>
                 <div class="ticket-select-wrap">
-                  <span style="font-family:var(--font-mono);font-size:12.5px;color:#fff">Berth B2 (98 pts)</span>
-                  <div class="pop-wrap">
-                    <button class="why-btn" data-a="togglePop">Why?</button>
+                  <span style="font-family:var(--font-mono);font-size:12.5px;color:var(--text-primary)">Berth B2 (98 pts)</span>
+                  <div class="pop-wrap" data-pop="home-preview">
+                    <button class="why-btn" data-a="togglePop" data-i="home-preview">Why?</button>
                     <div class="pop-box show" style="position:relative;bottom:auto;right:auto;width:100%;margin-top:8px">
                       <h5><span>Berth Scoring Factor Breakdown</span> <span style="font-size:10px;color:var(--status-ok)">Optimal</span></h5>
                       <div class="factor-row"><span>Draft clearance (16m):</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:100%;background:var(--status-ok)"></div></div><b style="color:var(--status-ok)">100%</b></div>
@@ -466,7 +481,7 @@ V.home = function() {
     <!-- CTA BANNER & ENTERPRISE FOOTER -->
     <section class="landing-cta-banner">
       <div class="landing-container" style="text-align:center">
-        <h2 style="font-size:32px;font-family:var(--font-heading);color:#fff">
+        <h2 style="font-size:32px;font-family:var(--font-heading);color:var(--text-primary)">
           Experience Next-Generation Port Automation Today
         </h2>
         <p style="color:var(--text-dark-sec);font-size:16px;max-width:600px;margin:12px auto 24px auto">
@@ -489,7 +504,7 @@ V.home = function() {
           <div class="footer-brand">
             <div style="display:flex;align-items:center;gap:8px">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--signal-orange)" stroke-width="2.2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
-              <b style="font-size:16px;color:#fff">PortSync</b>
+              <b style="font-size:16px;color:var(--text-primary)">PortSync</b>
             </div>
             <p style="font-size:12.5px;color:var(--text-dark-sec);margin-top:8px">
               Intelligent Port Operations System. Synchronously coordinating vessels, berths, cranes, haulage, and dispatch.
@@ -539,189 +554,162 @@ V.home = function() {
 
 // 1. ===== Pulse (Home Control Room Hero) =====
 V.pulse = function() {
+  var berthStats = Selectors.getBerthStats();
+  var craneStats = Selectors.getCraneStats();
+  var vehStats = Selectors.getVehicleStats();
+  var shipStats = Selectors.getShipStats();
   var k = D.kpis || {
     portHealthScore: 70,
     healthBand: "Watch",
-    dockOccupancy: { percent: 50, occupied: 2, total: 4 },
+    dockOccupancy: { percent: berthStats.occupancyPct, occupied: berthStats.occupied, total: berthStats.total },
     avgTurnaround: 6.2,
-    fleetAvailability: { percent: 75, available: 6, total: 8 },
-    idleCranes: { count: 2, total: 6 },
+    fleetAvailability: { percent: 75, available: vehStats.idle + vehStats.active, total: vehStats.total },
+    idleCranes: { count: craneStats.idle, total: craneStats.total },
     pipelineCounts: [0, 0, 0, 0, 0],
     trend: ST.trend
   };
 
-  var ships = D.ships || [];
-  var approaching = ships.filter(function(s) { return s.status === "Approaching"; });
-  var docked = ships.filter(function(s) { return s.status === "Docked"; });
-  var waitingVessels = waiting();
-  var cranes = D.cranes || [];
-  var vehicles = D.vehicles || [];
   var actions = D.actions || [];
-  var berths = D.berths || [];
+  var topActions = actions.slice(0, 5);
+  var extraActions = actions.slice(5);
 
-  // Stage Pipeline live counts
-  var cntApproach = approaching.length;
-  var cntDocked = docked.length;
-  var cntWorking = cranes.filter(function(c) { return c.status === "Active"; }).length;
+  var cntApproach = shipStats.approaching;
+  var cntDocked = shipStats.docked;
+  var cntWorking = craneStats.active;
   var cntYard = (k.pipelineCounts && k.pipelineCounts[2]) || 0;
-  var cntDisp = (D.disp || []).filter(function(d) { return d.status === "Scheduled"; }).length;
+  var cntDisp = (D.disp || []).filter(function(d) { return d.status !== "Delivered"; }).length;
 
-  var bottleneckStage = waitingVessels.length >= 2 ? "dock" : (k.idleCranes.count === 0 ? "crane" : null);
-
-  // Health Arc calculation
   var score = k.portHealthScore || 70;
-  var angle = Math.min(180, Math.max(0, (score / 100) * 180));
-  var rad = (angle - 180) * (Math.PI / 180);
-  var needleX = 60 + 44 * Math.cos(rad);
-  var needleY = 60 + 44 * Math.sin(rad);
-
-  // Turnaround SVG Sparkline
+  var hInfo = healthBand(score);
   var trend = k.trend || [7.4, 7.1, 6.9, 6.8, 6.6, 6.7, 6.5, 6.4, 6.3, 6.2];
   var minT = Math.min.apply(null, trend) - 0.5;
   var maxT = Math.max.apply(null, trend) + 0.5;
   var pts = trend.map(function(val, idx) {
     var x = 15 + (idx / Math.max(1, trend.length - 1)) * 170;
     var y = 50 - ((val - minT) / (maxT - minT)) * 40;
-    return { x: x, y: y, val: val };
+    return { x: x, y: y };
   });
   var polyPts = pts.map(function(p) { return p.x + "," + p.y; }).join(" ");
-  var lastPt = pts[pts.length - 1] || { x: 185, y: 25, val: 6.2 };
+  var lastPt = pts[pts.length - 1] || { x: 185, y: 25 };
 
-  return `<div class="zone-dark">
-    <!-- State Summary -->
+  function renderActionRow(act) {
+    return `<div class="action-card ${esc(act.severity)}">
+      <div class="action-card-text">
+        <h4>${esc(act.title)}</h4>
+        <p>${esc(act.detail)}</p>
+      </div>
+      <div style="flex-shrink:0">
+        <button class="btn btn-primary sm" data-a="${esc(act.action || act.actionType || 'pickShip')}" data-i="${esc(act.target || act.actionTarget || '')}">
+          ${esc(act.buttonText || act.actionLabel || 'Action')}
+        </button>
+      </div>
+    </div>`;
+  }
+
+  return `<div class="zone-light">
     <div class="page-header">
       <div class="page-summary">
         <h2>Operations Pulse</h2>
-        <p>${docked.length} vessels docked · ${waitingVessels.length} awaiting allocation · ${k.idleCranes.count} idle cranes ready · Turnaround ${k.avgTurnaround.toFixed(1)}m</p>
+        <p>Live overview of vessels, dock-side cargo flow, and priority tasks.</p>
       </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-primary sm" data-a="openShipDrawer">
-          ${iconSvg("ship", 14)} <span>Register Vessel</span>
-        </button>
+      <button class="btn btn-primary sm" data-a="openShipDrawer">
+        ${iconSvg("ship", 14)} <span>Register Vessel</span>
+      </button>
+    </div>
+
+    <!-- Slim 5-Step Pipeline Bar -->
+    <div class="pipeline-bar">
+      <div class="pipeline-step-card">
+        <span class="pipeline-step-count">${cntApproach}</span>
+        <span class="pipeline-step-label">Approaching</span>
+        <span class="pipeline-step-sub">Inbound vessels</span>
+      </div>
+      <div class="pipeline-step-card">
+        <span class="pipeline-step-count">${cntDocked}</span>
+        <span class="pipeline-step-label">At Berth</span>
+        <span class="pipeline-step-sub">${berthStats.occupied} / ${berthStats.total} berths (${berthStats.occupancyPct}%)</span>
+      </div>
+      <div class="pipeline-step-card">
+        <span class="pipeline-step-count">${cntWorking}</span>
+        <span class="pipeline-step-label">Discharging</span>
+        <span class="pipeline-step-sub">${craneStats.active} / ${craneStats.total} cranes active</span>
+      </div>
+      <div class="pipeline-step-card">
+        <span class="pipeline-step-count">${cntYard}</span>
+        <span class="pipeline-step-label">Dock Side / Yard</span>
+        <span class="pipeline-step-sub">Containers in slots</span>
+      </div>
+      <div class="pipeline-step-card">
+        <span class="pipeline-step-count">${cntDisp}</span>
+        <span class="pipeline-step-label">Dispatches</span>
+        <span class="pipeline-step-sub">Rail &amp; Road plans</span>
       </div>
     </div>
 
-    <!-- Pipeline Flow Diagram -->
-    <div class="pulse-pipeline">
-      <div class="pipeline-stage active">
-        <div class="pipeline-node">${cntApproach}</div>
-        <div class="pipeline-label">Approaching</div>
-        <div class="pipeline-sub">ETA &lt; 20m</div>
-      </div>
-      <div class="pipeline-connector pulse-flow"></div>
-
-      <div class="pipeline-stage ${bottleneckStage === 'dock' ? 'bottleneck' : 'active'}">
-        <div class="pipeline-node">${cntDocked}</div>
-        <div class="pipeline-label">At Berth</div>
-        <div class="pipeline-sub">4 Docks (${k.dockOccupancy.percent}%)</div>
-      </div>
-      <div class="pipeline-connector pulse-flow"></div>
-
-      <div class="pipeline-stage active">
-        <div class="pipeline-node">${cntWorking}</div>
-        <div class="pipeline-label">Discharging</div>
-        <div class="pipeline-sub">${cntWorking} Active Cranes</div>
-      </div>
-      <div class="pipeline-connector pulse-flow"></div>
-
-      <div class="pipeline-stage active">
-        <div class="pipeline-node">${cntYard}</div>
-        <div class="pipeline-label">Quay / Yard</div>
-        <div class="pipeline-sub">Loading Slots</div>
-      </div>
-      <div class="pipeline-connector pulse-flow"></div>
-
-      <div class="pipeline-stage active">
-        <div class="pipeline-node">${cntDisp}</div>
-        <div class="pipeline-label">Dispatches</div>
-        <div class="pipeline-sub">Rail & Road</div>
-      </div>
-    </div>
-
-    <!-- Two Columns: Left Next Actions, Right Instruments -->
     <div class="grid-12">
-      <!-- Left: Ranked Next Actions -->
+      <!-- Left: Prioritised Actions (Max 5 + Show all) -->
       <div class="col-7">
-        <div class="panel-dark" style="height:100%">
+        <div class="panel-light">
           <div class="panel-header">
-            <h3>${iconSvg("bolt", 16)} <span>Immediate Operator Actions</span></h3>
-            <span class="subtitle">${actions.length} prioritized tasks</span>
+            <h3>${iconSvg("bolt", 16)} <span>Priority Actions</span></h3>
+            <span class="subtitle">${actions.length} tasks</span>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto">
-            ${actions.length ? actions.map(function(act) {
-              return `<div class="action-card ${esc(act.severity)}">
-                <div class="action-card-text">
-                  <h4>${esc(act.title)}</h4>
-                  <p>${esc(act.detail)}</p>
-                </div>
-                <div style="flex-shrink:0">
-                  <button class="btn btn-primary sm" data-a="${esc(act.action || act.actionType || 'pickShip')}" data-i="${esc(act.target || act.actionTarget || '')}">
-                    ${esc(act.buttonText || act.actionLabel || 'Action')}
-                  </button>
-                </div>
-              </div>`;
-            }).join("") : '<div class="action-card ok"><p style="color:var(--status-ok)">All berths, equipment and vessels operate within optimal parameters. No immediate action required.</p></div>'}
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${topActions.length ? topActions.map(renderActionRow).join("") : '<p style="font-size:13.5px;color:var(--status-ok);margin:0">All berths, equipment, and vessels are operating normally.</p>'}
           </div>
+          ${extraActions.length ? `
+            <details style="margin-top:12px">
+              <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)">Show all (${extraActions.length} more)</summary>
+              <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+                ${extraActions.map(renderActionRow).join("")}
+              </div>
+            </details>
+          ` : ''}
         </div>
       </div>
 
-      <!-- Right: Compact Instruments -->
+      <!-- Right: Health & Turnaround Summary -->
       <div class="col-5">
-        <div class="panel-dark" style="display:flex;flex-direction:column;gap:14px">
-          <div class="panel-header">
-            <h3><span>Telemetry Instruments</span></h3>
-            <span class="badge-tag live">Real-time Derived</span>
+        <div class="panel-light" style="display:flex;flex-direction:column;gap:14px">
+          <div class="panel-header" style="margin-bottom:0">
+            <h3><span>Port Health &amp; Turnaround</span></h3>
+            <span class="badge-tag ${hInfo.cls}">${esc(hInfo.band)}</span>
           </div>
 
-          <!-- Gauges Row -->
-          <div style="display:flex;align-items:center;justify-content:space-around;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:12px 8px">
-            <!-- Health Arc Gauge -->
-            <div style="display:flex;flex-direction:column;align-items:center">
-              <svg width="120" height="70" viewBox="0 0 120 70">
-                <path d="M 16 60 A 44 44 0 0 1 104 60" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="8" stroke-linecap="round"/>
-                <path d="M 16 60 A 44 44 0 0 1 104 60" fill="none" stroke="var(--status-ok)" stroke-width="8" stroke-linecap="round" stroke-dasharray="138" stroke-dashoffset="${138 - (score/100)*138}"/>
-                <line x1="60" y1="60" x2="${needleX}" y2="${needleY}" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
-                <circle cx="60" cy="60" r="4" fill="#FFFFFF"/>
-                <text x="60" y="55" font-family="var(--font-mono)" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">${score}</text>
-              </svg>
-              <span style="font-size:11px;color:var(--text-dark-sec);font-family:var(--font-mono);margin-top:2px">Health: <b class="badge-tag ${healthBand(score).cls}">${k.healthBand}</b></span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px;background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md)">
+            <div>
+              <div style="font-size:12px;color:var(--text-secondary)">Port health score <span title="Weighted score from berth flow, truck availability, crane health, and yard headroom">(?)</span></div>
+              <div style="display:flex;align-items:baseline;gap:6px;margin-top:4px">
+                <span style="font-family:var(--font-mono);font-size:28px;font-weight:700;color:var(--text-primary)">${score}</span>
+                <span style="font-size:13px;color:var(--text-muted)">/ 100</span>
+              </div>
             </div>
-
-            <!-- Dock Occupancy Ring -->
-            <div style="display:flex;flex-direction:column;align-items:center">
-              <svg width="70" height="70" viewBox="0 0 70 70" style="transform:rotate(-90deg)">
-                <circle cx="35" cy="35" r="28" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="6"/>
-                <circle cx="35" cy="35" r="28" fill="none" stroke="var(--signal-orange)" stroke-width="6" stroke-dasharray="175" stroke-dashoffset="${175 - (k.dockOccupancy.percent/100)*175}" stroke-linecap="round"/>
-                <text x="35" y="40" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle" style="transform:rotate(90deg);transform-origin:35px 35px">${k.dockOccupancy.occupied}/${k.dockOccupancy.total}</text>
-              </svg>
-              <span style="font-size:11px;color:var(--text-dark-sec);font-family:var(--font-mono);margin-top:2px">Docks Occupied</span>
+            <div style="flex:1;max-width:160px">
+              <div class="stat-bar"><div class="stat-bar-fill ${hInfo.cls}" style="width:${score}%"></div></div>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:6px;text-align:right">${berthStats.occupied} / ${berthStats.total} berths occupied</div>
             </div>
           </div>
 
-          <!-- Turnaround Sparkline -->
-          <div style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:10px 14px">
-            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
-              <span style="font-size:12px;color:var(--text-dark-sec)">Average Turnaround Trend</span>
-              <span style="font-family:var(--font-mono);font-size:12px;color:var(--live-cyan);font-weight:700">${k.avgTurnaround.toFixed(1)} min</span>
+          <div style="padding:12px;background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md)">
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="font-size:12.5px;color:var(--text-secondary)">Average Turnaround</span>
+              <span style="font-family:var(--font-mono);font-size:13px;color:var(--accent);font-weight:700">${k.avgTurnaround.toFixed(1)} min</span>
             </div>
-            <svg width="100%" height="55" viewBox="0 0 200 55" preserveAspectRatio="none">
-              <polyline fill="none" stroke="var(--live-cyan)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${polyPts}"/>
-              <circle cx="${lastPt.x}" cy="${lastPt.y}" r="4" fill="var(--signal-orange)"/>
+            <svg width="100%" height="50" viewBox="0 0 200 55" preserveAspectRatio="none">
+              <polyline fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${polyPts}"/>
+              <circle cx="${lastPt.x}" cy="${lastPt.y}" r="4" fill="var(--accent)"/>
             </svg>
           </div>
 
-          <!-- Fleet & Equipment Readiness -->
           <div style="display:flex;gap:10px">
-            <div style="flex:1;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:10px">
-              <div style="font-size:11px;color:var(--text-dark-sec)">Fleet Available</div>
-              <div style="font-family:var(--font-mono);font-size:17px;font-weight:700;color:#fff">${k.fleetAvailability.available} / ${k.fleetAvailability.total}</div>
-              <div class="stat-bar" style="margin-top:6px"><div class="stat-bar-fill ok" style="width:${k.fleetAvailability.percent}%"></div></div>
+            <div style="flex:1;padding:10px;background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md)">
+              <div style="font-size:12px;color:var(--text-secondary)">Trucks Available</div>
+              <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;margin-top:2px">${vehStats.idle} / ${vehStats.total}</div>
             </div>
-            <div style="flex:1;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:10px">
-              <div style="font-size:11px;color:var(--text-dark-sec)">Quay Cranes</div>
-              <div style="font-family:var(--font-mono);font-size:17px;font-weight:700;color:#fff">${cranes.length - k.idleCranes.count} Working <small style="font-size:11px;color:var(--text-dark-mu)">(${k.idleCranes.count} Idle)</small></div>
-              <div class="stat-bar" style="margin-top:6px"><div class="stat-bar-fill cyan" style="width:${Math.round(((cranes.length - k.idleCranes.count)/Math.max(1, cranes.length))*100)}%"></div></div>
+            <div style="flex:1;padding:10px;background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md)">
+              <div style="font-size:12px;color:var(--text-secondary)">Cranes Idle</div>
+              <div style="font-family:var(--font-mono);font-size:16px;font-weight:700;margin-top:2px">${craneStats.idle} / ${craneStats.total}</div>
             </div>
           </div>
         </div>
@@ -730,124 +718,107 @@ V.pulse = function() {
   </div>`;
 };
 
-// 2. ===== Arrivals & Berths (Horizontal Timeline Lanes & Countdown Rings) =====
+// 2. ===== Arrivals & Berths (Clean List & Thin Progress Bars) =====
 V.arrivals = function() {
   var berths = D.berths || [];
   var ships = D.ships || [];
   var approaching = ships.filter(function(s) { return s.status === "Approaching"; });
-  var departed = ships.filter(function(s) { return s.status === "Departed"; }).slice(-5);
+  var departed = ships.filter(function(s) { return s.status === "Departed"; });
 
   return `<div class="zone-light">
     <div class="page-header">
       <div class="page-summary">
-        <h2>Arrivals & Berth Timelines</h2>
-        <p>4 deep-water quayside berths · Strict 5-7 minute turnaround operational window</p>
+        <h2>Arrivals &amp; Berths</h2>
+        <p>Inbound vessels and active berth turnaround times against the 7-minute limit.</p>
       </div>
       <button class="btn btn-primary sm" data-a="openShipDrawer">
-        ${iconSvg("ship", 14)} <span>Register Arriving Vessel</span>
+        ${iconSvg("ship", 14)} <span>Register Vessel</span>
       </button>
     </div>
 
-    <!-- Approaching Strip -->
-    <div class="panel-light" style="margin-bottom:16px;padding:12px 16px">
-      <div class="panel-header" style="margin-bottom:8px">
-        <h3>${iconSvg("ship", 16)} <span>Outer Anchorage & Approaching Vessels</span></h3>
-        <span class="subtitle">${approaching.length} inbound</span>
+    <!-- Inbound Vessels Row -->
+    <div class="panel-light" style="margin-bottom:16px">
+      <div class="panel-header">
+        <h3>${iconSvg("ship", 16)} <span>Inbound Vessels</span></h3>
+        <span class="subtitle">${approaching.length} approaching</span>
       </div>
-      <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:4px">
+      <div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:4px">
         ${approaching.length ? approaching.map(function(s) {
           var name = s.name || s.n;
-          return `<div style="background:var(--surface-raised);border:1px solid var(--surface-border);border-left:3px solid var(--signal-orange);border-radius:var(--radius-md);padding:8px 12px;min-width:210px;display:flex;justify-content:space-between;align-items:center">
+          return `<div style="background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:10px 12px;min-width:220px;display:flex;justify-content:space-between;align-items:center;gap:10px">
             <div>
-              <b style="font-family:var(--font-heading);font-size:13.5px">${esc(name)}</b>
-              <div style="font-size:11.5px;color:var(--text-light-sec);margin-top:2px">ETA ${s.eta_min || s.e || 15}m · ${nbox(name)} conts</div>
+              <b style="font-size:14px">${esc(name)}</b>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">ETA ${s.eta_min || s.e || 15} min · ${nbox(name)} containers</div>
             </div>
             <button class="btn btn-secondary sm" data-a="arr" data-i="${esc(name)}">Arrive</button>
           </div>`;
-        }).join("") : '<p style="font-size:12.5px;color:var(--text-light-mu)">No vessels approaching outer harbor.</p>'}
+        }).join("") : `<div style="width:100%">${emptyRecoveryBar("No inbound vessels. Generate sample arrivals or register a new vessel.")}</div>`}
       </div>
     </div>
 
-    <!-- 4 Berth Timeline Lanes -->
-    <div class="grid-12">
-      <div class="col-8">
-        <div class="panel-light">
-          <div class="panel-header">
-            <h3>${iconSvg("dock", 16)} <span>Berth Operational Lanes (Target: 5–7 min window)</span></h3>
-            <span class="subtitle">Live countdown ring reflects dwell status</span>
-          </div>
-
-          <div style="display:flex;flex-direction:column;gap:12px">
+    <!-- Berths Clean List -->
+    <div class="panel-light">
+      <div class="panel-header">
+        <h3>${iconSvg("dock", 16)} <span>Berths (7-minute turnaround target)</span></h3>
+        <span class="subtitle">${berths.length} berths</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="port-table">
+          <thead>
+            <tr>
+              <th>Berth</th>
+              <th>Vessel</th>
+              <th>Time at berth vs 7-min limit</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
             ${berths.map(function(b) {
               var win = b.window || { dwell_seconds: b.dwell_seconds || 0, window_state: "on_track" };
               var isOcc = b.status === "Occupied";
               var shipName = b.ship && b.ship !== "-" ? b.ship : (b.ship_id && b.ship_id !== "-" ? b.ship_id : "Vacant");
               var dwellSec = win.dwell_seconds || 0;
-              var maxWindow = 420; // 7 min
-              var progressRatio = Math.min(1, dwellSec / maxWindow);
-              var offset = 100 - (progressRatio * 100);
+              var pct = Math.min(100, Math.round((dwellSec / 420) * 100));
+              var barCls = dwellSec > 420 ? "bd" : (dwellSec >= 300 ? "wa" : "ok");
+              var winLabel = dwellSec > 420 ? "Overrun" : (dwellSec >= 300 ? "Closing" : "On track");
 
-              return `<div style="background:var(--surface-raised);border:1px solid var(--surface-border);border-radius:var(--radius-md);padding:14px;display:flex;align-items:center;justify-content:space-between;gap:16px">
-                <div style="display:flex;align-items:center;gap:12px;min-width:140px">
-                  <div style="background:var(--fjord-blue);color:#fff;font-family:var(--font-mono);font-weight:700;padding:6px 10px;border-radius:var(--radius-sm)">${esc(b.id)}</div>
-                  <div>
-                    <div style="font-size:11px;color:var(--text-light-sec)">Max draft: ${b.max_draft_m || 15}m</div>
-                    <span class="badge-tag ${cls(b.status)}">${esc(b.status)}</span>
-                  </div>
-                </div>
-
-                <div style="flex:1">
+              return `<tr>
+                <td><b style="font-family:var(--font-mono)">${esc(b.id)}</b></td>
+                <td>${isOcc ? `<b>${esc(shipName)}</b>` : `<span style="color:var(--text-muted)">Vacant</span>`}</td>
+                <td style="min-width:190px">
                   ${isOcc ? `
-                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
-                      <b style="font-family:var(--font-heading);font-size:14.5px;color:var(--text-light-pri)">${esc(shipName)}</b>
-                      <span class="badge-tag ${cls(win.window_state)}">${win.window_state.replace('_', ' ').toUpperCase()}</span>
+                    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+                      <span class="dwell-node" data-berth="${esc(b.id)}" style="font-family:var(--font-mono)">${formatDwell(dwellSec)}</span>
+                      <span style="color:var(--text-muted)">/ 7m</span>
                     </div>
-                    <div style="font-size:12px;color:var(--text-light-sec)">
-                      Dwell time: <b class="dwell-node" data-berth="${esc(b.id)}" style="font-family:var(--font-mono)">${formatDwell(dwellSec)}</b> / 7m limit
-                    </div>
-                  ` : `
-                    <span style="color:var(--text-light-mu);font-size:13px">Ready for dock assignment</span>
+                    <div class="stat-bar"><div class="stat-bar-fill ${barCls}" style="width:${pct}%"></div></div>
+                  ` : '<span style="color:var(--text-muted)">—</span>'}
+                </td>
+                <td>
+                  ${isOcc ? `<span class="badge-tag ${barCls}">${winLabel}</span>` : `<span class="badge-tag ${b.status === 'Maintenance' ? 'bd' : ''}">${esc(b.status)}</span>`}
+                </td>
+                <td>
+                  ${isOcc ? `<button class="btn btn-primary sm" data-a="dep" data-i="${esc(shipName)}">Depart</button>` : `
+                    <button class="btn btn-secondary sm" data-a="tb" data-i="${esc(b.id)}">${b.status === "Vacant" ? "Set Maintenance" : "Reopen"}</button>
                   `}
-                </div>
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
 
-                <!-- Countdown Ring -->
-                ${isOcc ? `
-                  <svg class="window-ring ${esc(win.window_state)}" viewBox="0 0 36 36">
-                    <circle class="track" cx="18" cy="18" r="14"/>
-                    <circle class="prog" cx="18" cy="18" r="14" stroke-dasharray="88" stroke-dashoffset="${(1 - progressRatio) * 88}"/>
-                  </svg>
-                  <button class="btn btn-primary sm" data-a="dep" data-i="${esc(shipName)}">Depart</button>
-                ` : `
-                  <button class="btn btn-secondary sm" data-a="tb" data-i="${esc(b.id)}">
-                    ${b.status === "Vacant" ? "Set Maintenance" : "Reopen"}
-                  </button>
-                `}
-              </div>`;
+      ${departed.length ? `
+        <details style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)">
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--text-secondary)">Completed (${departed.length} departed) ▾</summary>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+            ${departed.map(function(s) {
+              return `<span class="summary-chip"><b>${esc(s.name || s.n)}</b> · ${(s.turnaround_min || 6.2).toFixed(1)} min <span class="badge-tag ok">Departed</span></span>`;
             }).join("")}
           </div>
-        </div>
-      </div>
-
-      <!-- Recent Departures -->
-      <div class="col-4">
-        <div class="panel-light" style="height:100%">
-          <div class="panel-header">
-            <h3><span>Recent Departures</span></h3>
-            <span class="subtitle">Last 5 vessels</span>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            ${departed.length ? departed.map(function(s) {
-              return `<div style="background:var(--surface-raised);border:1px solid var(--surface-border);border-radius:var(--radius-md);padding:10px 12px;display:flex;justify-content:space-between;align-items:center">
-                <div>
-                  <b style="font-size:13px">${esc(s.name || s.n)}</b>
-                  <div style="font-size:11.5px;color:var(--text-light-sec)">Turnaround: <b style="color:var(--status-ok-dark);font-family:var(--font-mono)">${(s.turnaround_min || 6.2).toFixed(1)}m</b></div>
-                </div>
-                <span class="badge-tag ok">Departed</span>
-              </div>`;
-            }).join("") : '<p style="font-size:12.5px;color:var(--text-light-mu)">No completed vessel cycles yet.</p>'}
-          </div>
-        </div>
-      </div>
+        </details>
+      ` : ''}
     </div>
   </div>`;
 };
@@ -858,250 +829,186 @@ V.allocation = function() {
   var rec = REC;
   var selectedShip = SEL || (waitingVessels[0] ? (waitingVessels[0].name || waitingVessels[0].n) : null);
   var targetShip = (D.ships || []).find(function(s) { return (s.name || s.n) === selectedShip; });
-  var k = D.kpis || { avgTurnaround: 6.2, idleCranes: { count: 2 }, dockOccupancy: { occupied: 2, total: 4 } };
+  var berthStats = Selectors.getBerthStats();
+  var craneStats = Selectors.getCraneStats();
+  var vehStats = Selectors.getVehicleStats();
+  var whStats = Selectors.getWarehouseStats();
+  var k = D.kpis || { avgTurnaround: 6.2, idleCranes: { count: craneStats.idle }, dockOccupancy: { occupied: berthStats.occupied, total: berthStats.total } };
 
-  var berths = (D.berths || []).filter(function(b) { return b.status === "Vacant"; });
-  if (!berths.length && (D.berths || []).length) berths = D.berths;
-  if (!berths.length) berths = [{id:"B1",status:"Vacant"},{id:"B2",status:"Vacant"},{id:"B3",status:"Vacant"},{id:"B4",status:"Vacant"}];
+  var berths = berthStats.list.filter(function(b) { return b.status === "Vacant"; });
+  if (!berths.length && berthStats.list.length) berths = berthStats.list;
 
-  var cranes = (D.cranes || []).filter(function(c) { return c.status === "Idle"; });
-  if (!cranes.length && (D.cranes || []).length) cranes = D.cranes;
-  if (!cranes.length) cranes = [{id:"QC-01",status:"Idle"},{id:"QC-02",status:"Idle"},{id:"QC-03",status:"Idle"},{id:"QC-04",status:"Idle"}];
+  var cranes = craneStats.list.filter(function(c) { return c.status === "Idle"; });
+  if (!cranes.length && craneStats.list.length) cranes = craneStats.list;
 
-  var vehicles = (D.vehicles || []).filter(function(v) { return v.status === "Idle" || v.status === "Available"; });
-  if (!vehicles.length && (D.vehicles || []).length) vehicles = D.vehicles;
-  if (!vehicles.length) vehicles = [{id:"TRK-101",status:"Idle",fuel_pct:88},{id:"TRK-102",status:"Idle",fuel_pct:92}];
+  var vehicles = vehStats.list.filter(function(v) { return v.status === "Idle"; });
+  if (!vehicles.length && vehStats.list.length) vehicles = vehStats.list;
 
   var rawDrivers = D.drivers || [];
   var availableDrivers = rawDrivers.filter(function(d) { return (d.duty || d.status) === "Available"; });
   var drivers = availableDrivers.length ? availableDrivers : rawDrivers;
-  if (!drivers.length) drivers = [{name:"Ravi Patil",duty:"Available"},{name:"Suresh Kumar",duty:"Available"},{name:"Vikram Singh",duty:"Available"}];
 
-  var warehouses = (D.wh || D.warehouses || []);
-  if (!warehouses.length) warehouses = [{id:"WH-1",name:"Warehouse W1",utilization_pct:68},{id:"WH-2",name:"Warehouse W2",utilization_pct:74}];
+  var warehouses = whStats.list;
 
-  return `<div class="zone-dark">
+  return `<div class="zone-light">
     <div class="page-header">
       <div class="page-summary">
-        <h2>Smart Allocation Desk</h2>
-        <p>Explainable multi-factor resource assignment: Berth, Crane, Vehicle, Driver, Warehouse, Dispatch</p>
+        <h2>Allocation Desk</h2>
+        <p>Assign berth, crane, truck, driver, warehouse, and dispatch for waiting vessels.</p>
+      </div>
+    </div>
+
+    <!-- Slim Before -> After Impact Strip -->
+    <div class="impact-strip">
+      <div class="impact-strip-item">
+        <span style="color:var(--text-secondary)">Turnaround</span>
+        <b style="font-family:var(--font-mono)">${k.avgTurnaround.toFixed(1)} min → <span style="color:var(--status-ok)">5.8 min</span></b>
+      </div>
+      <div class="impact-strip-item">
+        <span style="color:var(--text-secondary)">Berth occupancy</span>
+        <b style="font-family:var(--font-mono)">${berthStats.occupied}/${berthStats.total} → <span style="color:var(--accent)">${Math.min(berthStats.total, berthStats.occupied + 1)}/${berthStats.total}</span></b>
+      </div>
+      <div class="impact-strip-item">
+        <span style="color:var(--text-secondary)">Cranes idle</span>
+        <b style="font-family:var(--font-mono)">${craneStats.idle} → ${Math.max(0, craneStats.idle - 1)} idle</b>
       </div>
     </div>
 
     <div class="grid-12">
       <!-- Left: Waiting Vessels Queue -->
-      <div class="col-3">
-        <div class="panel-dark" style="height:100%">
+      <div class="col-4">
+        <div class="panel-light">
           <div class="panel-header">
             <h3><span>Waiting Vessels</span></h3>
-            <span class="badge-tag ok">${waitingVessels.length} In Queue</span>
+            <span class="badge-tag ok">${waitingVessels.length} in queue</span>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             ${waitingVessels.length ? waitingVessels.map(function(s) {
               var name = s.name || s.n;
               var isSel = name === selectedShip;
-              return `<div style="background:${isSel ? 'var(--fjord-blue-raised)' : 'rgba(15,53,82,0.45)'};border:1px solid ${isSel ? 'var(--signal-orange)' : 'var(--fjord-line)'};border-radius:var(--radius-md);padding:10px 12px;cursor:pointer;transition:all var(--dur-fast) var(--ease-standard)" data-a="pickShip" data-i="${esc(name)}">
+              return `<div style="background:${isSel ? 'var(--accent-soft)' : 'var(--surface-subtle)'};border:1px solid ${isSel ? 'var(--accent)' : 'var(--border-subtle)'};border-radius:var(--radius-md);padding:10px 12px;cursor:pointer" data-a="pickShip" data-i="${esc(name)}">
                 <div style="display:flex;justify-content:space-between;align-items:center">
-                  <b style="font-family:var(--font-heading);font-size:13.5px;color:#fff">${esc(name)}</b>
+                  <b style="font-size:14px;color:var(--text-primary)">${esc(name)}</b>
                   <span class="badge-tag ${prc(s.priority)}">${esc(s.priority || "Medium")}</span>
                 </div>
-                <div style="font-size:11.5px;color:var(--text-dark-sec);margin-top:4px">${nbox(name)} containers · ${esc(s.cargo_type || "General")}</div>
+                <div style="font-size:12px;color:var(--text-secondary);margin-top:4px">${nbox(name)} containers · ${esc(s.cargo_type || "General")}</div>
               </div>`;
-            }).join("") : '<p style="font-size:12.5px;color:var(--text-dark-mu)">No vessels currently waiting in queue.</p>'}
+            }).join("") : emptyRecoveryBar("No vessels currently waiting in queue. Generate arrivals or register a vessel to continue.")}
           </div>
         </div>
       </div>
 
-      <!-- Centre: Boarding-Pass Style Allocation Ticket -->
-      <div class="col-6">
+      <!-- Right: Single Ticket Card with 2-Column 6-Field Form -->
+      <div class="col-8">
         ${targetShip ? `
           <div class="ticket-card">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border-subtle)">
               <div>
-                <h3 style="font-family:var(--font-heading);font-size:20px;color:#fff">${esc(targetShip.name || targetShip.n)}</h3>
-                <div style="font-size:12.5px;color:var(--text-dark-sec)">Manifest: ${nbox(targetShip.name || targetShip.n)} containers · ${esc(targetShip.cargo_type || "General")} · ${esc(targetShip.priority || "Medium")} Priority</div>
+                <h3 style="font-size:18px;margin:0">${esc(targetShip.name || targetShip.n)}</h3>
+                <div style="font-size:13px;color:var(--text-secondary)">${nbox(targetShip.name || targetShip.n)} containers · ${esc(targetShip.cargo_type || "General")} · ${esc(targetShip.priority || "Medium")} priority</div>
               </div>
-              <span class="badge-tag ok">Optimization Ready</span>
+              <span class="badge-tag ok">Ready to assign</span>
             </div>
 
-            <!-- 6 Pipeline Allocation Steps with Explainable Why? Popups -->
-            <div class="ticket-row">
-              <span class="ticket-step-label">${iconSvg("dock")} 1. Assigned Berth</span>
-              <div class="ticket-select-wrap">
+            <div class="alloc-form-grid">
+              <div class="alloc-field">
+                <div class="alloc-field-head">
+                  <span>1. Berth</span>
+                  <div class="pop-wrap" data-pop="ab">
+                    <button class="why-btn ${window.ACTIVE_WHY_POP === 'ab' ? 'active' : ''}" data-a="togglePop" data-i="ab">Why?</button>
+                    <div class="pop-box pop-down ${window.ACTIVE_WHY_POP === 'ab' ? 'show' : ''}">
+                      <h5><span>Berth Score</span><button class="pop-close" data-a="closeWhyPop">✕</button></h5>
+                      <div class="factor-row"><span>Draft clearance:</span><b>100%</b></div>
+                      <div class="factor-row"><span>Turnaround fit:</span><b>95%</b></div>
+                    </div>
+                  </div>
+                </div>
                 <select class="ticket-select" id="ab">${opt((rec && rec.recommendation && rec.recommendation.berth && rec.recommendation.berth.candidates ? rec.recommendation.berth.candidates.map(function(c){return [c.id, c.id + ' (' + c.score + ' pts)'];}) : berths.map(function(b){return [b.id, b.id + ' (' + (b.status || 'Vacant') + ')'];})), rec && rec.recommendation ? rec.recommendation.berth.choice : (berths[0] ? berths[0].id : 'B1'))}</select>
-                <div class="pop-wrap" data-pop="ab">
-                  <button class="why-btn ${window.ACTIVE_WHY_POP === 'ab' ? 'active' : ''}" data-a="togglePop" data-i="ab" title="Explain berth allocation score">Why?</button>
-                  <div class="pop-box pop-down ${window.ACTIVE_WHY_POP === 'ab' ? 'show' : ''}">
-                    <h5>
-                      <span>Berth Optimization Factors</span>
-                      <div style="display:flex;align-items:center;gap:6px">
-                        <span style="font-size:10px;color:var(--status-ok)">AI Rank #1</span>
-                        <button class="pop-close" data-a="closeWhyPop" title="Close">✕</button>
-                      </div>
-                    </h5>
-                    <div class="factor-row"><span>Draft clearance (16m):</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:100%;background:var(--status-ok)"></div></div><b style="color:var(--status-ok)">100%</b></div>
-                    <div class="factor-row"><span>5-7m Turnaround:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:95%"></div></div><b style="color:var(--status-ok)">95%</b></div>
-                    <div class="factor-row"><span>Distance to yard:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:88%;background:var(--live-cyan)"></div></div><b style="color:var(--live-cyan)">88%</b></div>
+              </div>
+
+              <div class="alloc-field">
+                <div class="alloc-field-head">
+                  <span>2. Crane</span>
+                  <div class="pop-wrap" data-pop="ac">
+                    <button class="why-btn ${window.ACTIVE_WHY_POP === 'ac' ? 'active' : ''}" data-a="togglePop" data-i="ac">Why?</button>
+                    <div class="pop-box pop-down ${window.ACTIVE_WHY_POP === 'ac' ? 'show' : ''}">
+                      <h5><span>Crane Score</span><button class="pop-close" data-a="closeWhyPop">✕</button></h5>
+                      <div class="factor-row"><span>Health:</span><b>95%</b></div>
+                      <div class="factor-row"><span>Proximity:</span><b>92%</b></div>
+                    </div>
                   </div>
                 </div>
+                <select class="ticket-select" id="ac">${opt((rec && rec.recommendation && rec.recommendation.crane && rec.recommendation.crane.candidates ? rec.recommendation.crane.candidates.map(function(c){return [c.id, 'Crane ' + c.id + ' (' + c.score + ' pts)'];}) : cranes.map(function(c){return [c.id, 'Crane ' + c.id + ' (' + (c.status || 'Idle') + ')'];})), rec && rec.recommendation ? rec.recommendation.crane.choice : (cranes[0] ? cranes[0].id : 'QC-03'))}</select>
               </div>
-            </div>
 
-            <div class="ticket-row">
-              <span class="ticket-step-label">${iconSvg("crane")} 2. Quay Crane</span>
-              <div class="ticket-select-wrap">
-                <select class="ticket-select" id="ac">${opt((rec && rec.recommendation && rec.recommendation.crane && rec.recommendation.crane.candidates ? rec.recommendation.crane.candidates.map(function(c){return [c.id, c.id + ' (' + c.score + ' pts)'];}) : cranes.map(function(c){return [c.id, c.id + ' (' + (c.status || 'Idle') + ')'];})), rec && rec.recommendation ? rec.recommendation.crane.choice : (cranes[0] ? cranes[0].id : 'QC-03'))}</select>
-                <div class="pop-wrap" data-pop="ac">
-                  <button class="why-btn ${window.ACTIVE_WHY_POP === 'ac' ? 'active' : ''}" data-a="togglePop" data-i="ac" title="Explain crane selection score">Why?</button>
-                  <div class="pop-box pop-down ${window.ACTIVE_WHY_POP === 'ac' ? 'show' : ''}">
-                    <h5>
-                      <span>Crane Assignment Weights</span>
-                      <div style="display:flex;align-items:center;gap:6px">
-                        <span style="font-size:10px;color:var(--status-ok)">AI Rank #1</span>
-                        <button class="pop-close" data-a="closeWhyPop" title="Close">✕</button>
-                      </div>
-                    </h5>
-                    <div class="factor-row"><span>Equipment health:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:95%;background:var(--status-ok)"></div></div><b style="color:var(--status-ok)">95%</b></div>
-                    <div class="factor-row"><span>Proximity to berth:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:92%"></div></div><b style="color:var(--status-ok)">92%</b></div>
-                    <div class="factor-row"><span>Idle availability:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:100%;background:var(--live-cyan)"></div></div><b style="color:var(--live-cyan)">100%</b></div>
+              <div class="alloc-field">
+                <div class="alloc-field-head">
+                  <span>3. Truck</span>
+                  <div class="pop-wrap" data-pop="at">
+                    <button class="why-btn ${window.ACTIVE_WHY_POP === 'at' ? 'active' : ''}" data-a="togglePop" data-i="at">Why?</button>
+                    <div class="pop-box pop-down ${window.ACTIVE_WHY_POP === 'at' ? 'show' : ''}">
+                      <h5><span>Truck Score</span><button class="pop-close" data-a="closeWhyPop">✕</button></h5>
+                      <div class="factor-row"><span>Fuel &amp; health:</span><b>90%</b></div>
+                    </div>
                   </div>
                 </div>
+                <select class="ticket-select" id="at">${opt(vehicles.map(function(v){return [v.id, 'Truck ' + v.id + ' (Fuel ' + Math.round(v.fuel_pct || 85) + '%)'];}), rec && rec.recommendation ? rec.recommendation.vehicle.choice : (vehicles[0] ? vehicles[0].id : 'TRK-101'))}</select>
               </div>
-            </div>
 
-            <div class="ticket-row">
-              <span class="ticket-step-label">${iconSvg("truck")} 3. Terminal Vehicle</span>
-              <div class="ticket-select-wrap">
-                <select class="ticket-select" id="at">${opt(vehicles.map(function(v){return [v.id, v.id + ' (Fuel ' + Math.round(v.fuel_pct || 85) + '%)'];}), rec && rec.recommendation ? rec.recommendation.vehicle.choice : (vehicles[0] ? vehicles[0].id : 'TRK-101'))}</select>
-                <div class="pop-wrap" data-pop="at">
-                  <button class="why-btn ${window.ACTIVE_WHY_POP === 'at' ? 'active' : ''}" data-a="togglePop" data-i="at" title="Explain vehicle scoring">Why?</button>
-                  <div class="pop-box pop-up ${window.ACTIVE_WHY_POP === 'at' ? 'show' : ''}">
-                    <h5>
-                      <span>Vehicle Scoring Breakdown</span>
-                      <div style="display:flex;align-items:center;gap:6px">
-                        <span style="font-size:10px;color:var(--status-ok)">AI Rank #1</span>
-                        <button class="pop-close" data-a="closeWhyPop" title="Close">✕</button>
-                      </div>
-                    </h5>
-                    <div class="factor-row"><span>Fuel level:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:85%"></div></div><b style="color:var(--status-ok)">85%</b></div>
-                    <div class="factor-row"><span>Engine health:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:94%;background:var(--status-ok)"></div></div><b style="color:var(--status-ok)">94%</b></div>
-                    <div class="factor-row"><span>Haulage distance:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:90%;background:var(--live-cyan)"></div></div><b style="color:var(--live-cyan)">90%</b></div>
+              <div class="alloc-field">
+                <div class="alloc-field-head">
+                  <span>4. Driver</span>
+                  <div class="pop-wrap" data-pop="ad">
+                    <button class="why-btn ${window.ACTIVE_WHY_POP === 'ad' ? 'active' : ''}" data-a="togglePop" data-i="ad">Why?</button>
+                    <div class="pop-box pop-down ${window.ACTIVE_WHY_POP === 'ad' ? 'show' : ''}">
+                      <h5><span>Driver Score</span><button class="pop-close" data-a="closeWhyPop">✕</button></h5>
+                      <div class="factor-row"><span>Shift availability:</span><b>Ready</b></div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div class="ticket-row">
-              <span class="ticket-step-label">${iconSvg("driver")} 4. Qualified Driver</span>
-              <div class="ticket-select-wrap">
                 <select class="ticket-select" id="ad">${opt(drivers.map(function(d){return [d.name, d.name + ' (' + (d.duty || d.status || 'Available') + ')'];}), rec && rec.recommendation && rec.recommendation.driver ? rec.recommendation.driver.choice : (drivers[0] ? drivers[0].name : 'Ravi Patil'))}</select>
-                <div class="pop-wrap" data-pop="ad">
-                  <button class="why-btn ${window.ACTIVE_WHY_POP === 'ad' ? 'active' : ''}" data-a="togglePop" data-i="ad" title="Explain driver duty verification">Why?</button>
-                  <div class="pop-box pop-up ${window.ACTIVE_WHY_POP === 'ad' ? 'show' : ''}">
-                    <h5>
-                      <span>Driver Duty & Rest Verification</span>
-                      <div style="display:flex;align-items:center;gap:6px">
-                        <span style="font-size:10px;color:var(--status-ok)">Fit for Duty</span>
-                        <button class="pop-close" data-a="closeWhyPop" title="Close">✕</button>
-                      </div>
-                    </h5>
-                    <div class="factor-row"><span>Duty availability:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:100%;background:var(--status-ok)"></div></div><b style="color:var(--status-ok)">100%</b></div>
-                    <div class="factor-row"><span>Shift hours remaining:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:78%"></div></div><b style="color:var(--status-ok)">7.8h</b></div>
-                    <div class="factor-row"><span>Safety & skill score:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:96%;background:var(--live-cyan)"></div></div><b style="color:var(--live-cyan)">96%</b></div>
+              </div>
+
+              <div class="alloc-field">
+                <div class="alloc-field-head">
+                  <span>5. Warehouse Block</span>
+                  <div class="pop-wrap" data-pop="aw">
+                    <button class="why-btn ${window.ACTIVE_WHY_POP === 'aw' ? 'active' : ''}" data-a="togglePop" data-i="aw">Why?</button>
+                    <div class="pop-box pop-up ${window.ACTIVE_WHY_POP === 'aw' ? 'show' : ''}">
+                      <h5><span>Warehouse Headroom</span><button class="pop-close" data-a="closeWhyPop">✕</button></h5>
+                      <div class="factor-row"><span>Lowest utilization selected first</span></div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div class="ticket-row">
-              <span class="ticket-step-label">${iconSvg("warehouse")} 5. Target Yard / Warehouse</span>
-              <div class="ticket-select-wrap">
                 <select class="ticket-select" id="aw">${opt(warehouses.map(function(w){return [w.id || w.name, (w.name || w.id) + ' (' + (w.utilization_pct || 40) + '% full)'];}), rec && rec.recommendation ? rec.recommendation.warehouse.choice : (warehouses[0] ? (warehouses[0].id || warehouses[0].name) : 'WH-1'))}</select>
-                <div class="pop-wrap" data-pop="aw">
-                  <button class="why-btn ${window.ACTIVE_WHY_POP === 'aw' ? 'active' : ''}" data-a="togglePop" data-i="aw" title="Explain yard allocation strategy">Why?</button>
-                  <div class="pop-box pop-up ${window.ACTIVE_WHY_POP === 'aw' ? 'show' : ''}">
-                    <h5>
-                      <span>Yard Allocation Strategy</span>
-                      <div style="display:flex;align-items:center;gap:6px">
-                        <span style="font-size:10px;color:var(--live-cyan)">Optimal</span>
-                        <button class="pop-close" data-a="closeWhyPop" title="Close">✕</button>
-                      </div>
-                    </h5>
-                    <div class="factor-row"><span>Available capacity:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:68%;background:var(--status-ok)"></div></div><b style="color:var(--status-ok)">68%</b></div>
-                    <div class="factor-row"><span>Quayside road access:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:92%"></div></div><b style="color:var(--status-ok)">92%</b></div>
-                    <div class="factor-row"><span>Reefer/Hazmat match:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:100%;background:var(--live-cyan)"></div></div><b style="color:var(--live-cyan)">100%</b></div>
+              </div>
+
+              <div class="alloc-field">
+                <div class="alloc-field-head">
+                  <span>6. Outbound Route</span>
+                  <div class="pop-wrap" data-pop="ar">
+                    <button class="why-btn ${window.ACTIVE_WHY_POP === 'ar' ? 'active' : ''}" data-a="togglePop" data-i="ar">Why?</button>
+                    <div class="pop-box pop-up ${window.ACTIVE_WHY_POP === 'ar' ? 'show' : ''}">
+                      <h5><span>Dispatch Route</span><button class="pop-close" data-a="closeWhyPop">✕</button></h5>
+                      <div class="factor-row"><span>Fastest available inland corridor</span></div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-
-            <div class="ticket-row">
-              <span class="ticket-step-label">${iconSvg("dispatch")} 6. Outbound Dispatch Route</span>
-              <div class="ticket-select-wrap">
                 <select class="ticket-select" id="ar">${opt(DEST.map(function(d){return [d, d];}), rec && rec.recommendation ? rec.recommendation.dispatch.choice : DEST[0])}</select>
-                <div class="pop-wrap" data-pop="ar">
-                  <button class="why-btn ${window.ACTIVE_WHY_POP === 'ar' ? 'active' : ''}" data-a="togglePop" data-i="ar" title="Explain intermodal route choice">Why?</button>
-                  <div class="pop-box pop-up ${window.ACTIVE_WHY_POP === 'ar' ? 'show' : ''}">
-                    <h5>
-                      <span>Intermodal Route Selection</span>
-                      <div style="display:flex;align-items:center;gap:6px">
-                        <span style="font-size:10px;color:var(--status-ok)">Cleared</span>
-                        <button class="pop-close" data-a="closeWhyPop" title="Close">✕</button>
-                      </div>
-                    </h5>
-                    <div class="factor-row"><span>Corridor throughput:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:91%;background:var(--status-ok)"></div></div><b style="color:var(--status-ok)">91%</b></div>
-                    <div class="factor-row"><span>Slot availability:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:85%"></div></div><b style="color:var(--status-ok)">85%</b></div>
-                    <div class="factor-row"><span>Consignee priority:</span><div class="factor-bar-wrap"><div class="factor-bar-fill" style="width:95%;background:var(--live-cyan)"></div></div><b style="color:var(--live-cyan)">High</b></div>
-                  </div>
-                </div>
               </div>
             </div>
 
-            <!-- Approve Button -->
-            <div style="margin-top:18px;display:flex;justify-content:flex-end">
-              <button class="btn btn-primary" style="width:100%;height:42px" data-a="approveAlloc" data-i="${esc(targetShip.name || targetShip.n)}">
-                ${iconSvg("check", 16)} <span>Approve Complete Allocation Plan</span>
+            <div style="margin-top:16px">
+              <button class="btn btn-primary" style="width:100%" data-a="approveAlloc" data-i="${esc(targetShip.name || targetShip.n)}">
+                ${iconSvg("check", 16)} <span>Approve Allocation Plan</span>
               </button>
             </div>
           </div>
         ` : `
-          <div class="panel-dark" style="text-align:center;padding:40px 20px">
-            <p style="color:var(--text-dark-sec)">Select a waiting vessel from the queue on the left to generate its explainable allocation plan.</p>
+          <div class="panel-light" style="text-align:center;padding:32px 20px">
+            <p style="color:var(--text-secondary);margin:0">Select a waiting vessel on the left to review and approve its berth assignment.</p>
           </div>
         `}
-      </div>
-
-      <!-- Right: Live Impact Preview -->
-      <div class="col-3">
-        <div class="panel-dark" style="height:100%">
-          <div class="panel-header">
-            <h3><span>Live Impact Preview</span></h3>
-          </div>
-          <p style="font-size:12px;color:var(--text-dark-sec);margin-bottom:12px">Simulated effect on terminal KPIs upon approval:</p>
-          <div style="display:flex;flex-direction:column;gap:10px">
-            <div style="background:var(--fjord-blue-raised);padding:10px;border-radius:var(--radius-md);border:1px solid var(--fjord-line)">
-              <div style="font-size:11px;color:var(--text-dark-sec)">Vessel Turnaround</div>
-              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:2px">
-                <span style="font-size:13px;color:var(--text-dark-mu)">Current: ${k.avgTurnaround.toFixed(1)}m</span>
-                <b style="font-family:var(--font-mono);font-size:15px;color:var(--status-ok)">5.8m (-6%)</b>
-              </div>
-            </div>
-            <div style="background:var(--fjord-blue-raised);padding:10px;border-radius:var(--radius-md);border:1px solid var(--fjord-line)">
-              <div style="font-size:11px;color:var(--text-dark-sec)">Berth Occupancy</div>
-              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:2px">
-                <span style="font-size:13px;color:var(--text-dark-mu)">2 of 4</span>
-                <b style="font-family:var(--font-mono);font-size:15px;color:var(--live-cyan)">3 of 4 (75%)</b>
-              </div>
-            </div>
-            <div style="background:var(--fjord-blue-raised);padding:10px;border-radius:var(--radius-md);border:1px solid var(--fjord-line)">
-              <div style="font-size:11px;color:var(--text-dark-sec)">Quay Crane Readiness</div>
-              <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:2px">
-                <span style="font-size:13px;color:var(--text-dark-mu)">${k.idleCranes.count} idle</span>
-                <b style="font-family:var(--font-mono);font-size:15px;color:#fff">${Math.max(0, k.idleCranes.count - 1)} idle</b>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
   </div>`;
@@ -1109,14 +1016,16 @@ V.allocation = function() {
 
 // 4. ===== Equipment (Vehicles, Drivers, Cranes, Maintenance Tabs) =====
 V.equipment = function() {
-  var cranes = D.cranes || [];
-  var vehicles = D.vehicles || [];
+  var craneStats = Selectors.getCraneStats();
+  var vehStats = Selectors.getVehicleStats();
+  var cranes = craneStats.list;
+  var vehicles = vehStats.list;
   var drivers = D.drivers || [];
-  var maint = D.maint || D.maintenance || [];
+  var maint = Selectors.getMaintenanceTickets();
   var tab = ACTIVE_TAB || "vehicles";
 
-  var activeVehicles = vehicles.filter(function(v) { return v.status === "Available" || v.status === "Idle" || v.status === "Moving"; }).length;
-  var lowFuelVehicles = vehicles.filter(function(v) { return v.fuel_pct < 35; });
+  var activeVehicles = vehStats.active;
+  var lowFuelVehicles = vehStats.lowFuel;
   var maintCranes = cranes.filter(function(c) { return c.status === "Maintenance" || c.health < 70; });
 
   return `<div class="zone-light">
@@ -1130,63 +1039,67 @@ V.equipment = function() {
       </div>
     </div>
 
-    <!-- Needs Attention Strip -->
-    ${(lowFuelVehicles.length || maintCranes.length) ? `
-      <div style="background:var(--status-warning-bg);border:1px solid var(--status-warning-border);border-radius:var(--radius-md);padding:10px 14px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between">
-        <div style="display:flex;align-items:center;gap:10px">
-          ${iconSvg("alert", 18)}
-          <span style="font-size:13px;color:var(--status-warning-dark);font-weight:500">
-            Equipment Watch: ${lowFuelVehicles.length ? lowFuelVehicles.map(function(v){return v.id + ' (Fuel ' + Math.round(v.fuel_pct) + '%)';}).join(', ') : ''}
-            ${maintCranes.length ? ' · Cranes needing attention: ' + maintCranes.map(function(c){return c.id;}).join(', ') : ''}
-          </span>
-        </div>
-      </div>
-    ` : ''}
+    <!-- Summary Chips -->
+    <div class="summary-chips">
+      <span class="summary-chip">
+        <span class="badge-tag ${lowFuelVehicles.length ? 'wa' : 'ok'}">${lowFuelVehicles.length}</span>
+        <span>${lowFuelVehicles.length === 1 ? 'truck needs fuel' : 'trucks need fuel'}</span>
+      </span>
+      <span class="summary-chip">
+        <span class="badge-tag ${maintCranes.length ? 'bd' : 'ok'}">${maintCranes.length}</span>
+        <span>${maintCranes.length === 1 ? 'crane needs attention' : 'cranes need attention'}</span>
+      </span>
+      <span class="summary-chip">
+        <span class="badge-tag ${maint.length ? 'wa' : 'ok'}">${maint.length}</span>
+        <span>open maintenance ${maint.length === 1 ? 'ticket' : 'tickets'}</span>
+      </span>
+    </div>
 
     <!-- Tabs Header -->
-    <div style="display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid var(--surface-border);padding-bottom:6px">
-      <button class="btn ${tab === 'vehicles' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchTab" data-i="vehicles">Vehicles (${vehicles.length})</button>
-      <button class="btn ${tab === 'cranes' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchTab" data-i="cranes">Quay Cranes (${cranes.length})</button>
+    <div style="display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid var(--border-subtle);padding-bottom:8px;overflow-x:auto">
+      <button class="btn ${tab === 'vehicles' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchTab" data-i="vehicles">Trucks (${vehicles.length})</button>
+      <button class="btn ${tab === 'cranes' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchTab" data-i="cranes">Cranes (${cranes.length})</button>
       <button class="btn ${tab === 'drivers' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchTab" data-i="drivers">Drivers (${drivers.length})</button>
       <button class="btn ${tab === 'maint' ? 'btn-primary' : 'btn-secondary'} sm" data-a="switchTab" data-i="maint">Maintenance (${maint.length})</button>
     </div>
 
     <!-- Active Tab Table -->
-    <div class="panel-light" style="padding:0;overflow:hidden">
+    <div class="panel-light" style="padding:0;overflow-x:auto">
       ${tab === 'vehicles' ? `
         <table class="port-table">
           <thead>
             <tr>
-              <th>Vehicle ID</th>
+              <th>Truck</th>
               <th>Status</th>
               <th>Fuel Level</th>
               <th>Engine Health</th>
-              <th>Distance</th>
+              <th class="num">Distance</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
             ${vehicles.map(function(v) {
               return `<tr>
-                <td><b style="font-family:var(--font-mono)">${esc(v.id)}</b></td>
-                <td><span class="badge-tag ${cls(v.status)}"><i class="status-dot ${cls(v.status)}"></i> ${esc(v.status)}</span></td>
-                <td style="width:160px">
-                  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px">
-                    <span>${Math.round(v.fuel_pct)}%</span>
-                  </div>
+                <td><b>Truck ${esc(v.id)}</b></td>
+                <td><span class="badge-tag ${cls(v.status)}">${esc(v.status)}</span></td>
+                <td style="width:150px">
+                  <div style="font-size:12px;margin-bottom:3px;font-family:var(--font-mono)">${Math.round(v.fuel_pct)}%</div>
                   <div class="stat-bar"><div class="stat-bar-fill ${lv(v.fuel_pct)}" style="width:${v.fuel_pct}%"></div></div>
                 </td>
-                <td style="width:160px">
-                  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px">
-                    <span>${Math.round(v.health_pct)}%</span>
-                  </div>
+                <td style="width:150px">
+                  <div style="font-size:12px;margin-bottom:3px;font-family:var(--font-mono)">${Math.round(v.health_pct)}%</div>
                   <div class="stat-bar"><div class="stat-bar-fill ${lv(v.health_pct)}" style="width:${v.health_pct}%"></div></div>
                 </td>
-                <td style="font-family:var(--font-mono)">${(v.distance_km || 0).toFixed(1)} km</td>
+                <td class="num">${(v.distance_km || 0).toFixed(1)} km</td>
                 <td>
-                  <div style="display:flex;gap:6px">
+                  <div style="display:flex;gap:6px;align-items:center">
                     <button class="btn btn-secondary sm" data-a="rf" data-i="${esc(v.id)}">Refuel</button>
-                    <button class="btn btn-secondary sm" data-a="tt" data-i="${esc(v.id)}">${v.status === 'Maintenance' ? 'Return' : 'Service'}</button>
+                    <details class="action-menu">
+                      <summary class="btn btn-secondary sm">⋯</summary>
+                      <div class="action-menu-list">
+                        <button class="btn btn-secondary sm" style="width:100%" data-a="tt" data-i="${esc(v.id)}">${v.status === 'Maintenance' ? 'Return to Idle' : 'Send to Service'}</button>
+                      </div>
+                    </details>
                   </div>
                 </td>
               </tr>`;
@@ -1197,35 +1110,31 @@ V.equipment = function() {
         <table class="port-table">
           <thead>
             <tr>
-              <th>Crane ID</th>
+              <th>Crane</th>
               <th>Status</th>
               <th>Mechanical Health</th>
-              <th>Operating Utilization</th>
-              <th>Distance to Berth</th>
+              <th>Utilization</th>
+              <th class="num">Berth Distance</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
             ${cranes.map(function(c) {
               return `<tr>
-                <td><b style="font-family:var(--font-mono)">${esc(c.id)}</b></td>
-                <td><span class="badge-tag ${cls(c.status)}"><i class="status-dot ${cls(c.status)}"></i> ${esc(c.status)}</span></td>
-                <td style="width:180px">
-                  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px">
-                    <span>${c.health}%</span>
-                  </div>
+                <td><b>Crane ${esc(c.id)}</b></td>
+                <td><span class="badge-tag ${cls(c.status)}">${esc(c.status)}</span></td>
+                <td style="width:160px">
+                  <div style="font-size:12px;margin-bottom:3px;font-family:var(--font-mono)">${c.health}%</div>
                   <div class="stat-bar"><div class="stat-bar-fill ${lv(c.health)}" style="width:${c.health}%"></div></div>
                 </td>
-                <td style="width:180px">
-                  <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px">
-                    <span>${c.utilization}%</span>
-                  </div>
-                  <div class="stat-bar"><div class="stat-bar-fill cyan" style="width:${c.utilization}%"></div></div>
+                <td style="width:160px">
+                  <div style="font-size:12px;margin-bottom:3px;font-family:var(--font-mono)">${c.utilization}%</div>
+                  <div class="stat-bar"><div class="stat-bar-fill ok" style="width:${c.utilization}%"></div></div>
                 </td>
-                <td style="font-family:var(--font-mono)">${c.distance_m || 10} m</td>
+                <td class="num">${c.distance_m || 10} m</td>
                 <td>
                   <button class="btn btn-secondary sm" data-a="tc" data-i="${esc(c.id)}">
-                    ${c.status === 'Maintenance' ? 'Return to Service' : 'Send to Service'}
+                    ${c.status === 'Maintenance' ? 'Return to Idle' : 'Send to Service'}
                   </button>
                 </td>
               </tr>`;
@@ -1276,14 +1185,17 @@ V.equipment = function() {
           </thead>
           <tbody>
             ${maint.map(function(m) {
+              var assetId = m.asset_id || m.asset || "—";
+              var assetLabel = assetId.indexOf("QC") === 0 ? assetId + " (Quay Crane)" : (assetId.indexOf("TRK") === 0 ? assetId + " (Haul Truck)" : assetId);
+              var isOpen = m.status ? m.status === 'Open' : !m.done;
               return `<tr>
                 <td style="font-family:var(--font-mono)">#${esc(m.id)}</td>
-                <td><b>${esc(m.asset)}</b></td>
-                <td>${esc(m.type)}</td>
-                <td>${esc(m.work || m.description)}</td>
-                <td><span class="badge-tag ${cls(m.status)}">${esc(m.status)}</span></td>
+                <td><b>${esc(assetLabel)}</b></td>
+                <td>${esc(m.type || "Scheduled / Fault")}</td>
+                <td>${esc(m.task || m.work || m.description || "—")}</td>
+                <td><span class="badge-tag ${isOpen ? 'bd' : 'ok'}">${isOpen ? 'Open' : 'Resolved'}</span></td>
                 <td>
-                  ${m.status === 'Open' ? `<button class="btn btn-primary sm" data-a="rm" data-i="${esc(m.id)}">Resolve</button>` : '<span style="color:var(--text-light-mu)">Resolved</span>'}
+                  ${isOpen ? `<button class="btn btn-primary sm" data-a="rm" data-i="${esc(m.id)}">Resolve</button>` : '<span style="color:var(--text-light-mu)">Resolved</span>'}
                 </td>
               </tr>`;
             }).join("")}
@@ -1294,43 +1206,53 @@ V.equipment = function() {
   </div>`;
 };
 
-// 5. ===== Yard & Cargo (Interactive Drag-and-Drop Board) =====
+// 5. ===== Yard & Cargo (Compact Stage Bar + Vessel-Grouped Table) =====
 V.yard = function() {
   var berths = D.berths || [];
   var conts = D.conts || [];
+  var stageLabels = ["Waiting", "Allocated", "At dock", "In transit", "Delivered"];
+  var stageCounts = [0, 0, 0, 0, 0];
+  conts.forEach(function(c) {
+    var st = c.s !== undefined ? c.s : c.stage;
+    if (st >= 0 && st <= 4) stageCounts[st]++;
+  });
 
-  return `<div class="zone-dark">
+  return `<div class="zone-light">
     <div class="page-header">
       <div class="page-summary">
-        <h2>Yard & Cargo Operations Board</h2>
-        <p>Interactive drag-and-drop container workflow · Grouped by vessel</p>
+        <h2>Yard &amp; Cargo</h2>
+        <p>Track container progress from vessel discharge to final delivery.</p>
       </div>
-      <div style="display:flex;gap:8px">
-        <input id="q" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:6px 12px;border-radius:var(--radius-md);font-size:13px;width:260px" placeholder="🔍 Search ID, BL, BK, vessel..." oninput="board(this.value)">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="q" class="form-input" style="width:240px" placeholder="Search ID, Bill of lading, Booking no., vessel..." oninput="board(this.value)">
         <button class="btn btn-primary sm" data-a="openContainerDrawer">
           ${iconSvg("container", 14)} <span>Add Container</span>
         </button>
       </div>
     </div>
 
-    <!-- Berth Drop Strip at Top -->
-    <div class="yard-drop-zone">
-      <div style="font-size:12px;color:var(--text-dark-sec);display:flex;align-items:center;padding:0 8px">
-        <b>Quick Dock Targets:</b>
-      </div>
-      ${berths.map(function(b) {
-        var isFree = b.status === "Vacant";
-        return `<div class="berth-drop-target ${isFree ? 'highlight' : 'disabled'}" data-berth="${esc(b.id)}">
-          <div style="font-family:var(--font-mono);font-weight:700;font-size:13px;color:#fff">${esc(b.id)}</div>
-          <div style="font-size:11px;color:${isFree ? 'var(--status-ok)' : 'var(--text-dark-mu)'}">${esc(b.status)}</div>
+    <!-- Compact 5-Stage Bar -->
+    <div class="pipeline-bar">
+      ${stageLabels.map(function(lbl, idx) {
+        return `<div class="pipeline-step-card">
+          <span class="pipeline-step-count">${stageCounts[idx]}</span>
+          <span class="pipeline-step-label">${idx + 1}. ${lbl}</span>
+          <span class="pipeline-step-sub">containers</span>
         </div>`;
       }).join("")}
     </div>
 
-    <!-- 5 Adaptive Full-Height Stage Lanes -->
-    <div class="stage-board-lanes" id="brd">
-      <!-- Populated dynamically by board() -->
+    <!-- Small Quick Dock Target Chips -->
+    <div class="summary-chips">
+      <span style="font-size:12.5px;font-weight:600;color:var(--text-secondary);align-self:center">Dock berths:</span>
+      ${berths.map(function(b) {
+        var isFree = b.status === "Vacant";
+        return `<span class="summary-chip"><b style="font-family:var(--font-mono)">${esc(b.id)}</b> <span class="badge-tag ${isFree ? 'ok' : ''}">${esc(b.status)}</span></span>`;
+      }).join("")}
     </div>
+
+    <!-- Vessel-Grouped Table -->
+    <div class="panel-light" style="padding:0;overflow-x:auto" id="brd"></div>
   </div>`;
 };
 
@@ -1349,66 +1271,63 @@ function board(q) {
   var brd = $("#brd");
   if (!brd) return;
 
-  brd.innerHTML = STG.map(function(sName, stageIdx) {
-    var stageItems = L.filter(function(c) { return (c.s !== undefined ? c.s : c.stage) === stageIdx; });
+  var groups = {};
+  L.forEach(function(c) {
+    var st = c.s !== undefined ? c.s : c.stage;
+    var sh = c.ship || c.ship_id || "Unassigned";
+    var key = sh + "__" + st;
+    if (!groups[key]) groups[key] = { ship: sh, stage: st, items: [] };
+    groups[key].items.push(c);
+  });
 
-    // Group stage items by ship
-    var shipGroups = {};
-    stageItems.forEach(function(c) {
-      var shipName = c.ship || c.ship_id || "Unassigned";
-      if (!shipGroups[shipName]) shipGroups[shipName] = [];
-      shipGroups[shipName].push(c);
-    });
+  var rows = Object.keys(groups).map(function(k) { return groups[k]; }).sort(function(a, b) {
+    return a.stage - b.stage;
+  });
 
-    var groupKeys = Object.keys(shipGroups);
+  if (!rows.length) {
+    brd.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-muted)">No containers match your filter.</div>`;
+    return;
+  }
 
-    return `<div class="stage-lane" data-stage="${stageIdx}">
-      <div class="stage-lane-header">
-        <h4>${stageIdx + 1}. ${esc(sName)}</h4>
-        <span class="badge-tag ok">${stageItems.length}</span>
-      </div>
-      <div class="stage-lane-body">
-        ${groupKeys.length ? groupKeys.map(function(sh) {
-          var items = shipGroups[sh];
-          var isExpanded = !!EXPANDED_GROUPS[sh + "_" + stageIdx];
-          var priority = items[0] ? items[0].priority : "Medium";
-
-          return `<div class="cargo-group-card" draggable="true" data-ship="${esc(sh)}" data-stage="${stageIdx}" data-ids="${items.map(function(c){return c.id;}).join(',')}">
-            <div class="cargo-group-header">
-              <div>
-                <b style="font-family:var(--font-heading);font-size:13px;color:#fff">${esc(sh)}</b>
-                <div style="font-size:11px;color:var(--text-dark-sec);margin-top:2px">${items.length} units · ${esc(priority)}</div>
-              </div>
-              <div style="display:flex;gap:4px">
-                <button class="btn btn-secondary sm" style="padding:2px 6px;font-size:11px" data-a="toggleGroup" data-i="${esc(sh + '_' + stageIdx)}">
-                  ${isExpanded ? '▲' : '▼'}
-                </button>
-                ${stageIdx < 4 ? `
-                  <button class="btn btn-primary sm" style="padding:2px 8px;font-size:11px" data-a="moveGroup" data-i="${items.map(function(c){return c.id;}).join(',')}" data-t="${stageIdx + 1}" title="Advance forward by 1 stage">
-                    →
-                  </button>
-                ` : ''}
-              </div>
-            </div>
-
+  brd.innerHTML = `<table class="port-table">
+    <thead>
+      <tr>
+        <th>Vessel</th>
+        <th>Stage</th>
+        <th class="num">Containers <span title="TEU (20-ft container units)">(?)</span></th>
+        <th>Cargo</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rows.map(function(g) {
+        var idsStr = g.items.map(function(c) { return c.id; }).join(",");
+        var expKey = g.ship + "_" + g.stage;
+        var isExpanded = !!EXPANDED_GROUPS[expKey];
+        var stageName = STG[g.stage] || ("Stage " + (g.stage + 1));
+        var stCls = g.stage === 4 ? "ok" : (g.stage === 0 ? "wa" : "live");
+        return `<tr>
+          <td>
+            <b>${esc(g.ship)}</b>
+            <button type="button" class="btn btn-tertiary sm" style="margin-left:6px" data-a="toggleGroup" data-i="${esc(expKey)}">${isExpanded ? "Hide IDs" : "Show IDs"}</button>
             ${isExpanded ? `
-              <div class="cargo-group-items">
-                ${items.map(function(c) {
-                  return `<div class="cargo-single-card" draggable="true" data-id="${esc(c.id)}" data-stage="${stageIdx}">
-                    <span style="color:var(--live-cyan)">${esc(c.id)}</span>
-                    <span style="font-size:10.5px;color:var(--text-dark-mu)">${esc(c.cargo_type || "General")}</span>
-                  </div>`;
+              <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">
+                ${g.items.map(function(c) {
+                  return `<span class="summary-chip" style="font-size:12px"><b>${esc(c.id)}</b> · Bill of lading: ${esc(c.bill_of_lading || c.bl || '—')} · Booking no.: ${esc(c.booking_no || c.bk || '—')}</span>`;
                 }).join("")}
               </div>
             ` : ''}
-          </div>`;
-        }).join("") : '<div style="text-align:center;padding:24px 8px;color:var(--text-dark-mu);font-size:12px">No containers in this stage</div>'}
-      </div>
-    </div>`;
-  }).join("");
-
-  // Re-bind drag and drop handlers
-  bindDragAndDrop();
+          </td>
+          <td><span class="badge-tag ${stCls}">${esc(stageName)}</span></td>
+          <td class="num">${g.items.length} containers</td>
+          <td>${esc((g.items[0] && g.items[0].cargo_type) || "General")}</td>
+          <td>
+            ${g.stage < 4 ? `<button class="btn btn-primary sm" data-a="moveGroup" data-i="${esc(idsStr)}" data-t="${g.stage + 1}">Move to next stage</button>` : `<span class="badge-tag ok">Delivered</span>`}
+          </td>
+        </tr>`;
+      }).join("")}
+    </tbody>
+  </table>`;
 }
 
 // Drag & Drop Gestures & Settle Animation
@@ -1502,15 +1421,30 @@ function bindDragAndDrop() {
 
 // 6. ===== Dispatch & Warehouses (Yard Blocks & Airport Board) =====
 V.dispatch = function() {
-  var wh = D.wh || D.warehouses || [];
+  var whStats = Selectors.getWarehouseStats();
+  var wh = whStats.list;
   var disp = D.disp || D.dispatches || [];
-  var conts = D.conts || [];
+  var activeDisp = disp.filter(function(d) { return d.status !== "Delivered"; });
+  var completedDisp = disp.filter(function(d) { return d.status === "Delivered"; });
+
+  function nextDispatchBtn(d) {
+    if (d.status === "Planned" || d.status === "Scheduled" || d.status === "Delayed") {
+      return `<button type="button" class="btn btn-secondary sm" data-a="advanceDispatch" data-i="${esc(d.id)}">Start loading</button>`;
+    }
+    if (d.status === "Loading") {
+      return `<button type="button" class="btn btn-primary sm" data-a="advanceDispatch" data-i="${esc(d.id)}">Mark en route</button>`;
+    }
+    if (d.status === "En Route" || d.status === "Departed") {
+      return `<button type="button" class="btn btn-primary sm" data-a="advanceDispatch" data-i="${esc(d.id)}">Mark delivered</button>`;
+    }
+    return `<span class="badge-tag ok">Delivered</span>`;
+  }
 
   return `<div class="zone-light">
     <div class="page-header">
       <div class="page-summary">
         <h2>Yard Blocks & Intermodal Dispatch</h2>
-        <p>Container yard storage units & airport-style departure schedules</p>
+        <p>Click any storage block to inspect contents, dispatch cargo, or transfer units</p>
       </div>
       <button class="btn btn-primary sm" data-a="openDispatchModal">
         ${iconSvg("dispatch", 14)} <span>Schedule Dispatch</span>
@@ -1528,24 +1462,25 @@ V.dispatch = function() {
 
           <div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:12px">
             ${wh.map(function(w) {
-              var cap = w.capacity_units || 50;
-              var util = w.utilization_pct || 30;
+              var cap = w.capacity_units;
+              var used = w.used_units;
+              var util = w.utilization_pct;
               var isNearCap = util >= 80;
-              var assignedConts = conts.filter(function(c) { return c.warehouse_id === (w.id || w.name); });
 
-              return `<div style="background:var(--surface-raised);border:1px solid ${isNearCap ? 'var(--status-danger)' : 'var(--surface-border)'};border-radius:var(--radius-md);padding:14px;box-shadow:${isNearCap ? '0 0 10px rgba(229,72,77,0.15)' : 'none'}">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                  <b style="font-family:var(--font-heading);font-size:15px">${esc(w.name || w.id)}</b>
-                  <span class="badge-tag ${isNearCap ? 'bd' : (util > 50 ? 'wa' : 'ok')}">${Math.round(util)}% Full</span>
+              return `<button type="button" data-a="openWarehouseDetail" data-i="${esc(w.id)}" style="text-align:left;cursor:pointer;background:var(--surface-raised);border:1px solid ${isNearCap ? 'var(--status-danger)' : 'var(--surface-border)'};border-radius:var(--radius-md);padding:14px;box-shadow:${isNearCap ? '0 0 10px rgba(229,72,77,0.15)' : 'none'}">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px">
+                  <b style="font-family:var(--font-heading);font-size:15px;color:var(--text-primary)">${esc(w.name || w.id)}</b>
+                  <span class="badge-tag ${isNearCap ? 'bd' : (util > 50 ? 'wa' : 'ok')}">${util}% Full</span>
                 </div>
                 <div class="stat-bar" style="margin-bottom:8px">
                   <div class="stat-bar-fill ${isNearCap ? 'bd' : (util > 50 ? 'wa' : 'ok')}" style="width:${util}%"></div>
                 </div>
-                <div style="font-size:12px;color:var(--text-light-sec)">
-                  Capacity: <b style="font-family:var(--font-mono)">${assignedConts.length} / ${cap} units</b>
+                <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-light-sec)">
+                  <span>Capacity: <b style="font-family:var(--font-mono)">${used} / ${cap} units</b></span>
+                  <span style="color:var(--live-cyan);font-size:11px">Inspect →</span>
                 </div>
                 ${isNearCap ? `<div style="margin-top:6px;font-size:11px;color:var(--status-danger-dark);font-weight:600">⚠️ Storage threshold warning (80%+)</div>` : ''}
-              </div>`;
+              </button>`;
             }).join("")}
           </div>
         </div>
@@ -1554,40 +1489,58 @@ V.dispatch = function() {
       <!-- Airport-Style Intermodal Departure Board -->
       <div class="col-6">
         <div class="panel-light" style="padding:0;overflow:hidden">
-          <div style="padding:12px 16px;background:var(--fjord-blue);color:#fff;display:flex;justify-content:space-between;align-items:center">
+          <div style="padding:12px 16px;background:var(--surface-subtle);color:var(--text-primary);border-bottom:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center">
             <h3 style="font-family:var(--font-heading);font-size:14.5px;display:flex;align-items:center;gap:6px">
               ${iconSvg("clock", 16)} <span>Outbound Departure Board</span>
             </h3>
             <span class="badge-tag ok">Intermodal Live</span>
           </div>
 
-          <table class="port-table" style="font-family:var(--font-mono)">
-            <thead>
-              <tr>
-                <th>Plan ID</th>
-                <th>Destination</th>
-                <th>Units</th>
-                <th>Departs</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${disp.map(function(d) {
-                var isDep = d.status === "Departed";
-                return `<tr>
-                  <td><b>#${esc(d.id)}</b></td>
-                  <td>${esc(d.destination)}</td>
-                  <td>${d.container_ids ? d.container_ids.length : 2}</td>
-                  <td>${esc(d.departs_at || "18:00")}</td>
-                  <td><span class="badge-tag ${isDep ? 'ok' : 'wa'}">${esc(d.status)}</span></td>
-                  <td>
-                    ${!isDep ? `<button class="btn btn-primary sm" data-a="departDisp" data-i="${esc(d.id)}">Depart</button>` : '<span style="color:var(--text-light-mu)">En Route</span>'}
-                  </td>
-                </tr>`;
-              }).join("")}
-            </tbody>
-          </table>
+          ${activeDisp.length ? `
+            <table class="port-table" style="font-family:var(--font-mono)">
+              <thead>
+                <tr>
+                  <th>Plan ID</th>
+                  <th>Destination</th>
+                  <th>Units</th>
+                  <th>Departs</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${activeDisp.map(function(d) {
+                  var sCls = (d.status === "En Route" || d.status === "Departed") ? "ok" : (d.status === "Delayed" ? "bd" : "wa");
+                  return `<tr>
+                    <td><b>#${esc(d.id)}</b></td>
+                    <td>${esc(d.destination)}</td>
+                    <td>${d.container_count != null ? d.container_count : (d.n != null ? d.n : 0)}</td>
+                    <td>${esc(d.departs_at || "18:00")}</td>
+                    <td><span class="badge-tag ${sCls}">${esc(d.status)}</span></td>
+                    <td>${nextDispatchBtn(d)}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          ` : `<div style="padding:16px">${emptyRecoveryBar("No active outbound dispatches. Schedule a dispatch from a warehouse block or reset demo data.")}</div>`}
+
+          ${completedDisp.length ? `
+            <details style="padding:10px 16px;border-top:1px solid var(--surface-border)">
+              <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--text-light-sec)">Completed (${completedDisp.length} delivered) ▾</summary>
+              <table class="port-table" style="font-family:var(--font-mono);margin-top:8px">
+                <tbody>
+                  ${completedDisp.map(function(d) {
+                    return `<tr>
+                      <td><b>#${esc(d.id)}</b></td>
+                      <td>${esc(d.destination)}</td>
+                      <td>${d.container_count != null ? d.container_count : 0}</td>
+                      <td><span class="badge-tag ok">Delivered</span></td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </details>
+          ` : ''}
         </div>
       </div>
     </div>
@@ -1597,132 +1550,75 @@ V.dispatch = function() {
 // 7. ===== Digital Twin Shell (Next-Gen 3D Maritime Command Center) =====
 V.twin = function() {
   var ships = D.ships || [];
+  var berthStats = Selectors.getBerthStats();
+  var craneStats = Selectors.getCraneStats();
+  var vehStats = Selectors.getVehicleStats();
   var approaching = ships.filter(function(s) { return s.status === "Approaching"; });
   var docked = ships.filter(function(s) { return s.status === "Docked"; });
   var waitingVessels = waiting();
-  var berths = D.berths || [];
+  var berths = berthStats.list;
   var occupiedBerths = berths.filter(function(b) { return b.status === "Occupied"; });
   var vacantBerths = berths.filter(function(b) { return b.status === "Vacant"; });
-  var cranes = D.cranes || [];
+  var cranes = craneStats.list;
   var activeCranes = cranes.filter(function(c) { return c.status === "Active"; });
-  var vehicles = D.vehicles || [];
-  var availVehicles = vehicles.filter(function(v) { return v.status === "Idle" || v.status === "Available" || v.status === "Loading"; });
+  var vehicles = vehStats.list;
+  var availVehicles = vehicles.filter(function(v) { return v.status === "Idle" || v.status === "Loading"; });
   var conts = D.conts || [];
   var dispatches = D.dispatches || D.disp || [];
-  var pendingDispatches = dispatches.filter(function(d) { return d.status !== "Departed"; });
+  var pendingDispatches = dispatches.filter(function(d) { return d.status !== "Departed" && d.status !== "Delivered"; });
   var alerts = D.alerts || [];
 
-  return `<div class="zone-dark" style="padding:12px;display:flex;flex-direction:column;height:calc(100vh - 90px)">
-    <!-- Top Header & Live KPI Ribbon -->
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+  return `<div class="zone-light" style="padding:16px;display:flex;flex-direction:column;height:calc(100vh - 100px)">
+    <!-- Tidy Toolbar -->
+    <div class="twin-toolbar">
       <div>
-        <h2 style="font-size:20px;font-family:var(--font-heading);color:#fff;display:flex;align-items:center;gap:8px">
-          <span>🌐 3D Digital Twin Maritime Control Center</span>
-          <span class="live-pulse-dot"></span>
-        </h2>
-        <p style="font-size:12px;color:var(--text-dark-sec);margin:2px 0 0">
-          Live physics-based spatial twin · 1:1 quayside telemetry, container movements, and what-if simulation
-        </p>
+        <h2 style="font-size:20px;margin:0">3D Digital Twin</h2>
+        <p style="font-size:13px;color:var(--text-secondary);margin:2px 0 0">Live spatial view of berths, cranes, trucks, and containers.</p>
+      </div>
+      <div class="twin-kpis-inline">
+        <span class="summary-chip"><b>${docked.length}</b> docked · <b>${waitingVessels.length}</b> waiting</span>
+        <span class="summary-chip"><b>${occupiedBerths.length}/${berths.length}</b> berths</span>
+        <span class="summary-chip"><b>${activeCranes.length}/${cranes.length}</b> cranes</span>
+        <span class="summary-chip"><b>${availVehicles.length}</b> trucks idle</span>
+        <span class="summary-chip"><b>${conts.length}</b> containers</span>
       </div>
       <div style="display:flex;gap:8px">
-        <a href="#allocation" class="btn btn-secondary sm" style="font-size:11.5px">
-          ${iconSvg("bolt", 14)} <span>Smart Allocation Desk</span>
-        </a>
-        <button class="btn btn-primary sm" data-a="openAssistant" style="font-size:11.5px">
-          ${iconSvg("chat", 14)} <span>Ask AI Operations</span>
-        </button>
+        <a href="#allocation" class="btn btn-secondary sm">${iconSvg("bolt", 14)} <span>Allocation Desk</span></a>
+        <button class="btn btn-primary sm" data-a="openAssistant"><span>Ask AI</span></button>
       </div>
     </div>
 
-    <!-- 8 Live Operational KPI Cards Ribbon (Clickable Drill-Down) -->
-    <div style="display:grid;grid-template-columns:repeat(8, 1fr);gap:8px;margin-bottom:10px">
-      <a href="#arrivals" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Active Ships</div>
-        <div style="font-size:18px;font-weight:800;color:#fff">${approaching.length + docked.length}</div>
-        <div style="font-size:10px;color:var(--live-cyan)">${waitingVessels.length} awaiting berth</div>
-      </a>
-      <a href="#arrivals" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Occupied Berths</div>
-        <div style="font-size:18px;font-weight:800;color:var(--signal-orange)">${occupiedBerths.length} <span style="font-size:11px;color:var(--text-dark-sec)">/ ${berths.length}</span></div>
-        <div style="font-size:10px;color:var(--text-dark-sec)">Quayside locked</div>
-      </a>
-      <a href="#arrivals" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Available Berths</div>
-        <div style="font-size:18px;font-weight:800;color:var(--status-ok)">${vacantBerths.length}</div>
-        <div style="font-size:10px;color:var(--status-ok)">Vacant & clear</div>
-      </a>
-      <a href="#equipment" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Active Cranes</div>
-        <div style="font-size:18px;font-weight:800;color:var(--live-cyan)">${activeCranes.length} <span style="font-size:11px;color:var(--text-dark-sec)">/ ${cranes.length}</span></div>
-        <div style="font-size:10px;color:var(--text-dark-sec)">STS operational</div>
-      </a>
-      <a href="#equipment" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Available Trucks</div>
-        <div style="font-size:18px;font-weight:800;color:var(--status-ok)">${availVehicles.length}</div>
-        <div style="font-size:10px;color:var(--text-dark-sec)">Terminal tractors</div>
-      </a>
-      <a href="#yard" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Containers in Port</div>
-        <div style="font-size:18px;font-weight:800;color:#fff">${conts.length}</div>
-        <div style="font-size:10px;color:var(--text-dark-sec)">Tracked TEUs</div>
-      </a>
-      <a href="#dispatch" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Pending Deliveries</div>
-        <div style="font-size:18px;font-weight:800;color:var(--live-cyan)">${pendingDispatches.length}</div>
-        <div style="font-size:10px;color:var(--text-dark-sec)">Intermodal convoys</div>
-      </a>
-      <a href="#pulse" class="panel-dark" style="padding:8px 10px;text-decoration:none;display:block;border:1px solid rgba(43,212,232,0.2)">
-        <div class="metric-label" style="font-size:10px">Active Alerts</div>
-        <div style="font-size:18px;font-weight:800;color:${alerts.length ? 'var(--status-danger)' : 'var(--status-ok)'}">${alerts.length}</div>
-        <div style="font-size:10px;color:${alerts.length ? 'var(--status-danger)' : 'var(--status-ok)'}">${alerts.length ? 'Action required' : 'Nominal'}</div>
-      </a>
-    </div>
-
-    <!-- Main 3D Viewport & Side Control Dock -->
-    <div style="display:flex;gap:10px;flex:1;min-height:0">
-      <!-- 3D Canvas Container -->
-      <div style="flex:1;display:flex;flex-direction:column;position:relative;min-width:0">
-        <div class="panel-dark" style="flex:1;padding:0;position:relative;overflow:hidden;display:flex;flex-direction:column;border:1px solid rgba(43,212,232,0.3)">
-          <div id="tw" style="flex:1;width:100%;height:100%;min-height:480px;background:#071321"></div>
-          
-          <!-- Bottom Controls Ribbon -->
-          <div style="display:flex;justify-content:space-between;align-items:center;background:rgba(8,24,38,0.92);padding:6px 12px;border-top:1px solid rgba(43,212,232,0.2);font-size:11.5px">
-            <div style="color:var(--text-dark-mu)">
-              🖱️ Left Click: Rotate · Scroll: Zoom · Right Click: Pan · Click any vessel/berth/crane/container for telemetry
-            </div>
-            <div style="display:flex;gap:10px;color:var(--live-cyan)">
-              <span>🌊 Physics Waves: Active</span>
-              <span>⚡ WebGL 60 FPS</span>
-              <span style="color:var(--status-ok)">🟢 Live SSE Mirror</span>
-            </div>
+    <!-- Main 3D Viewport & Collapsible Side Panel -->
+    <div style="display:flex;gap:12px;flex:1;min-height:0">
+      <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+        <div class="panel-light" style="flex:1;padding:0;overflow:hidden;display:flex;flex-direction:column">
+          <div id="tw" style="flex:1;width:100%;height:100%;min-height:460px;background:#0F172A"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid var(--border-subtle);font-size:12px;color:var(--text-secondary)">
+            <span>Left click: Rotate · Scroll: Zoom · Right click: Pan · Click any object to inspect</span>
+            <span class="badge-tag ok">Live Sync</span>
           </div>
         </div>
       </div>
 
-      <!-- Right Side Operations & Simulation Deck -->
-      <div style="width:340px;display:flex;flex-direction:column;gap:10px;overflow-y:auto">
-        <!-- What-If Simulation Deck -->
-        <div class="panel-dark" style="padding:14px">
-          <div class="panel-header" style="margin-bottom:10px">
-            <h3 style="font-size:13.5px"><span>⚡ What-If Stress Presets</span></h3>
-            <span class="badge-tag live" style="font-size:10px">Predictive</span>
-          </div>
+      <details class="twin-side-details" style="width:320px;overflow-y:auto" open>
+        <summary>What-If &amp; AI Controls</summary>
+        <div style="margin-top:12px">
           <div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:6px;margin-bottom:12px">
-            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="crane_down" style="font-size:11px;padding:5px">Crane Breakdown</button>
-            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="peak_surge" style="font-size:11px;padding:5px">Peak Surge</button>
-            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="monsoon" style="font-size:11px;padding:5px">Monsoon Delay</button>
-            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="fuel_cut" style="font-size:11px;padding:5px">Fuel Shortage</button>
+            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="crane_down">Crane Fault</button>
+            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="peak_surge">Peak Surge</button>
+            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="monsoon">Monsoon</button>
+            <button class="btn btn-secondary sm" data-a="twinPreset" data-i="fuel_cut">Fuel Cut</button>
           </div>
 
-          <div style="border-top:1px solid var(--fjord-line);padding-top:10px;margin-bottom:8px">
-            <label style="font-size:11.5px;color:var(--text-dark-sec);display:flex;justify-content:space-between;margin-bottom:4px">
+          <div style="border-top:1px solid var(--border-subtle);padding-top:10px;margin-bottom:8px">
+            <label style="font-size:12px;color:var(--text-secondary);display:flex;justify-content:space-between;margin-bottom:4px">
               <span>Extra Cranes Offline: <b id="v1">0</b></span>
             </label>
             <input type="range" id="r1" min="0" max="4" value="${SC.cd}" style="width:100%" oninput="if(typeof scen==='function')scen()">
           </div>
 
           <div style="margin-bottom:10px">
-            <label style="font-size:11.5px;color:var(--text-dark-sec);display:flex;justify-content:space-between;margin-bottom:4px">
+            <label style="font-size:12px;color:var(--text-secondary);display:flex;justify-content:space-between;margin-bottom:4px">
               <span>Extra Ships Inbound: <b id="v2">0</b></span>
             </label>
             <input type="range" id="r2" min="0" max="4" value="${SC.xs}" style="width:100%" oninput="if(typeof scen==='function')scen()">
@@ -1755,7 +1651,7 @@ V.twin = function() {
             </button>
           </div>
         </div>
-      </div>
+      </details>
     </div>
   </div>`;
 };
@@ -1788,12 +1684,12 @@ V.insights = function() {
     </div>
 
     <!-- Hero Scoreboard -->
-    <div style="background:linear-gradient(135deg, #0F3552 0%, #081826 100%);color:#fff;border-radius:var(--radius-lg);padding:22px;margin-bottom:16px;box-shadow:0 8px 24px rgba(8,24,38,0.15)">
-      <div style="font-size:12px;color:var(--live-cyan);text-transform:uppercase;letter-spacing:1px;font-family:var(--font-mono);margin-bottom:6px">Operational Breakthrough</div>
-      <h3 style="font-family:var(--font-heading);font-size:32px;font-weight:800;letter-spacing:-0.5px;margin-bottom:8px">
-        Turnaround 11.5 min → 6.2 min <span style="color:var(--status-ok)">(-46% Latency)</span>
+    <div class="panel-light" style="margin-bottom:16px">
+      <div style="font-size:12px;color:var(--accent);text-transform:uppercase;letter-spacing:0.6px;font-weight:600;margin-bottom:6px">Operational Summary</div>
+      <h3 style="font-family:var(--font-heading);font-size:24px;font-weight:700;margin-bottom:8px;color:var(--text-primary)">
+        Turnaround 11.5 min → 6.2 min <span class="badge-tag ok" style="margin-left:8px">-46% faster</span>
       </h3>
-      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;margin-top:16px;border-top:1px solid rgba(255,255,255,0.1);padding-top:16px">
+      <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;margin-top:16px;border-top:1px solid var(--border-subtle);padding-top:16px">
         <div>
           <div style="font-size:12px;color:var(--text-dark-sec)">CO2 Avoided Daily</div>
           <div style="font-family:var(--font-mono);font-size:24px;font-weight:700;color:var(--status-ok)">6.8 Tonnes</div>
@@ -1810,7 +1706,7 @@ V.insights = function() {
           <div style="font-size:11px;color:var(--text-dark-mu)">Vessels clearing dock within 5 to 7 min target</div>
         </div>
       </div>
-      <div style="font-size:11px;color:var(--text-dark-mu);margin-top:12px;border-top:1px dashed rgba(255,255,255,0.08);padding-top:8px">
+      <div style="font-size:11px;color:var(--text-dark-mu);margin-top:12px;border-top:1px dashed var(--surface-subtle);padding-top:8px">
         * Baseline values derived from historical terminal benchmarks at JNPT Nhava Sheva container terminal.
       </div>
     </div>
@@ -1931,7 +1827,7 @@ V.driver = function() {
       <div style="display:flex;align-items:center;gap:10px">
         <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;align-items:center;gap:6px">
           <span>Active Driver:</span>
-          <select id="driver-selector" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:#fff;padding:6px 10px;border-radius:var(--radius-md)" data-a="switchDriver">
+          <select id="driver-selector" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:6px 10px;border-radius:var(--radius-md)" data-a="switchDriver">
             ${drivers.map(function(d) {
               return `<option value="${esc(d.name)}" ${d.name === driver.name ? 'selected' : ''}>${esc(d.name)} (${esc(d.duty)})</option>`;
             }).join("")}
@@ -1966,7 +1862,7 @@ V.driver = function() {
               </div>
 
               <!-- Route Stages -->
-              <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;background:rgba(8,24,38,0.6);padding:12px;border-radius:var(--radius-sm);margin-bottom:16px">
+              <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;background:var(--surface-subtle);padding:12px;border-radius:var(--radius-sm);margin-bottom:16px">
                 <div>
                   <small style="color:var(--text-dark-mu)">PICKUP POINT</small>
                   <div style="font-weight:600;font-size:14px">${esc(activeMission.location || 'Quayside Crane QC-01')}</div>
@@ -1992,7 +1888,7 @@ V.driver = function() {
           ` : `
             <div style="padding:28px 16px;text-align:center;background:var(--fjord-blue-raised);border-radius:var(--radius-md);margin-bottom:16px">
               <div style="font-size:32px;margin-bottom:8px">🚛</div>
-              <h4 style="font-size:16px;color:#fff;margin-bottom:6px">Standing By in Tractor Staging Area</h4>
+              <h4 style="font-size:16px;color:var(--text-primary);margin-bottom:6px">Standing By in Tractor Staging Area</h4>
               <p style="font-size:13px;color:var(--text-dark-sec);max-width:440px;margin:0 auto 16px">
                 No active container is currently hitched to your vehicle. Select an approved manifest container from the queue below to begin your next haul.
               </p>
@@ -2073,44 +1969,60 @@ V.driver = function() {
     </div>
 
     <!-- Ready Missions Queue Table -->
-    <div class="panel-dark">
-      <div class="panel-header">
-        <h3><span>Terminal Transfer Manifest Queue</span></h3>
-        <span class="subtitle">${readyMissions.length} containers ready for tractor dispatch</span>
+    <div class="panel-light" style="padding:0;overflow-x:auto">
+      <div class="panel-header" style="padding:14px 16px;margin-bottom:0;border-bottom:1px solid var(--border-subtle)">
+        <h3><span>Transfer Manifest Queue</span></h3>
+        <span class="subtitle">${readyMissions.length} containers ready</span>
       </div>
 
-      <div style="overflow-x:auto">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Container ID</th>
-              <th>Vessel</th>
-              <th>Cargo Type</th>
-              <th>Priority</th>
-              <th>Current Location</th>
-              <th>Destination</th>
-              <th>Quick Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${readyMissions.length ? readyMissions.slice(0, 8).map(function(c) {
-              return `<tr>
-                <td><b style="font-family:var(--font-mono);color:var(--live-cyan)">${esc(c.id)}</b></td>
-                <td>${esc(c.ship_id)}</td>
-                <td>${esc(c.cargo_type || 'General')}</td>
-                <td><span class="badge-tag ${c.priority === 'High' ? 'bd' : 'ok'}">${esc(c.priority)}</span></td>
-                <td>${esc(c.location || 'Berth Quay')}</td>
-                <td>${esc(c.warehouse_id ? 'Yard ' + c.warehouse_id : 'Yard Storage')}</td>
-                <td>
-                  <button class="btn btn-primary sm" data-a="acceptMission" data-i="${esc(c.id)}">
-                    Claim & Load
-                  </button>
-                </td>
-              </tr>`;
-            }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--text-dark-mu);padding:24px">No pending manifest containers waiting. Check back once vessels dock.</td></tr>`}
-          </tbody>
-        </table>
-      </div>
+      <table class="port-table">
+        <thead>
+          <tr>
+            <th>Container ID</th>
+            <th>Vessel</th>
+            <th>Cargo Type</th>
+            <th>Priority</th>
+            <th>Current Location</th>
+            <th>Destination</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${readyMissions.length ? readyMissions.slice(0, 10).map(function(c) {
+            return `<tr>
+              <td><b style="font-family:var(--font-mono)">${esc(c.id)}</b></td>
+              <td>${esc(c.ship_id)}</td>
+              <td>${esc(c.cargo_type || 'General')}</td>
+              <td><span class="badge-tag ${c.priority === 'High' ? 'bd' : 'ok'}">${esc(c.priority)}</span></td>
+              <td>${esc(c.location || 'Dock side')}</td>
+              <td>${esc(c.warehouse_id ? 'Block ' + c.warehouse_id : 'Yard Storage')}</td>
+              <td>
+                <button class="btn btn-primary sm" data-a="acceptMission" data-i="${esc(c.id)}">Claim &amp; Load</button>
+              </td>
+            </tr>`;
+          }).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:20px">No pending manifest containers waiting.</td></tr>`}
+        </tbody>
+      </table>
+      ${readyMissions.length > 10 ? `
+        <details style="padding:10px 16px;border-top:1px solid var(--border-subtle)">
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)">Show all (${readyMissions.length - 10} more)</summary>
+          <table class="port-table" style="margin-top:8px">
+            <tbody>
+              ${readyMissions.slice(10).map(function(c) {
+                return `<tr>
+                  <td><b style="font-family:var(--font-mono)">${esc(c.id)}</b></td>
+                  <td>${esc(c.ship_id)}</td>
+                  <td>${esc(c.cargo_type || 'General')}</td>
+                  <td><span class="badge-tag ${c.priority === 'High' ? 'bd' : 'ok'}">${esc(c.priority)}</span></td>
+                  <td>${esc(c.location || 'Dock side')}</td>
+                  <td>${esc(c.warehouse_id ? 'Block ' + c.warehouse_id : 'Yard Storage')}</td>
+                  <td><button class="btn btn-primary sm" data-a="acceptMission" data-i="${esc(c.id)}">Claim &amp; Load</button></td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </details>
+      ` : ''}
     </div>
   </div>`;
 };

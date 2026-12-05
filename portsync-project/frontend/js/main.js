@@ -457,6 +457,7 @@ async function applyLiveUpdate() {
     if (viewEl && V[r]) {
       var newHtml = V[r]();
       morphDOM(viewEl, newHtml);
+      validateActionBindings(viewEl);
     }
     if (r === "yard") {
       board(val("q"));
@@ -464,6 +465,17 @@ async function applyLiveUpdate() {
   } catch (err) {
     console.error("Live morph error on " + r + ":", err);
   }
+}
+
+function validateActionBindings(root) {
+  if (typeof ACT === "undefined") return;
+  var scope = root || document;
+  scope.querySelectorAll("[data-a]").forEach(function(el) {
+    var name = el.getAttribute("data-a");
+    if (name && typeof ACT[name] !== "function") {
+      console.warn("[PortSync] Missing ACT handler for data-a=\"" + name + "\"", el);
+    }
+  });
 }
 
 // Main Render Function with Safe Boundary
@@ -498,6 +510,7 @@ function render() {
 
   try {
     viewEl.innerHTML = V[r]();
+    validateActionBindings(viewEl);
   } catch (err) {
     console.error("View rendering error on " + r + ":", err);
     viewEl.innerHTML = `
@@ -638,6 +651,16 @@ document.addEventListener("keydown", function(e) {
   if (e.target && e.target.id === "ci" && e.key === "Enter") {
     e.preventDefault();
     if (ACT.sendAssistant) ACT.sendAssistant();
+  }
+});
+
+document.addEventListener("pointerup", function() {
+  if (IS_DRAGGING) {
+    IS_DRAGGING = false;
+    if (PENDING_DIFF) {
+      PENDING_DIFF = false;
+      applyLiveUpdate();
+    }
   }
 });
 
