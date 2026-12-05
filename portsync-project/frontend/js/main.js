@@ -297,7 +297,45 @@ function setLiveIndicator(isLive) {
 
 // SSE Connection & Auto-reconnect with Heartbeat & Instant Sync
 var lastServerPing = Date.now();
+window.TWIN_LAST_SYNC_MS = Date.now();
 var PENDING_TWIN_EVENTS = [];
+var twinSyncTimer = null;
+
+function updateTwinLiveSyncBadge() {
+  var badge = document.getElementById("twin-live-sync-badge");
+  if (!badge || typeof getLiveSyncStatus !== "function") return;
+  var st = getLiveSyncStatus(window.TWIN_LAST_SYNC_MS || 0, Date.now());
+  badge.className = st.cls;
+  badge.textContent = st.label;
+}
+
+function updateTwinHeaderChips(snap) {
+  if (!snap || typeof getTwinViewModel !== "function") return;
+  var vm = getTwinViewModel(snap);
+  var elDocked = document.getElementById("twin-chip-docked");
+  var elBerths = document.getElementById("twin-chip-berths");
+  var elCranes = document.getElementById("twin-chip-cranes");
+  var elTrucks = document.getElementById("twin-chip-trucks");
+  var elConts = document.getElementById("twin-chip-containers");
+  if (elDocked) elDocked.innerHTML = "<b>" + vm.docked + "</b> docked · <b>" + vm.waiting + "</b> waiting";
+  if (elBerths) elBerths.innerHTML = "<b>" + vm.berthsUsed + "/" + vm.berthsTotal + "</b> berths";
+  if (elCranes) elCranes.innerHTML = "<b>" + vm.cranesActive + "/" + vm.cranesTotal + "</b> cranes";
+  if (elTrucks) elTrucks.innerHTML = "<b>" + vm.trucksIdle + "</b> trucks idle";
+  if (elConts) elConts.innerHTML = "<b>" + vm.containers + "</b> containers";
+}
+
+function startTwinSyncTimer() {
+  if (twinSyncTimer) return;
+  updateTwinLiveSyncBadge();
+  twinSyncTimer = setInterval(updateTwinLiveSyncBadge, 1000);
+}
+
+function stopTwinSyncTimer() {
+  if (twinSyncTimer) {
+    clearInterval(twinSyncTimer);
+    twinSyncTimer = null;
+  }
+}
 function setupSSE() {
   if (!window.EventSource) {
     setLiveIndicator(false);
@@ -317,17 +355,39 @@ function setupSSE() {
       setLiveIndicator(true);
       sseBackoff = 1000;
       stopPollingFallback();
+      window.TWIN_LAST_SYNC_MS = Date.now();
+      updateTwinLiveSyncBadge();
       // Synchronize immediately upon connection/reconnection
+      if (getActiveRoute() === "twin" && window.PORT_TWIN) {
+        fetch('/api/twin')
+          .then(function(res) { return res.ok ? res.json() : null; })
+          .then(function(snap) {
+            if (!snap) return;
+            window.TWIN_LAST_SYNC_MS = Date.now();
+            updateTwinHeaderChips(snap);
+            updateTwinLiveSyncBadge();
+            if (window.PORT_TWIN && window.PORT_TWIN.reconcileSnapshot) {
+              window.PORT_TWIN.reconcileSnapshot(snap);
+            } else if (window.PORT_TWIN) {
+              window.PORT_TWIN.handleLiveEvent(null, snap);
+            }
+          })
+          .catch(function(){});
+      }
       refresh().then(applyLiveUpdate).catch(function(){});
     };
 
     sseClient.addEventListener("ping", function() {
       lastServerPing = Date.now();
+      window.TWIN_LAST_SYNC_MS = Date.now();
       setLiveIndicator(true);
+      updateTwinLiveSyncBadge();
     });
 
     sseClient.onmessage = function(e) {
       lastServerPing = Date.now();
+      window.TWIN_LAST_SYNC_MS = Date.now();
+      updateTwinLiveSyncBadge();
       try {
         var evData = JSON.parse(e.data);
         broadcastLocalSync(evData);
@@ -447,8 +507,12 @@ async function applyLiveUpdate() {
     if (window.PORT_TWIN) {
       var evBatch = PENDING_TWIN_EVENTS.splice(0, PENDING_TWIN_EVENTS.length);
       fetch('/api/twin')
-        .then(function(res) { return res.json(); })
+        .then(function(res) { return res.ok ? res.json() : null; })
         .then(function(snap) {
+          if (!snap) return;
+          window.TWIN_LAST_SYNC_MS = Date.now();
+          updateTwinHeaderChips(snap);
+          updateTwinLiveSyncBadge();
           if (window.PORT_TWIN) window.PORT_TWIN.handleLiveEvent(evBatch.length ? evBatch : null, snap);
         })
         .catch(function() {});
@@ -502,6 +566,7 @@ function render() {
   }
 
   if (r !== "twin") {
+    stopTwinSyncTimer();
     if (window.PORT_TWIN) {
       window.PORT_TWIN.dispose();
       window.PORT_TWIN = null;
@@ -509,6 +574,8 @@ function render() {
     if (typeof twStop === "function") {
       twStop();
     }
+  } else {
+    startTwinSyncTimer();
   }
 
   var viewEl = $("#view");

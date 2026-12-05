@@ -82,7 +82,8 @@ export class PortSyncDigitalTwin {
       const res = await fetch('/api/twin');
       if (res.ok) {
         const snap = await res.json();
-        this.orchestrator.snapToSnapshot(snap);
+        if (typeof window !== 'undefined') window.TWIN_LAST_SYNC_MS = Date.now();
+        this.orchestrator.reconcileSnapshot(snap);
       }
     } catch (e) {
       console.warn('Initial twin snapshot fetch failed:', e);
@@ -126,6 +127,12 @@ export class PortSyncDigitalTwin {
   handleLiveEvent(event, snapshot) {
     if (this.orchestrator) {
       this.orchestrator.handleEvent(event, snapshot);
+    }
+  }
+
+  reconcileSnapshot(snapshot) {
+    if (this.orchestrator) {
+      this.orchestrator.reconcileSnapshot(snapshot);
     }
   }
 

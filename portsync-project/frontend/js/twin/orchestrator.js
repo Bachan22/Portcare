@@ -19,12 +19,15 @@ export class TwinOrchestrator {
     this.initWatchdog();
   }
 
-  // Snap-on-open: when digital twin opens, instantly synchronize scene to current DB ground truth
-  async snapToSnapshot(snapshot) {
+  // Snap-on-open / full snapshot convergence
+  async snapToSnapshot(snapshot, options = {}) {
     if (!snapshot) return;
 
     this.lastSyncTime = performance.now();
     this.lastDatabaseHash = this.computeStateHash(snapshot);
+    const vm = (typeof globalThis !== 'undefined' && typeof globalThis.getTwinViewModel === 'function')
+      ? globalThis.getTwinViewModel(snapshot)
+      : null;
 
     const berths = snapshot.berths || [
       { id: 'B1', status: 'Vacant' },
@@ -82,10 +85,13 @@ export class TwinOrchestrator {
 
     // 4. Update fleet, cranes, vehicles, containers, yard
     if (this.app.fleet) {
-      await this.app.fleet.updateFleet(shipsList, berths);
+      await this.app.fleet.updateFleet(shipsList, berths, vm);
     }
     if (this.app.cranes && snapshot.cranes) {
       await this.app.cranes.updateCranes(snapshot.cranes, berths, shipsList);
+      if (this.app.cranes.updateLoadingBadge) {
+        this.app.cranes.updateLoadingBadge(vm);
+      }
     }
     if (this.app.vehicles) {
       const vList = snapshot.vehicles || snapshot.trucks || [];
@@ -95,12 +101,29 @@ export class TwinOrchestrator {
       this.app.yard.updateWarehouses(snapshot.warehouses, 0);
     }
     if (this.app.containers && snapshot.trackedContainers) {
+      if (options && options.directPlace) {
+        this.app.containers.suppressNextAnimation = true;
+      }
       this.app.containers.updateTracked(
         snapshot.trackedContainers,
         berths,
         shipsList
       );
+      if (vm && this.app.containers.reconcileWithViewModel) {
+        this.app.containers.reconcileWithViewModel(vm, { directPlace: !!(options && options.directPlace) });
+      }
     }
+  }
+
+  reconcileSnapshot(snapshot) {
+    if (!snapshot) return;
+    if (this.app.cranes && this.app.cranes.resetAllExportQueues) {
+      this.app.cranes.resetAllExportQueues();
+    }
+    if (this.app.containers && this.app.containers.clearAllPending) {
+      this.app.containers.clearAllPending();
+    }
+    return this.snapToSnapshot(snapshot, { directPlace: true });
   }
 
   // Handle live incoming server events from SSE stream
@@ -109,7 +132,8 @@ export class TwinOrchestrator {
 
     const events = Array.isArray(event) ? event : (event ? [event] : []);
     for (const ev of events) {
-      if (ev && ev.type === 'EXPORT_CONTAINER_LOADED' && ev.containerId) {
+      if (!ev || !ev.type) continue;
+      if (ev.type === 'EXPORT_CONTAINER_LOADED' && ev.containerId) {
         const contData = (latestSnapshot.trackedContainers || []).find(c => c.id === ev.containerId) || null;
         if (this.app.containers) {
           this.app.containers.markExportTransferPending(ev.containerId);
@@ -128,7 +152,16 @@ export class TwinOrchestrator {
             truckId: ev.truckId || null
           });
         }
+      } else if (ev.type === 'EXPORT_LOAD_DONE' || ev.type === 'EXPORT_LOAD_CANCELLED' || ev.type === 'SHIP_DEPARTED') {
+        const vId = ev.id || ev.vesselId || ev.name;
+        if (this.app.cranes && this.app.cranes.resetExportQueueForShip) {
+          this.app.cranes.resetExportQueueForShip(vId);
+        }
+        if (this.app.containers && this.app.containers.clearPendingForShip) {
+          this.app.containers.clearPendingForShip(vId);
+        }
       }
+      // EXPORT_BOOKED and EXPORT_LOAD_STARTED update the view model & badge via snapToSnapshot below
     }
 
     // Check if queue is getting backed up (> 10s of animation)
@@ -156,9 +189,13 @@ export class TwinOrchestrator {
             const res = await fetch('/api/twin');
             if (res.ok) {
               const snap = await res.json();
+              if (typeof window !== 'undefined') {
+                window.TWIN_LAST_SYNC_MS = Date.now();
+                if (typeof window.updateTwinHeaderChips === 'function') window.updateTwinHeaderChips(snap);
+              }
               const hash = this.computeStateHash(snap);
               if (hash !== this.lastDatabaseHash) {
-                this.snapToSnapshot(snap);
+                this.reconcileSnapshot(snap);
               } else {
                 this.lastSyncTime = now;
               }

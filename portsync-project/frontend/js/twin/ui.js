@@ -87,6 +87,7 @@ export class TwinUI {
           <option value="cargo">By Cargo</option>
           <option value="priority">By Priority</option>
         </select>
+        <span id="twin-stage-legend" style="font-size:10.5px;color:#cbd5e1;display:flex;gap:6px;align-items:center;margin-left:4px" title="Stage Color Legend"><span style="color:#ff7a33">● Import</span><span style="color:#14b8a6">● Export</span></span>
       </div>
 
       <!-- Atmosphere switches -->

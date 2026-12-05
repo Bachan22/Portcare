@@ -562,6 +562,63 @@ try {
   assert.deepEqual(feSandbox.D.kpis.pipelineCounts, importCountsBefore, 'Import pipeline counts must remain unchanged');
   console.log('  PASS 11g. frontend Export handlers & MV Godavari E2E check');
 
+  // 11h. Twin ViewModel, Loading Badge, Live Sync & Reconciliation checks
+  const vmEmptySnap = {
+    ships: [
+      { id: 'S1', name: 'MV A', status: 'Approaching' },
+      { id: 'S2', name: 'MV B', status: 'Waiting approval' }
+    ],
+    berths: [{ id: 'B1', status: 'Vacant' }, { id: 'B2', status: 'Vacant' }],
+    cranes: [{ id: 'QC-01', status: 'Idle' }],
+    vehicles: [{ id: 'TRK-101', status: 'Idle' }],
+    trackedContainers: []
+  };
+  const vm0 = feSandbox.getTwinViewModel(vmEmptySnap);
+  assert.equal(vm0.docked, 0);
+  assert.equal(vm0.waiting, 2);
+  assert.equal(vm0.berthsUsed, 0);
+  assert.equal(vm0.loadingVessels.length, 0, 'No loading badge when 0 docked / nothing loading');
+
+  for (let loaded = 0; loaded <= 4; loaded++) {
+    const conts = [1, 2, 3, 4].map(idx => ({
+      id: `EXP-VM-${idx}`,
+      direction: 'export',
+      booked_vessel_id: 'MV Godavari',
+      export_stage: idx <= loaded ? 'export_on_vessel' : 'export_in_yard',
+      stage: idx <= loaded ? 0 : 1
+    }));
+    const snapLoading = {
+      ships: [{ id: 'MV Godavari', name: 'MV Godavari', status: 'Docked', berth_id: 'B1', export_phase: 'loading', capacity_teu: 24 }],
+      berths: [{ id: 'B1', status: 'Occupied', ship: 'MV Godavari' }],
+      cranes: [{ id: 'QC-01', status: 'Active' }],
+      vehicles: [{ id: 'TRK-101', status: 'Idle' }],
+      trackedContainers: conts
+    };
+    const vmL = feSandbox.getTwinViewModel(snapLoading);
+    assert.equal(vmL.docked, 1);
+    assert.equal(vmL.berthsUsed, 1);
+    assert.equal(vmL.loadingVessels.length, 1);
+    assert.equal(vmL.loadingVessels[0].text, `MV Godavari: loading ${loaded} of 4`);
+  }
+
+  const vmDone = feSandbox.getTwinViewModel({
+    ships: [{ id: 'MV Godavari', name: 'MV Godavari', status: 'Docked', berth_id: 'B1', export_phase: 'ready_to_depart', capacity_teu: 24 }],
+    berths: [{ id: 'B1', status: 'Occupied', ship: 'MV Godavari' }],
+    cranes: [{ id: 'QC-01', status: 'Idle' }],
+    vehicles: [{ id: 'TRK-101', status: 'Idle' }],
+    trackedContainers: [1, 2, 3, 4].map(idx => ({ id: `EXP-VM-${idx}`, direction: 'export', booked_vessel_id: 'MV Godavari', export_stage: 'export_on_vessel', stage: 0 }))
+  });
+  assert.equal(vmDone.loadingVessels.length, 0, 'Loading badge must disappear when export_phase is ready_to_depart');
+  assert.equal(vmDone.perShip['MV Godavari'].total_onboard, 4);
+
+  assert.equal(feSandbox.getLiveSyncStatus(100000, 102000).state, 'live');
+  assert.equal(feSandbox.getLiveSyncStatus(100000, 102000).label, 'Live Sync');
+  assert.equal(feSandbox.getLiveSyncStatus(100000, 115000).state, 'reconnecting');
+  assert.equal(feSandbox.getLiveSyncStatus(100000, 115000).label, 'Reconnecting');
+  assert.equal(feSandbox.getLiveSyncStatus(100000, 135000).state, 'offline');
+  assert.equal(feSandbox.getLiveSyncStatus(100000, 135000).label, 'Offline');
+  console.log('  PASS 11h. Twin ViewModel, Loading Badge & Live Sync checks');
+
   // 12. Reset and reseed
   r = await api('POST', '/api/admin/reset');
   assert.equal(r.status, 200);

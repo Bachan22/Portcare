@@ -25,8 +25,6 @@ export class CraneFleet {
     this.cranes = new Map(); // id -> craneObject
     this.extraCranesOffline = 0;
     this.queuedExportIds = new Set();
-    this.exportBatchTotal = 0;
-    this.exportBatchCompleted = 0;
     this.exportLoadingBadge = null;
 
     // Reusable math vectors to guarantee zero heap allocation in frame loop
@@ -224,20 +222,45 @@ export class CraneFleet {
     return this.exportLoadingBadge;
   }
 
-  updateExportLoadingBadge() {
+  updateLoadingBadge(vm) {
     const badge = this.ensureExportLoadingBadge();
     if (!badge) return;
-    if (this.exportBatchTotal > 0 && this.exportBatchCompleted < this.exportBatchTotal) {
-      const currentNum = Math.min(this.exportBatchTotal, this.exportBatchCompleted + 1);
-      badge.textContent = `Loading ${currentNum} / ${this.exportBatchTotal}`;
+    const list = (vm && Array.isArray(vm.loadingVessels)) ? vm.loadingVessels : [];
+    if (list.length > 0) {
+      badge.innerHTML = list.map(v => `<div>${v.text}</div>`).join('');
       badge.style.display = 'block';
     } else {
       badge.style.display = 'none';
-      if (this.exportBatchTotal > 0 && this.exportBatchCompleted >= this.exportBatchTotal) {
-        this.exportBatchTotal = 0;
-        this.exportBatchCompleted = 0;
+      badge.textContent = '';
+    }
+  }
+
+  updateExportLoadingBadge() {
+    // Driven solely by snapshot viewModel via updateLoadingBadge(vm)
+  }
+
+  resetExportQueueForShip(vesselId) {
+    for (const cObj of this.cranes.values()) {
+      if (cObj.activeTransfer && (!vesselId || cObj.activeTransfer.vesselId === vesselId || cObj.activeTransfer.shipId === vesselId)) {
+        if (cObj.spreaderContainer) cObj.spreaderContainer.visible = false;
+        this.queuedExportIds.delete(cObj.activeTransfer.containerId);
+        cObj.activeTransfer = null;
+        cObj.state = 'IDLE';
+        cObj.stateTimer = 0;
+      }
+      if (cObj.eventQueue.length > 0) {
+        cObj.eventQueue = cObj.eventQueue.filter(q => {
+          const match = !vesselId || q.vesselId === vesselId || q.shipId === vesselId;
+          if (match) this.queuedExportIds.delete(q.containerId);
+          return !match;
+        });
       }
     }
+  }
+
+  resetAllExportQueues() {
+    this.resetExportQueueForShip(null);
+    this.queuedExportIds.clear();
   }
 
   queueExportTransfer(event) {
@@ -263,8 +286,6 @@ export class CraneFleet {
       berthId,
       truckDispatched: false
     });
-    this.exportBatchTotal++;
-    this.updateExportLoadingBadge();
   }
 
   onShipDeparting(shipId, berthId, shipObj) {
@@ -280,14 +301,12 @@ export class CraneFleet {
         if (pastGrabStates.has(cObj.state)) {
           if (t.type === 'LOAD' && this.app && this.app.containers) {
             this.app.containers.completeExportLoad(t.containerId, shipObj);
-            this.exportBatchCompleted++;
           } else if (this.app && this.app.containers) {
             this.app.containers.setContainerCarried(t.containerId, false);
           }
         } else {
           if (t.type === 'LOAD' && this.app && this.app.containers) {
             this.app.containers.cancelExportLoad(t.containerId);
-            this.exportBatchCompleted++;
           } else if (this.app && this.app.containers) {
             this.app.containers.setContainerCarried(t.containerId, false);
           }
@@ -307,7 +326,6 @@ export class CraneFleet {
             this.queuedExportIds.delete(q.containerId);
             if (q.type === 'LOAD' && this.app && this.app.containers) {
               this.app.containers.cancelExportLoad(q.containerId);
-              this.exportBatchCompleted++;
             }
           } else {
             remaining.push(q);
@@ -706,8 +724,6 @@ export class CraneFleet {
               if (this.app && this.app.containers) {
                 this.app.containers.completeExportLoad(transfer.containerId);
               }
-              this.exportBatchCompleted++;
-              this.updateExportLoadingBadge();
               cObj.state = 'HOIST_EMPTY';
               cObj.stateTimer = 0;
             }

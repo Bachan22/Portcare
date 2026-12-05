@@ -32,6 +32,7 @@ export class ContainerManager {
     this.pendingExportLoadIds = new Set();
     this.completedExportLoadIds = new Set();
     this.isFirstLoad = true;
+    this.suppressNextAnimation = false;
     this.carriedContainers = new Set(); // Containers currently held by crane spreader
 
     // Reusable math objects
@@ -162,6 +163,58 @@ export class ContainerManager {
     this.shipSlotOccupancy.delete(shipKey);
   }
 
+  clearPendingForShip(vesselId) {
+    if (!vesselId) return;
+    for (const c of this.trackedContainers) {
+      if (c.direction === 'export' && (c.booked_vessel_id === vesselId || c.ship_id === vesselId)) {
+        this.pendingExportLoadIds.delete(c.id);
+        this.carriedContainers.delete(c.id);
+        if (c.export_stage === 'export_on_vessel') {
+          this.completedExportLoadIds.add(c.id);
+        }
+      }
+    }
+  }
+
+  clearAllPending() {
+    this.pendingExportLoadIds.clear();
+    this.carriedContainers.clear();
+  }
+
+  reconcileWithViewModel(vm, options = {}) {
+    if (!vm || !vm.perShip || !this.app || !this.app.fleet || !this.app.fleet.ships) return;
+    let corrected = false;
+    for (const sObj of this.app.fleet.ships.values()) {
+      const info = vm.perShip[sObj.name] || vm.perShip[sObj.id];
+      if (!info || !sObj.deckContainersMesh) continue;
+      const expected = info.total_onboard;
+      const actual = sObj.deckContainersMesh.count;
+      // Count containers for this ship currently mid-air or queued on spreader
+      const inFlight = this.trackedContainers.filter(c => {
+        if (!this.carriedContainers.has(c.id)) return false;
+        const vRef = c.direction === 'export' ? (c.booked_vessel_id || c.ship_id) : (c.ship_id || c.ship);
+        return vRef === sObj.name || vRef === sObj.id;
+      }).length;
+      if (options.directPlace && inFlight > 0) {
+        this.clearPendingForShip(sObj.name);
+        corrected = true;
+      } else if (actual + inFlight !== expected) {
+        console.warn(`[Twin Reconcile] ${sObj.name}: visible=${actual} (inFlight=${inFlight}) vs app=${expected}; correcting directly.`);
+        this.clearPendingForShip(sObj.name);
+        for (const c of this.trackedContainers) {
+          if (c.direction === 'export' && (c.booked_vessel_id === sObj.name || c.ship_id === sObj.name) && c.export_stage === 'export_on_vessel') {
+            this.completedExportLoadIds.add(c.id);
+          }
+        }
+        corrected = true;
+      }
+    }
+    if (corrected) {
+      this.suppressNextAnimation = true;
+      this.updateTracked(this.trackedContainers, null, null);
+    }
+  }
+
   updateTracked(containers, berths, ships) {
     if (!this.meshTracked) return;
 
@@ -201,7 +254,9 @@ export class ContainerManager {
     }
 
     // Stage diffing and Transfer Event emission (Requirement D)
-    if (!this.isFirstLoad && this.app && this.app.cranes) {
+    const skipAnim = this.isFirstLoad || this.suppressNextAnimation;
+    this.suppressNextAnimation = false;
+    if (!skipAnim && this.app && this.app.cranes) {
       for (const c of this.trackedContainers) {
         if (c.direction === 'export') {
           const prevExp = this.previousExportStages.get(c.id);
@@ -270,8 +325,8 @@ export class ContainerManager {
           }
         }
       }
-    } else if (this.isFirstLoad) {
-      // On first load, place existing onboard export cargo directly in slots with no animation
+    } else if (skipAnim) {
+      // On first load or reconcile, place existing onboard export cargo directly in slots with no animation
       for (const c of this.trackedContainers) {
         if (c.direction === 'export' && c.export_stage === 'export_on_vessel') {
           this.completedExportLoadIds.add(c.id);
@@ -476,6 +531,9 @@ export class ContainerManager {
 
   getContainerColor(c) {
     if (this.colorMode === 'stage') {
+      if (c.direction === 'export') {
+        return this.tempColor.setHex(0x14b8a6); // Distinct teal for export cargo
+      }
       switch (c.stage) {
         case 0: return this.tempColor.setHex(0xff7a33); // Orange: Waiting
         case 1: return this.tempColor.setHex(0xffb020); // Amber: Allocated

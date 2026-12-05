@@ -220,25 +220,90 @@ export class ShipFleet {
     deckContainersMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     shipGroup.add(deckContainersMesh);
 
-    return {
+    const deckY = glbShip ? 11.41 : 4.5;
+    const cargoTagSprite = this.createCargoTagSprite();
+    cargoTagSprite.position.set(0, deckY + 10.5, 0);
+    shipGroup.add(cargoTagSprite);
+
+    const shipObj = {
       id: shipData.id,
       name: vesselName,
       group: shipGroup,
       data: shipData,
       wake,
       deckContainersMesh,
+      cargoTagSprite,
+      cargoTagKey: '',
+      onboardCount: 0,
+      capacity: shipData.capacity_teu || 24,
+      draughtOffset: 0.55,
       currentPos: new THREE.Vector3(),
       targetPos: new THREE.Vector3(),
       docked: false,
       bobOffset: Math.random() * Math.PI * 2,
       halfBeam: effectiveHalfBeam,
-      deckY: glbShip ? 11.41 : 4.5,
+      deckY,
       isGLB: !!glbShip,
       isAmbient: !!shipData.isAmbient
     };
+    if (!shipObj.isAmbient) {
+      this.updateCargoTag(shipObj, 0, shipObj.capacity);
+    } else {
+      cargoTagSprite.visible = false;
+    }
+    return shipObj;
   }
 
-  async updateFleet(shipsData, berthsData) {
+  createCargoTagSprite() {
+    const THREE = this.THREE;
+    const mat = new THREE.SpriteMaterial({ transparent: true, depthTest: true });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(16, 4.2, 1);
+    return sprite;
+  }
+
+  updateCargoTag(shipObj, onboardCount, capacity) {
+    if (!shipObj || !shipObj.cargoTagSprite || shipObj.isAmbient) return;
+    const cap = capacity || 24;
+    const count = Math.max(0, onboardCount || 0);
+    const key = `${count}/${cap}`;
+    if (shipObj.cargoTagKey === key) return;
+    shipObj.cargoTagKey = key;
+
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 68;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const isEmpty = count === 0;
+    ctx.fillStyle = isEmpty ? 'rgba(15, 23, 42, 0.88)' : 'rgba(15, 118, 110, 0.92)';
+    ctx.strokeStyle = isEmpty ? '#f59e0b' : '#2dd4bf';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(6, 6, 244, 56, 14);
+    else ctx.rect(6, 6, 244, 56);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isEmpty ? 'Empty' : `Loaded ${count} / ${cap}`, 128, 35);
+
+    const THREE = this.THREE;
+    if (shipObj.cargoTagSprite.material.map) {
+      shipObj.cargoTagSprite.material.map.dispose();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    shipObj.cargoTagSprite.material.map = tex;
+    shipObj.cargoTagSprite.material.needsUpdate = true;
+  }
+
+  async updateFleet(shipsData, berthsData, vm) {
     const activeIds = new Set();
     const ships = Array.isArray(shipsData) ? [...shipsData] : [];
 
@@ -305,6 +370,12 @@ export class ShipFleet {
       shipObj.data = s;
       shipObj.targetPos = this.calculateShipTargetPos(s);
       shipObj.docked = (s.status === 'Docked');
+      const shipVm = vm && vm.perShip ? (vm.perShip[shipObj.name] || vm.perShip[shipId]) : null;
+      const onboardCount = shipVm ? shipVm.total_onboard : ((s.container_count || 0) + (s.onboard_export_count || 0));
+      const capacity = shipVm ? shipVm.capacity : (s.capacity_teu || 24);
+      shipObj.onboardCount = onboardCount;
+      shipObj.capacity = capacity;
+      this.updateCargoTag(shipObj, onboardCount, capacity);
     }
 
     // 3. Start departure sequence for departed ships
@@ -365,6 +436,10 @@ export class ShipFleet {
     }
     if (shipObj.wake && shipObj.wake.geometry) {
       shipObj.wake.geometry.dispose();
+    }
+    if (shipObj.cargoTagSprite && shipObj.cargoTagSprite.material) {
+      if (shipObj.cargoTagSprite.material.map) shipObj.cargoTagSprite.material.map.dispose();
+      shipObj.cargoTagSprite.material.dispose();
     }
     shipObj.group.traverse(c => {
       if (c.material && c.material.map && c.material.map.isCanvasTexture) {
@@ -439,6 +514,12 @@ export class ShipFleet {
       const waveY = getWaveHeight(pos.x, pos.z, realTimeSec, this.isMonsoon);
       const { slopeX, slopeZ } = getWaveSlope(pos.x, pos.z, realTimeSec, this.isMonsoon);
       const waveOffset = waveY - (-1.20);
+      const targetDraught = (shipObj.onboardCount || 0) === 0 ? 0.55 : -0.10;
+      shipObj.draughtOffset = THREE.MathUtils.lerp(
+        shipObj.draughtOffset !== undefined ? shipObj.draughtOffset : targetDraught,
+        targetDraught,
+        Math.min(1, dt * 2.0)
+      );
 
       if (shipObj.docked) {
         // Berthed ships: Capped amplitude (at most 15% container height = 0.38m; ~0.30m peak-to-peak)
@@ -447,7 +528,7 @@ export class ShipFleet {
         pos.x = tgt.x;
         pos.z = tgt.z;
 
-        const targetY = -0.20 + waveOffset * 0.28;
+        const targetY = -0.20 + shipObj.draughtOffset + waveOffset * 0.28;
         const targetPitch = Math.max(-0.022, Math.min(0.022, -slopeZ * 0.45));
         const targetRoll = Math.max(-0.022, Math.min(0.022, slopeX * 0.45));
 

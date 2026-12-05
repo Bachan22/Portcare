@@ -1549,24 +1549,21 @@ V.dispatch = function() {
 
 // 7. ===== Digital Twin Shell (Next-Gen 3D Maritime Command Center) =====
 V.twin = function() {
-  var ships = D.ships || [];
-  var berthStats = Selectors.getBerthStats();
-  var craneStats = Selectors.getCraneStats();
-  var vehStats = Selectors.getVehicleStats();
-  var approaching = ships.filter(function(s) { return s.status === "Approaching"; });
-  var docked = ships.filter(function(s) { return s.status === "Docked"; });
-  var waitingVessels = waiting();
-  var berths = berthStats.list;
-  var occupiedBerths = berths.filter(function(b) { return b.status === "Occupied"; });
-  var vacantBerths = berths.filter(function(b) { return b.status === "Vacant"; });
-  var cranes = craneStats.list;
-  var activeCranes = cranes.filter(function(c) { return c.status === "Active"; });
-  var vehicles = vehStats.list;
-  var availVehicles = vehicles.filter(function(v) { return v.status === "Idle" || v.status === "Loading"; });
-  var conts = D.conts || [];
-  var dispatches = D.dispatches || D.disp || [];
-  var pendingDispatches = dispatches.filter(function(d) { return d.status !== "Departed" && d.status !== "Delivered"; });
-  var alerts = D.alerts || [];
+  var vm = (typeof getTwinViewModel === "function")
+    ? getTwinViewModel({ ships: D.ships, berths: D.berths, cranes: D.cranes, vehicles: D.vehicles, conts: D.conts })
+    : {
+        docked: (D.ships || []).filter(function(s) { return s.status === "Docked"; }).length,
+        waiting: waiting().length,
+        berthsUsed: (D.berths || []).filter(function(b) { return b.status === "Occupied"; }).length,
+        berthsTotal: (D.berths || []).length,
+        cranesActive: (D.cranes || []).filter(function(c) { return c.status === "Active"; }).length,
+        cranesTotal: (D.cranes || []).length,
+        trucksIdle: (D.vehicles || []).filter(function(v) { return v.status === "Idle" || v.status === "Loading" || v.status === "Available"; }).length,
+        containers: (D.conts || []).length
+      };
+  var syncInfo = (typeof getLiveSyncStatus === "function")
+    ? getLiveSyncStatus(window.TWIN_LAST_SYNC_MS || Date.now(), Date.now())
+    : { label: "Live Sync", cls: "badge-tag ok" };
 
   return `<div class="zone-light" style="padding:16px;display:flex;flex-direction:column;height:calc(100vh - 100px)">
     <!-- Tidy Toolbar -->
@@ -1576,11 +1573,11 @@ V.twin = function() {
         <p style="font-size:13px;color:var(--text-secondary);margin:2px 0 0">Live spatial view of berths, cranes, trucks, and containers.</p>
       </div>
       <div class="twin-kpis-inline">
-        <span class="summary-chip"><b>${docked.length}</b> docked · <b>${waitingVessels.length}</b> waiting</span>
-        <span class="summary-chip"><b>${occupiedBerths.length}/${berths.length}</b> berths</span>
-        <span class="summary-chip"><b>${activeCranes.length}/${cranes.length}</b> cranes</span>
-        <span class="summary-chip"><b>${availVehicles.length}</b> trucks idle</span>
-        <span class="summary-chip"><b>${conts.length}</b> containers</span>
+        <span class="summary-chip" id="twin-chip-docked"><b>${vm.docked}</b> docked · <b>${vm.waiting}</b> waiting</span>
+        <span class="summary-chip" id="twin-chip-berths"><b>${vm.berthsUsed}/${vm.berthsTotal}</b> berths</span>
+        <span class="summary-chip" id="twin-chip-cranes"><b>${vm.cranesActive}/${vm.cranesTotal}</b> cranes</span>
+        <span class="summary-chip" id="twin-chip-trucks"><b>${vm.trucksIdle}</b> trucks idle</span>
+        <span class="summary-chip" id="twin-chip-containers"><b>${vm.containers}</b> containers</span>
       </div>
       <div style="display:flex;gap:8px">
         <a href="#allocation" class="btn btn-secondary sm">${iconSvg("bolt", 14)} <span>Allocation Desk</span></a>
@@ -1595,7 +1592,7 @@ V.twin = function() {
           <div id="tw" style="flex:1;width:100%;height:100%;min-height:460px;background:#0F172A"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid var(--border-subtle);font-size:12px;color:var(--text-secondary)">
             <span>Left click: Rotate · Scroll: Zoom · Right click: Pan · Click any object to inspect</span>
-            <span class="badge-tag ok">Live Sync</span>
+            <span id="twin-live-sync-badge" class="${syncInfo.cls}">${syncInfo.label}</span>
           </div>
         </div>
       </div>
