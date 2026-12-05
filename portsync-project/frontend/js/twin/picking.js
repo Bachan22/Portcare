@@ -80,7 +80,10 @@ export class TwinPicker {
       // 2. Check Vessels
       const ship = this.app.fleet.getShipByMesh(hit.object);
       if (ship) {
-        match = { type: 'ship', data: ship, title: `Vessel: ${ship.name}`, sub: `${ship.status} · ${ship.cargo_type || 'General'} · ${ship.container_count || 6} TEU` };
+        const loadedTxt = (!ship.isAmbient && (ship.onboard_count || 0) > 0)
+          ? ` · Loaded ${ship.onboard_count} / ${ship.capacity_teu || 24}`
+          : '';
+        match = { type: 'ship', data: ship, title: `Vessel: ${ship.name}`, sub: `${ship.status} · ${ship.cargo_type || 'General'}${loadedTxt}` };
         break;
       }
 

@@ -137,7 +137,6 @@ export class ShipFleet {
     if (glbShip) {
       glbShip.traverse(child => {
         if (child.isMesh) {
-          child.visible = true;
           child.castShadow = true;
           child.receiveShadow = true;
         }
@@ -215,25 +214,21 @@ export class ShipFleet {
     const deckContainersMesh = new THREE.InstancedMesh(geometry, material, 32);
     deckContainersMesh.name = `deck_containers_${shipData.id}`;
     deckContainersMesh.count = 0;
+    deckContainersMesh.visible = false;
     deckContainersMesh.castShadow = true;
     deckContainersMesh.receiveShadow = true;
     deckContainersMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     shipGroup.add(deckContainersMesh);
 
     const deckY = glbShip ? 11.41 : 4.5;
-    const cargoTagSprite = this.createCargoTagSprite();
-    cargoTagSprite.position.set(0, deckY + 10.5, 0);
-    shipGroup.add(cargoTagSprite);
 
-    const shipObj = {
+    return {
       id: shipData.id,
       name: vesselName,
       group: shipGroup,
       data: shipData,
       wake,
       deckContainersMesh,
-      cargoTagSprite,
-      cargoTagKey: '',
       onboardCount: 0,
       capacity: shipData.capacity_teu || 24,
       draughtOffset: 0.55,
@@ -246,61 +241,6 @@ export class ShipFleet {
       isGLB: !!glbShip,
       isAmbient: !!shipData.isAmbient
     };
-    if (!shipObj.isAmbient) {
-      this.updateCargoTag(shipObj, 0, shipObj.capacity);
-    } else {
-      cargoTagSprite.visible = false;
-    }
-    return shipObj;
-  }
-
-  createCargoTagSprite() {
-    const THREE = this.THREE;
-    const mat = new THREE.SpriteMaterial({ transparent: true, depthTest: true });
-    const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(16, 4.2, 1);
-    return sprite;
-  }
-
-  updateCargoTag(shipObj, onboardCount, capacity) {
-    if (!shipObj || !shipObj.cargoTagSprite || shipObj.isAmbient) return;
-    const cap = capacity || 24;
-    const count = Math.max(0, onboardCount || 0);
-    const key = `${count}/${cap}`;
-    if (shipObj.cargoTagKey === key) return;
-    shipObj.cargoTagKey = key;
-
-    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 68;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const isEmpty = count === 0;
-    ctx.fillStyle = isEmpty ? 'rgba(15, 23, 42, 0.88)' : 'rgba(15, 118, 110, 0.92)';
-    ctx.strokeStyle = isEmpty ? '#f59e0b' : '#2dd4bf';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(6, 6, 244, 56, 14);
-    else ctx.rect(6, 6, 244, 56);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(isEmpty ? 'Empty' : `Loaded ${count} / ${cap}`, 128, 35);
-
-    const THREE = this.THREE;
-    if (shipObj.cargoTagSprite.material.map) {
-      shipObj.cargoTagSprite.material.map.dispose();
-    }
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.needsUpdate = true;
-    shipObj.cargoTagSprite.material.map = tex;
-    shipObj.cargoTagSprite.material.needsUpdate = true;
   }
 
   async updateFleet(shipsData, berthsData, vm) {
@@ -375,7 +315,10 @@ export class ShipFleet {
       const capacity = shipVm ? shipVm.capacity : (s.capacity_teu || 24);
       shipObj.onboardCount = onboardCount;
       shipObj.capacity = capacity;
-      this.updateCargoTag(shipObj, onboardCount, capacity);
+      if (shipObj.deckContainersMesh && onboardCount === 0) {
+        shipObj.deckContainersMesh.count = 0;
+        shipObj.deckContainersMesh.visible = false;
+      }
     }
 
     // 3. Start departure sequence for departed ships
@@ -660,7 +603,12 @@ export class ShipFleet {
           };
         }
         const obj = this.ships.get(id);
-        return obj ? obj.data : null;
+        if (!obj) return null;
+        return {
+          ...obj.data,
+          onboard_count: obj.onboardCount || 0,
+          capacity_teu: obj.capacity || 24
+        };
       }
       curr = curr.parent;
     }

@@ -208,6 +208,11 @@ export class ContainerManager {
         }
         corrected = true;
       }
+      if (expected === 0 && inFlight === 0) {
+        this.freeAllSlotsForShip(sObj.name);
+        sObj.deckContainersMesh.count = 0;
+        sObj.deckContainersMesh.visible = false;
+      }
     }
     if (corrected) {
       this.suppressNextAnimation = true;
@@ -247,6 +252,7 @@ export class ContainerManager {
       for (const sObj of this.app.fleet.ships.values()) {
         if (sObj.deckContainersMesh) {
           sObj.deckContainersMesh.count = 0;
+          sObj.deckContainersMesh.visible = false;
           if (!sObj.deckContainersMesh.userData) sObj.deckContainersMesh.userData = {};
           sObj.deckContainersMesh.userData.containers = [];
         }
@@ -435,6 +441,7 @@ export class ContainerManager {
         const col = this.getContainerColor(c);
         ship.deckContainersMesh.setColorAt(instIdx, col);
         ship.deckContainersMesh.count = instIdx + 1;
+        ship.deckContainersMesh.visible = true;
 
         if (!ship.deckContainersMesh.userData) ship.deckContainersMesh.userData = {};
         if (!ship.deckContainersMesh.userData.containers) ship.deckContainersMesh.userData.containers = [];

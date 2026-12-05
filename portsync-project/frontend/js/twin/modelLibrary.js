@@ -202,21 +202,25 @@ export class ModelLibrary {
     const shipNode = await this.getSeparatedNode('Ship');
     if (shipNode) {
       const clone = this.cloneShared(shipNode);
+      const bakedCargoMeshes = [];
       clone.traverse(child => {
         if (child.isMesh) {
           const matName = child.material ? child.material.name : '';
-          // Hide baked container primitives on ship deck to expose the clean deck surface
+          // Remove baked container primitives on ship deck once at load time to expose a clean bare deck
           if (
             ['mat12', 'mat8', 'mat5', 'mat14', 'mat10', 'mat3'].includes(matName) ||
             (matName === 'mat21' && child.name && child.name.includes('1196106066'))
           ) {
-            child.visible = false;
+            bakedCargoMeshes.push(child);
           } else {
             child.visible = true;
             child.castShadow = true;
             child.receiveShadow = true;
           }
         }
+      });
+      bakedCargoMeshes.forEach(m => {
+        if (m.parent) m.parent.remove(m);
       });
       return this.normalizeAsset(clone, { targetLength: 76.0, rotation: { y: Math.PI / 2 } });
     }
