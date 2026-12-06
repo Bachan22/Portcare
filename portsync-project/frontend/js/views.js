@@ -114,7 +114,8 @@ V.home = function() {
           <div class="landing-eyebrow-hero">Nhava Sheva Terminal · Operations</div>
 
           <h1 class="landing-title">
-            Intelligent Port Operations.
+            Intelligent Port<br>
+            <span class="landing-title-accent">Operations.</span>
           </h1>
 
           <p class="landing-desc">
