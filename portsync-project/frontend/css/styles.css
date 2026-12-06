@@ -3341,7 +3341,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  padding: 56px 0;
+  padding: 96px 0 40px 0;
   text-align: left;
   background-color: transparent;
   background-image: none;
