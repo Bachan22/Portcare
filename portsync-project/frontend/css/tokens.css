@@ -1,42 +1,47 @@
-/* ===== PortSync Calm High-Contrast Light Design System ===== */
+/* ===== PortSync Maritime Enterprise Design System ===== */
 :root {
   /* Core Surfaces & Text */
-  --bg-page: #F4F6F8;
+  --bg-page: #F3F5F6;
   --card-bg: #FFFFFF;
-  --card-hover: #F8FAFC;
-  --surface-subtle: #F8FAFC;
-  --border-subtle: #E2E8F0;
-  --border-strong: #CBD5E1;
+  --card-hover: #F8FAFB;
+  --surface-subtle: #F3F5F6;
+  --border-subtle: #DCE2E6;
+  --border-strong: #CBD3D9;
 
-  --text-primary: #1F2937;
-  --text-secondary: #4B5563;
-  --text-muted: #6B7280;
+  --text-primary: #344054;
+  --text-secondary: #667085;
+  --text-muted: #667085;
 
-  /* Single Brand Accent (Deep Teal-Blue, WCAG AA 5.4:1) */
-  --accent: #0F6FA8;
-  --accent-hover: #0C5B8A;
-  --accent-active: #09496E;
-  --accent-soft: #E0F2FE;
+  /* Maritime Brand Accents */
+  --maritime-deep: #183B50;
+  --accent: #287A83;
+  --accent-hover: #21666E;
+  --accent-active: #183B50;
+  --accent-soft: rgba(40, 122, 131, 0.1);
 
-  /* Semantic Status Colours (Status Only) */
-  --status-ok: #15803D;
-  --status-ok-dark: #166534;
-  --status-ok-bg: #DCFCE7;
-  --status-ok-border: #86EFAC;
+  /* Semantic Status Colours */
+  --status-ok: #27845A;
+  --status-ok-dark: #1E6A48;
+  --status-ok-bg: rgba(39, 132, 90, 0.11);
+  --status-ok-border: rgba(39, 132, 90, 0.35);
 
-  --status-warning: #B45309;
-  --status-warning-dark: #92400E;
-  --status-warning-bg: #FEF3C7;
-  --status-warning-border: #FCD34D;
+  --status-warning: #D69B42;
+  --status-warning-dark: #9B6B1E;
+  --status-warning-bg: rgba(214, 155, 66, 0.13);
+  --status-warning-border: rgba(214, 155, 66, 0.45);
 
-  --status-danger: #B91C1C;
-  --status-danger-dark: #991B1B;
-  --status-danger-bg: #FEE2E2;
-  --status-danger-border: #FCA5A5;
+  --status-danger: #C74747;
+  --status-danger-dark: #9F3535;
+  --status-danger-bg: rgba(199, 71, 71, 0.11);
+  --status-danger-border: rgba(199, 71, 71, 0.38);
 
-  --status-idle: #4B5563;
-  --status-idle-bg: #F3F4F6;
-  --status-idle-border: #D1D5DB;
+  --status-info: #3478A5;
+  --status-info-bg: rgba(52, 120, 165, 0.11);
+  --status-info-border: rgba(52, 120, 165, 0.35);
+
+  --status-idle: #667085;
+  --status-idle-bg: #F3F5F6;
+  --status-idle-border: #DCE2E6;
 
   /* Legacy Token Aliases Mapped to Light System */
   --ink-navy: var(--bg-page);
@@ -52,29 +57,36 @@
 
   --chart-paper: var(--bg-page);
   --surface-white: var(--card-bg);
+  --surface-card: var(--card-bg);
   --surface-raised: var(--surface-subtle);
   --surface-border: var(--border-subtle);
+  --status-wa: var(--status-warning);
+  --status-success: var(--status-ok);
+  --ok: var(--status-ok);
+  --bd: var(--status-danger);
+  --mu: var(--text-muted);
+  --soft: var(--surface-subtle);
   --text-light-pri: var(--text-primary);
   --text-light-sec: var(--text-secondary);
   --text-light-mu: var(--text-muted);
 
   --primary-accent: var(--accent);
   --secondary-accent: var(--accent);
-  --electric-blue: var(--accent);
+  --electric-blue: var(--maritime-deep);
   --signal-orange: var(--accent);
   --signal-orange-hover: var(--accent-hover);
   --signal-orange-active: var(--accent-active);
   --signal-orange-dim: var(--accent-soft);
-  --signal-orange-focus: rgba(15, 111, 168, 0.25);
+  --signal-orange-focus: rgba(40, 122, 131, 0.22);
 
   --live-cyan: var(--accent);
   --live-cyan-hover: var(--accent-hover);
   --live-cyan-dim: var(--accent-soft);
 
-  /* Typography Scale */
-  --font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-body: 'IBM Plex Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* Typography Scale (Inter + IBM Plex Mono) */
+  --font-heading: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 
   --fs-12: 12px;
   --fs-13: 13px;
@@ -93,7 +105,7 @@
   --radius-lg: 12px;
   --radius-full: 9999px;
 
-  --card-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --card-shadow: 0 1px 2px rgba(24, 59, 80, 0.05), 0 1px 1px rgba(24, 59, 80, 0.03);
 
   /* Motion */
   --ease-standard: cubic-bezier(0.16, 1, 0.3, 1);

@@ -57,7 +57,7 @@ function openReasonModal(opts) {
     <div class="modal-card" style="max-width:420px;width:92%">
       <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
         <h3 style="margin:0;font-size:16px">${esc(opts.title || "Report Issue")}</h3>
-        <button type="button" class="cmd-icon-btn" id="arm-close">✕</button>
+        <button type="button" class="cmd-icon-btn" id="arm-close" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
       <p style="font-size:12.5px;color:var(--text-dark-sec);margin:0 0 12px 0">${esc(opts.subtitle || "")}</p>
       <label style="display:block;font-size:12px;margin-bottom:4px">Reason</label>
@@ -120,6 +120,8 @@ ACT.closeModals = function() {
   document.querySelectorAll(".modal-backdrop").forEach(function(m) {
     m.classList.remove("open");
   });
+  var bulkClaimModal = document.getElementById("driver-bulk-claim-modal");
+  if (bulkClaimModal) bulkClaimModal.remove();
 };
 
 function renderPaletteResults(query) {
@@ -312,8 +314,9 @@ ACT.openAutopilotModal = function() {
   updateAutopilotIndicator();
 };
 
-ACT.startAutopilot = async function(btn) {
-  await withButtonLock(btn, async function() {
+ACT.startAutopilot = async function(i, btn) {
+  var button = (btn && btn.nodeType) ? btn : ((i && i.nodeType) ? i : null);
+  await withButtonLock(button, async function() {
     var res = await api.post("/api/demo/start", { speed: AUTOPILOT.speed || 1 }, "Failed to start autopilot");
     if (!res.ok) return;
     AUTOPILOT = res.data;
@@ -322,8 +325,9 @@ ACT.startAutopilot = async function(btn) {
   });
 };
 
-ACT.stopAutopilot = async function(btn) {
-  await withButtonLock(btn, async function() {
+ACT.stopAutopilot = async function(i, btn) {
+  var button = (btn && btn.nodeType) ? btn : ((i && i.nodeType) ? i : null);
+  await withButtonLock(button, async function() {
     var res = await api.post("/api/demo/stop", undefined, "Failed to stop autopilot");
     if (!res.ok) return;
     AUTOPILOT = res.data;
@@ -613,14 +617,16 @@ ACT.quickAlloc = function(shipName) {
   var title = $("#qm-title");
   var desc = $("#qm-desc");
   var details = $("#qm-details");
+  var vacantBerth = (D.berths || []).find(function(b) { return b.status === "Vacant"; });
+  var idleCrane = (D.cranes || []).find(function(c) { return c.status === "Idle"; });
 
   if (title) title.textContent = "Direct Dock Allocation: " + shipName;
-  if (desc) desc.textContent = "Auto-assign top-scored berth, crane, vehicle and driver in a single transaction?";
+  if (desc) desc.textContent = "Auto-assign top-scored vacant berth, crane, vehicle and driver in a single transaction?";
   if (details) {
     details.innerHTML = `
       <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Vessel:</span><b>${esc(shipName)}</b></div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Target Berth:</span><b>Recommended: B1 (100% draft clearance)</b></div>
-      <div style="display:flex;justify-content:space-between"><span>Assigned Crane:</span><b>QC-03 (95% health, 10m)</b></div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Target Berth:</span><b>${vacantBerth ? esc(vacantBerth.id) + " (Vacant)" : "Best available berth"}</b></div>
+      <div style="display:flex;justify-content:space-between"><span>Assigned Crane:</span><b>${idleCrane ? esc(idleCrane.id) + " (" + Math.round(idleCrane.health || 90) + "% health)" : "Auto-selected crane"}</b></div>
     `;
   }
   if (modal) modal.classList.add("open");
@@ -731,8 +737,8 @@ window.scen = async function() {
     var res = await API.post("/api/twin/scenario", { cranesDown: cd, extraShips: xs });
     var out = $("#out");
     if (out) {
-      out.innerHTML = `<div style="display:flex;justify-content:space-between"><span>Turnaround without PortSync</span><b style="color:var(--status-danger,#ff4d4f)">${res.turnaroundWithoutPortSync.toFixed(1)} min</b></div>
-      <div style="display:flex;justify-content:space-between;margin:6px 0"><span>With PortSync re-planning</span><b style="color:var(--status-success,#00e5a3)">${res.turnaroundWithPortSync.toFixed(1)} min</b></div>
+      out.innerHTML = `<div style="display:flex;justify-content:space-between"><span>Turnaround without PortSync</span><b style="color:var(--status-danger)">${res.turnaroundWithoutPortSync.toFixed(1)} min</b></div>
+      <div style="display:flex;justify-content:space-between;margin:6px 0"><span>With PortSync re-planning</span><b style="color:var(--status-ok)">${res.turnaroundWithPortSync.toFixed(1)} min</b></div>
       <p style="color:var(--text-dark-sec);margin:8px 0 0;font-size:12px">${res.advice}</p>`;
     }
   } catch (err) {
@@ -740,8 +746,8 @@ window.scen = async function() {
     var p = ST.turn + 0.3 * cd + 0.2 * xs;
     var out = $("#out");
     if (out) {
-      out.innerHTML = `<div style="display:flex;justify-content:space-between"><span>Turnaround without PortSync</span><b style="color:var(--status-danger,#ff4d4f)">${w.toFixed(1)} min</b></div>
-      <div style="display:flex;justify-content:space-between;margin:6px 0"><span>With PortSync re-planning</span><b style="color:var(--status-success,#00e5a3)">${p.toFixed(1)} min</b></div>
+      out.innerHTML = `<div style="display:flex;justify-content:space-between"><span>Turnaround without PortSync</span><b style="color:var(--status-danger)">${w.toFixed(1)} min</b></div>
+      <div style="display:flex;justify-content:space-between;margin:6px 0"><span>With PortSync re-planning</span><b style="color:var(--status-ok)">${p.toFixed(1)} min</b></div>
       <p style="color:var(--text-dark-sec);margin:8px 0 0;font-size:12px">${cd + xs === 0 ? "Normal operations. No action needed." : cd >= 3 ? "Move idle cranes to the busiest berth and hold low-priority ships at anchorage." : xs >= 3 ? "Open a free berth early and allocate high-priority ships first." : "Reassign idle cranes to cover the gap."}</p>`;
     }
   }
@@ -847,6 +853,324 @@ ACT.nav = function(target) {
 };
 
 // Driver Console Actions
+function getEligibleDriverQueueContainers() {
+  return (D.conts || []).filter(function(c) {
+    return c.direction !== "export" && c.stage === 1 && !c.assigned_driver_name;
+  });
+}
+
+function resolveDriverClaimActorName() {
+  if (window.AUTH_TOKEN && window.AUTH_USER && window.AUTH_USER.role === "truck_driver") {
+    return window.AUTH_USER.full_name;
+  }
+  return window.ACTIVE_DRIVER_NAME || (window.AUTH_USER && window.AUTH_USER.full_name) || "";
+}
+
+function refreshDriverBulkClaimModalState() {
+  var modal = document.getElementById("driver-bulk-claim-modal");
+  if (!modal) return;
+  var rawList = (modal.dataset.initialIds || "").split(",").map(function(s) { return s.trim(); }).filter(Boolean);
+  var eligible = getEligibleDriverQueueContainers();
+  var eligibleById = {};
+  eligible.forEach(function(c) { eligibleById[c.id] = c; });
+
+  var availableIds = [];
+  var unavailableIds = [];
+  rawList.forEach(function(id) {
+    if (eligibleById[id]) availableIds.push(id);
+    else unavailableIds.push(id);
+  });
+
+  var listEl = document.getElementById("dclm-list");
+  if (listEl) {
+    listEl.innerHTML = rawList.map(function(id) {
+      var cont = eligibleById[id] || (D.conts || []).find(function(x) { return x.id === id; });
+      var isAvail = !!eligibleById[id];
+      var reason = !isAvail
+        ? (cont && cont.assigned_driver_name ? "Claimed by " + cont.assigned_driver_name : "No longer available")
+        : ((cont.ship_id || "Vessel") + " · " + (cont.cargo_type || "General"));
+      return `<div class="driver-confirm-item ${isAvail ? "" : "unavailable"}">
+        <div>
+          <b style="font-family:var(--font-mono)">${esc(id)}</b>
+          <span style="margin-left:8px;color:var(--text-secondary)">${esc(reason)}</span>
+        </div>
+        <span class="badge-tag ${isAvail ? "ok" : "bd"}">${isAvail ? "Ready" : "Unavailable"}</span>
+      </div>`;
+    }).join("");
+  }
+
+  var warnEl = document.getElementById("dclm-warn");
+  if (warnEl) {
+    if (unavailableIds.length > 0) {
+      warnEl.style.display = "block";
+      warnEl.textContent = "Real-time notice: " + unavailableIds.join(", ") + " became unavailable before confirmation and will not be claimed.";
+    } else {
+      warnEl.style.display = "none";
+      warnEl.textContent = "";
+    }
+  }
+
+  var confirmBtn = document.getElementById("dclm-confirm");
+  if (confirmBtn) {
+    confirmBtn.disabled = availableIds.length === 0;
+    confirmBtn.textContent = "Confirm & Claim (" + availableIds.length + ")";
+  }
+}
+
+window.syncDriverQueueSelectionUI = function() {
+  var eligible = getEligibleDriverQueueContainers();
+  var eligibleMap = {};
+  eligible.forEach(function(c) { eligibleMap[c.id] = true; });
+
+  if (!Array.isArray(window.DRIVER_SELECTED_IDS)) window.DRIVER_SELECTED_IDS = [];
+  var prev = window.DRIVER_SELECTED_IDS.slice();
+  var next = [];
+  var seen = {};
+  prev.forEach(function(id) {
+    if (eligibleMap[id] && !seen[id]) {
+      seen[id] = true;
+      next.push(id);
+    }
+  });
+  var removed = prev.filter(function(id) { return !eligibleMap[id]; });
+  window.DRIVER_SELECTED_IDS = next;
+
+  var selectedSet = {};
+  next.forEach(function(id) { selectedSet[id] = true; });
+  var selectedCount = next.length;
+  var eligibleCount = eligible.length;
+
+  var allChk = document.getElementById("driver-select-all");
+  if (allChk) {
+    allChk.disabled = eligibleCount === 0;
+    allChk.checked = eligibleCount > 0 && selectedCount === eligibleCount;
+    allChk.indeterminate = selectedCount > 0 && selectedCount < eligibleCount;
+    allChk.setAttribute("data-indeterminate", allChk.indeterminate ? "1" : "0");
+  }
+
+  document.querySelectorAll(".driver-item-chk").forEach(function(chk) {
+    var isChecked = !!selectedSet[chk.value];
+    chk.checked = isChecked;
+    var row = chk.closest("tr");
+    if (row) row.classList.toggle("driver-row-selected", isChecked);
+  });
+
+  var countEl = document.getElementById("driver-selected-count");
+  if (countEl) countEl.textContent = selectedCount + " selected";
+
+  var bulkBtn = document.getElementById("driver-bulk-claim-btn");
+  if (bulkBtn) {
+    bulkBtn.disabled = selectedCount === 0;
+    bulkBtn.title = selectedCount === 0 ? "Select one or more containers first" : "";
+    var span = bulkBtn.querySelector("span");
+    if (span) span.textContent = "Claim & Load Selected (" + selectedCount + ")";
+  }
+
+  var selectAllClaimBtn = document.getElementById("driver-select-all-claim-btn");
+  if (selectAllClaimBtn) {
+    selectAllClaimBtn.disabled = eligibleCount === 0;
+    selectAllClaimBtn.title = eligibleCount === 0 ? "No eligible containers in queue" : "";
+  }
+
+  var clearBtn = document.getElementById("driver-clear-sel-btn");
+  if (clearBtn) {
+    clearBtn.style.display = selectedCount > 0 ? "" : "none";
+  }
+
+  refreshDriverBulkClaimModalState();
+
+  var lostIds = (Array.isArray(window.DRIVER_LOST_SELECTION_IDS) ? window.DRIVER_LOST_SELECTION_IDS : []).concat(removed);
+  if (lostIds.length > 0) {
+    var uniqLost = [];
+    var seenLost = {};
+    lostIds.forEach(function(id) {
+      if (id && !seenLost[id]) {
+        seenLost[id] = true;
+        uniqLost.push(id);
+      }
+    });
+    window.DRIVER_LOST_SELECTION_IDS = [];
+    if (uniqLost.length && typeof toast === "function") {
+      toast("Unavailable: Selected container(s) " + uniqLost.join(", ") + " were claimed or removed.");
+    }
+  }
+  return removed;
+};
+
+async function executeDriverClaimRequest(containerIds, btn) {
+  if (!window.AUTH_TOKEN || !window.AUTH_USER) {
+    window.POST_LOGIN_REDIRECT = "#driver";
+    toast("Sign in with a Driver or Admin account to claim containers.");
+    location.hash = "#login";
+    return { ok: false, unauthenticated: true };
+  }
+
+  var ids = Array.isArray(containerIds) ? containerIds.filter(Boolean) : [containerIds].filter(Boolean);
+  if (!ids.length) {
+    toast("Select at least one container to claim.");
+    return { ok: false };
+  }
+
+  var res = await api.post("/api/containers/claim", {
+    containerIds: ids,
+    driverName: resolveDriverClaimActorName()
+  }, "Failed to claim containers");
+
+  if (!res.ok) {
+    if (res.raw && res.raw.status === 401) {
+      window.POST_LOGIN_REDIRECT = "#driver";
+      location.hash = "#login";
+    } else if (res.raw && res.raw.data && Array.isArray(res.raw.data.failed)) {
+      await refreshAndSync();
+    }
+    return { ok: false, data: res.raw && res.raw.data };
+  }
+
+  var data = res.data || {};
+  var claimedIds = (data.claimed || []).map(function(c) { return c.id; });
+  var claimedSet = {};
+  claimedIds.forEach(function(id) { claimedSet[id] = true; });
+
+  window.DRIVER_SELECTED_IDS = (window.DRIVER_SELECTED_IDS || []).filter(function(id) {
+    return !claimedSet[id];
+  });
+
+  if (data.failed && data.failed.length > 0) {
+    var failedSummary = data.failed.map(function(f) { return f.id + " (" + f.reason + ")"; }).join("; ");
+    toast("Partial claim: " + claimedIds.length + " claimed, " + data.failed.length + " unavailable — " + failedSummary);
+  } else {
+    toast(data.message || ("Claimed " + claimedIds.length + " container(s). Ready at quayside."));
+  }
+
+  await refreshAndSync();
+  if (typeof window.syncDriverQueueSelectionUI === "function") window.syncDriverQueueSelectionUI();
+  return { ok: true, data: data };
+}
+
+function openDriverBulkClaimModal(selectedIds) {
+  if (!window.AUTH_TOKEN || !window.AUTH_USER) {
+    window.POST_LOGIN_REDIRECT = "#driver";
+    toast("Please sign in with a Driver or Admin account to claim containers.");
+    location.hash = "#login";
+    return;
+  }
+
+  var role = window.AUTH_USER.role;
+  if (role !== "truck_driver" && role !== "admin" && role !== "super_admin") {
+    return toast("Access Denied: Your role (" + role + ") is not authorized to claim manifest containers.");
+  }
+
+  var existing = document.getElementById("driver-bulk-claim-modal");
+  if (existing) existing.remove();
+
+  var driverName = resolveDriverClaimActorName();
+  var modal = document.createElement("div");
+  modal.id = "driver-bulk-claim-modal";
+  modal.className = "modal-backdrop open";
+  modal.dataset.initialIds = selectedIds.join(",");
+  modal.innerHTML = `
+    <div class="modal-card" style="max-width:520px;width:92%">
+      <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div>
+          <h3 style="margin:0;font-size:17px">Confirm Claim &amp; Load</h3>
+          <p style="margin:2px 0 0;font-size:12.5px;color:var(--text-secondary)">Assign selected manifest containers to <b>${esc(driverName)}</b></p>
+        </div>
+        <button type="button" class="cmd-icon-btn" id="dclm-close" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <div id="dclm-warn" style="display:none;margin-bottom:10px;padding:9px 11px;border-radius:var(--radius-sm);background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);color:#b45309;font-size:12.5px"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:8px">
+        <span style="color:var(--text-secondary)">Selected Containers</span>
+        <b style="font-family:var(--font-mono)" id="dclm-count-label">${selectedIds.length} total</b>
+      </div>
+      <div class="driver-confirm-list" id="dclm-list"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+        <button type="button" class="btn btn-secondary sm" id="dclm-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary sm" id="dclm-confirm">Confirm &amp; Claim (${selectedIds.length})</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  refreshDriverBulkClaimModalState();
+
+  function closeModal() {
+    var m = document.getElementById("driver-bulk-claim-modal");
+    if (m) m.remove();
+  }
+  document.getElementById("dclm-close").onclick = closeModal;
+  document.getElementById("dclm-cancel").onclick = closeModal;
+  document.getElementById("dclm-confirm").onclick = async function() {
+    var confirmBtn = this;
+    var eligibleMap = {};
+    getEligibleDriverQueueContainers().forEach(function(c) { eligibleMap[c.id] = true; });
+    var rawIds = (modal.dataset.initialIds || "").split(",").map(function(s) { return s.trim(); }).filter(Boolean);
+    var readyIds = rawIds.filter(function(id) { return !!eligibleMap[id]; });
+    if (!readyIds.length) {
+      refreshDriverBulkClaimModalState();
+      return toast("Selected containers are no longer available to claim.");
+    }
+    await withButtonLock(confirmBtn, async function() {
+      await executeDriverClaimRequest(readyIds, null);
+      closeModal();
+    });
+  };
+}
+
+ACT.goDriverLogin = function() {
+  window.POST_LOGIN_REDIRECT = "#driver";
+  window.LOGIN_ERROR = "";
+  location.hash = "#login";
+};
+
+ACT.driverToggleAll = function(v, el) {
+  var checked = !!(el && el.checked);
+  if (checked) {
+    window.DRIVER_SELECTED_IDS = getEligibleDriverQueueContainers().map(function(c) { return c.id; });
+  } else {
+    window.DRIVER_SELECTED_IDS = [];
+  }
+  window.syncDriverQueueSelectionUI();
+  safeRender();
+};
+
+ACT.driverToggleOne = function(v, el) {
+  var id = String((el && el.value) || v || "").trim();
+  if (!id) return;
+  if (!Array.isArray(window.DRIVER_SELECTED_IDS)) window.DRIVER_SELECTED_IDS = [];
+  var isChecked = !!(el && el.checked);
+  if (isChecked) {
+    if (window.DRIVER_SELECTED_IDS.indexOf(id) === -1) window.DRIVER_SELECTED_IDS.push(id);
+  } else {
+    window.DRIVER_SELECTED_IDS = window.DRIVER_SELECTED_IDS.filter(function(x) { return x !== id; });
+  }
+  window.syncDriverQueueSelectionUI();
+  if (window.DRIVER_SELECTED_IDS.length <= 1) safeRender();
+};
+
+ACT.driverClearSelection = function() {
+  window.DRIVER_SELECTED_IDS = [];
+  safeRender();
+};
+
+ACT.driverBulkClaim = function() {
+  window.syncDriverQueueSelectionUI();
+  var selected = (window.DRIVER_SELECTED_IDS || []).slice();
+  if (!selected.length) {
+    return toast("Select at least one container from the Transfer Manifest Queue.");
+  }
+  openDriverBulkClaimModal(selected);
+};
+
+ACT.driverSelectAllAndClaim = function() {
+  var eligibleIds = getEligibleDriverQueueContainers().map(function(c) { return c.id; });
+  if (!eligibleIds.length) {
+    return toast("No eligible containers are available in the queue.");
+  }
+  window.DRIVER_SELECTED_IDS = eligibleIds;
+  window.syncDriverQueueSelectionUI();
+  safeRender();
+  openDriverBulkClaimModal(eligibleIds);
+};
+
 ACT.switchDriver = function(val, el, e) {
   var selectEl = $("#driver-selector");
   window.ACTIVE_DRIVER_NAME = (selectEl ? selectEl.value : val) || val;
@@ -872,11 +1196,9 @@ ACT.driverDeliver = async function(containerId, btn) {
 };
 
 ACT.acceptMission = async function(containerId, btn) {
+  if (!containerId) return toast("Container ID is required");
   await withButtonLock(btn, async function() {
-    var res = await api.post("/api/containers/move", { ids: [containerId], toStage: 2 }, "Failed to claim mission");
-    if (!res.ok) return;
-    toast("Mission accepted! Container " + containerId + " ready for hookup at quayside.");
-    await refreshAndSync();
+    await executeDriverClaimRequest([containerId], null);
   });
 };
 
@@ -984,13 +1306,40 @@ ACT.closeWhyPop = function(i, btn, e) {
 };
 
 // ===== Master Admin & RBAC Navigation Actions =====
-ACT.openRoleModal = function() {
-  location.hash = "#admin";
-};
-
-ACT.closeRoleModal = function() {
-  var m = $("#role-modal");
-  if (m) m.classList.remove("open");
+ACT.launchOperationsCenter = async function(i, btn, e) {
+  if (e && e.preventDefault) e.preventDefault();
+  window.LOGIN_ERROR = "";
+  if (!window.AUTH_TOKEN) {
+    window.POST_LOGIN_REDIRECT = "#admin";
+    location.hash = "#login";
+    return;
+  }
+  try {
+    var sessionRes = await API.get("/api/admin/session");
+    if (sessionRes && sessionRes.authorized && sessionRes.user) {
+      window.AUTH_USER = sessionRes.user;
+      window.CURRENT_ROLE = sessionRes.user.role;
+      localStorage.setItem("portsync_role", sessionRes.user.role);
+      await refresh();
+      location.hash = "#admin";
+      safeRender();
+      return;
+    }
+  } catch (err) {
+    if (err && err.status === 403) {
+      toast("Access Denied: Administrator privileges required");
+      location.hash = "#access-denied";
+      return;
+    }
+  }
+  // 401 or invalid/expired session -> redirect to login
+  window.AUTH_TOKEN = null;
+  window.AUTH_USER = null;
+  window.CURRENT_ROLE = "guest";
+  localStorage.removeItem("portsync_token");
+  localStorage.removeItem("portsync_role");
+  window.POST_LOGIN_REDIRECT = "#admin";
+  location.hash = "#login";
 };
 
 ACT.switchRoleTo = async function(roleId, btn) {
@@ -998,18 +1347,18 @@ ACT.switchRoleTo = async function(roleId, btn) {
     try {
       var res = await API.post("/api/auth/switch-role", { role: roleId });
       if (res && res.token) {
+        var rRole = res.role || (res.user && res.user.role) || roleId;
         window.AUTH_TOKEN = res.token;
-        window.CURRENT_ROLE = res.role;
+        window.CURRENT_ROLE = rRole;
         window.AUTH_USER = res.user;
         localStorage.setItem("portsync_token", res.token);
-        localStorage.setItem("portsync_role", res.role);
-        
+        localStorage.setItem("portsync_role", rRole);
+
         var label = $("#user-role-label");
-        if (label) label.textContent = "👑 " + (res.user.full_name || "Admin") + " (Control)";
-        
-        toast("Switched session to " + (res.user.full_name || res.role) + " [" + res.role + "]");
-        ACT.closeRoleModal();
-        
+        if (label) label.textContent = (res.user.full_name || rRole) + " (" + (res.user.department || rRole) + ")";
+
+        toast("Switched session to " + (res.user.full_name || rRole) + " [" + rRole + "]");
+
         var roleRoutes = {
           admin: "#admin",
           super_admin: "#super-admin",
@@ -1024,7 +1373,7 @@ ACT.switchRoleTo = async function(roleId, btn) {
           maintenance_engineer: "#maintenance",
           ai_analyst: "#ai-analyst"
         };
-        location.hash = roleRoutes[roleId] || "#admin";
+        location.hash = roleRoutes[rRole] || "#admin";
         await refresh();
         safeRender();
       }
@@ -1034,29 +1383,32 @@ ACT.switchRoleTo = async function(roleId, btn) {
   });
 };
 
-ACT.loginSubmit = async function(btn) {
+ACT.loginSubmit = async function(i, btn) {
+  var button = (btn && btn.nodeType) ? btn : ((i && i.nodeType) ? i : null);
   var u = val("login-user");
   var p = val("login-pass");
-  if (!u || !p) return toast("Username and password are required");
-  await withButtonLock(btn, async function() {
+  if (!u || !p) {
+    window.LOGIN_ERROR = "Username and password are required.";
+    safeRender();
+    return toast("Username and password are required");
+  }
+  window.LOGIN_ERROR = "";
+  await withButtonLock(button, async function() {
     try {
       var res = await API.post("/api/auth/login", { username: u, password: p });
-      if (res && res.token) {
+      if (res && res.token && res.user) {
+        var userRole = res.role || res.user.role;
         window.AUTH_TOKEN = res.token;
-        window.CURRENT_ROLE = res.role;
+        window.CURRENT_ROLE = userRole;
         window.AUTH_USER = res.user;
         localStorage.setItem("portsync_token", res.token);
-        localStorage.setItem("portsync_role", res.role);
-        
-        var label = $("#user-role-label");
-        if (label) label.textContent = res.user.full_name + " (" + res.user.department + ")";
-        
-        toast("Welcome " + res.user.full_name + " (" + res.role + ")");
-        ACT.closeRoleModal();
-        
+        localStorage.setItem("portsync_role", userRole);
+
+        toast("Signed in as " + res.user.full_name + " (" + userRole + ")");
+
         var roleRoutes = {
           admin: "#admin",
-          super_admin: "#super-admin",
+          super_admin: "#admin",
           port_manager: "#port-manager",
           ship_ops: "#ship-ops",
           berth_manager: "#berth-manager",
@@ -1068,24 +1420,42 @@ ACT.loginSubmit = async function(btn) {
           maintenance_engineer: "#maintenance",
           ai_analyst: "#ai-analyst"
         };
-        location.hash = roleRoutes[res.role] || "#admin";
+
         await refresh();
+
+        var targetHash = window.POST_LOGIN_REDIRECT || "";
+        window.POST_LOGIN_REDIRECT = null;
+
+        if (userRole === "admin" || userRole === "super_admin") {
+          location.hash = targetHash && targetHash !== "#login" ? targetHash : "#admin";
+        } else if (targetHash === "#admin" || targetHash === "#super-admin") {
+          toast("Non-admin account signed in. Redirecting to your authorized workspace.");
+          location.hash = roleRoutes[userRole] || "#access-denied";
+        } else {
+          location.hash = roleRoutes[userRole] || "#pulse";
+        }
         safeRender();
       }
     } catch(err) {
-      toast(err.message || "Invalid credentials");
+      window.LOGIN_ERROR = err.message || "Invalid username or password";
+      safeRender();
+      toast(window.LOGIN_ERROR);
     }
   });
 };
 
 ACT.logout = function() {
   window.AUTH_TOKEN = null;
-  window.CURRENT_ROLE = "admin";
+  window.CURRENT_ROLE = "guest";
   window.AUTH_USER = null;
+  window.POST_LOGIN_REDIRECT = null;
+  window.LOGIN_ERROR = "";
+  window.DRIVER_SELECTED_IDS = [];
+  D.users = [];
+  D.auditLogs = [];
   localStorage.removeItem("portsync_token");
   localStorage.removeItem("portsync_role");
-  toast("Signed out. Reset to control center");
-  ACT.closeRoleModal();
+  toast("Signed out cleanly");
   location.hash = "#home";
   safeRender();
 };
@@ -1152,6 +1522,8 @@ ACT.createUserSubmit = async function(i, btn) {
   var userRole = val("nu-role");
   var department = val("nu-dept");
   if (!username || !password || !userRole) return toast("Username, password and role are required");
+  if (username.length < 3) return toast("Username must be at least 3 characters");
+  if (password.length < 6) return toast("Password must be at least 6 characters");
   var button = (btn && btn.nodeType) ? btn : ((i && i.nodeType) ? i : null);
   await withButtonLock(button, async function() {
     var res = await api.post("/api/auth/users", {
@@ -1171,12 +1543,15 @@ ACT.createUserSubmit = async function(i, btn) {
 
 ACT.toggleUserStatus = async function(userId, btn) {
   var users = D.users || [];
-  var u = users.find(function(x) { return x.id === userId; });
+  var u = users.find(function(x) { return String(x.id) === String(userId); });
   var newStatus = (u && u.status === "Active") ? "Suspended" : "Active";
+  if (newStatus === "Suspended" && !confirm("Suspend account access for " + ((u && u.username) || userId) + "?")) {
+    return;
+  }
   await withButtonLock(btn, async function() {
     var res = await api.put("/api/auth/users/" + encodeURIComponent(userId), { status: newStatus }, "Status update failed");
     if (!res.ok) return;
-    toast("User " + userId + " marked " + newStatus);
+    toast("User " + ((u && u.username) || userId) + " marked " + newStatus);
     await refreshAndSync();
   });
 };
@@ -1335,7 +1710,7 @@ function renderWarehouseDetailModal(w) {
             ${w.base_load_units ? ` · Base yard load: ${w.base_load_units} units` : ''}
           </div>
         </div>
-        <button type="button" class="cmd-icon-btn" id="whm-close">✕</button>
+        <button type="button" class="cmd-icon-btn" id="whm-close" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
 
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--fjord-line)">
@@ -1459,3 +1834,73 @@ function renderWarehouseDetailModal(w) {
     });
   };
 }
+
+// ===== Landing Page & Responsive Navigation Handlers =====
+ACT.toggleMobileNav = function(i, btn) {
+  var menu = document.getElementById("cmd-actions-menu");
+  var bar = document.getElementById("cmd-bar");
+  if (!menu) return;
+  var isOpen = menu.classList.toggle("mobile-open");
+  if (bar) bar.classList.toggle("mobile-nav-open", isOpen);
+  if (btn && btn.setAttribute) {
+    btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  }
+};
+
+ACT.toggleLandingOpsMenu = function(i, btn, e) {
+  if (e && e.stopPropagation) e.stopPropagation();
+  var dd = document.getElementById("landing-ops-dropdown");
+  if (!dd) return;
+  var open = dd.classList.toggle("open");
+  if (btn && btn.setAttribute) btn.setAttribute("aria-expanded", open ? "true" : "false");
+};
+
+ACT.scrollLandingTop = function(i, btn, e) {
+  var isHome = typeof getActiveRoute === "function" ? getActiveRoute() === "home" : (location.hash === "" || location.hash === "#home");
+  if (isHome && e && e.preventDefault) e.preventDefault();
+  var bar = document.getElementById("cmd-bar");
+  var menu = document.getElementById("cmd-actions-menu");
+  var dd = document.getElementById("landing-ops-dropdown");
+  if (bar) bar.classList.remove("mobile-nav-open");
+  if (menu) menu.classList.remove("mobile-open");
+  if (dd) dd.classList.remove("open");
+  if (!isHome) {
+    location.hash = "#home";
+    return;
+  }
+  var viewEl = document.getElementById("view");
+  if (viewEl && viewEl.scrollTo) viewEl.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+ACT.scrollLandingAbout = function(i, btn, e) {
+  if (e && e.preventDefault) e.preventDefault();
+  var bar = document.getElementById("cmd-bar");
+  var menu = document.getElementById("cmd-actions-menu");
+  var dd = document.getElementById("landing-ops-dropdown");
+  if (bar) bar.classList.remove("mobile-nav-open");
+  if (menu) menu.classList.remove("mobile-open");
+  if (dd) dd.classList.remove("open");
+  var target = document.getElementById("landing-about-section");
+  if (target && target.scrollIntoView) {
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+};
+
+ACT.retryStateRefresh = async function(i, btn) {
+  await withButtonLock(btn, async function() {
+    await refresh();
+    safeRender();
+  });
+};
+
+ACT.pickLandingShip = async function(shipName) {
+  if (!shipName) return;
+  window.LANDING_REC_SHIP = shipName;
+  try {
+    D.landingRec = await API.get('/api/allocation/recommend?ship=' + encodeURIComponent(shipName));
+  } catch (e) {
+    D.landingRec = null;
+  }
+  safeRender();
+};

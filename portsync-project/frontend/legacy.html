@@ -14,7 +14,7 @@
   <nav id="nav" aria-label="Sections"></nav>
   <div style="margin-top:auto;padding-top:20px">
     <button class="btn alt sm" style="width:100%;display:flex;align-items:center;justify-content:center;gap:6px" data-a="openAssistant">
-      <span>💬 Operator Assistant</span>
+      <span>Operator Assistant</span>
     </button>
   </div>
 </aside>
@@ -38,8 +38,8 @@
 <!-- Operator Assistant Drawer -->
 <div class="drawer" id="assistant-drawer" role="dialog" aria-label="Operator Assistant">
   <div class="drawer-head">
-    <h2>💬 Operator Assistant</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+    <h2>Operator Assistant</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
   <p style="font-size:12px;color:var(--mu);margin-top:0">Ask about berths, ships, cranes, fleet, container IDs or alerts from live state.</p>
   <div class="chat" id="ch" style="flex:1"></div>
@@ -52,8 +52,8 @@
 <!-- Alerts Drawer -->
 <div class="drawer" id="alerts-drawer" role="dialog" aria-label="Active Alerts">
   <div class="drawer-head">
-    <h2>🔔 Live Port Alerts</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+    <h2>Live Port Alerts</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
   <div id="alerts-drawer-list" style="flex:1;overflow-y:auto"></div>
 </div>
@@ -61,8 +61,8 @@
 <!-- Register Ship Drawer -->
 <div class="drawer" id="ship-drawer" role="dialog" aria-label="Register Ship">
   <div class="drawer-head">
-    <h2>🚢 Register Arriving Ship</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+    <h2>Register Arriving Ship</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
   <div style="display:flex;flex-direction:column;gap:12px">
     <label class="f"><small>Ship name</small><input id="sn" placeholder="e.g. MV Brahmaputra"></label>
@@ -77,8 +77,8 @@
 <!-- Add Container Drawer -->
 <div class="drawer" id="container-drawer" role="dialog" aria-label="Add Container">
   <div class="drawer-head">
-    <h2>📦 Add Container to Manifest</h2>
-    <button class="close-btn" data-a="closeDrawers" aria-label="Close">✕</button>
+    <h2>Add Container to Manifest</h2>
+    <button class="close-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
   <div style="display:flex;flex-direction:column;gap:12px">
     <label class="f"><small>Select Vessel</small><select id="cs"></select></label>
@@ -93,7 +93,7 @@
 <div class="card" id="quick-modal" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:102;width:min(400px,90vw);display:none;box-shadow:0 8px 32px rgba(0,0,0,.25)">
   <div class="drawer-head" style="margin-bottom:8px">
     <h2 id="qm-title">Direct Allocation</h2>
-    <button class="close-btn" data-a="closeQuickModal">✕</button>
+    <button class="close-btn" data-a="closeQuickModal" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
   </div>
   <p id="qm-desc" style="font-size:13px;color:var(--mu);margin-top:0"></p>
   <div id="qm-details" style="font-size:12px;background:var(--soft);border-radius:8px;padding:10px;margin-bottom:14px"></div>

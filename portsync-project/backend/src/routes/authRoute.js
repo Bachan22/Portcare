@@ -1,7 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 import { authService } from '../services/authService.js';
-import { requireRole } from '../middleware/authMiddleware.js';
+import { requireRole, requireAdminAuth } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -15,17 +15,24 @@ router.post('/auth/login', (req, res, next) => {
     const { username, password } = loginSchema.parse(req.body);
     const ip = req.ip || req.socket.remoteAddress || '127.0.0.1';
     const result = authService.login(username, password, ip);
-    res.json(result);
+    res.json({
+      ...result,
+      role: result.user.role
+    });
   } catch (err) {
     next(err);
   }
 });
 
 router.get('/auth/me', (req, res) => {
-  res.json({ user: req.user });
+  const isAuth = Boolean(req.user && req.user.isAuthenticated);
+  res.json({
+    authenticated: isAuth,
+    user: isAuth ? req.user : null
+  });
 });
 
-router.get('/auth/users', requireRole('admin', 'super_admin'), (req, res, next) => {
+router.get('/auth/users', requireAdminAuth, (req, res, next) => {
   try {
     const users = authService.getAllUsers();
     res.json(users);
@@ -46,7 +53,7 @@ const createUserSchema = z.object({
   avatar_color: z.string().optional()
 });
 
-router.post('/auth/users', requireRole('admin', 'super_admin'), (req, res, next) => {
+router.post('/auth/users', requireAdminAuth, (req, res, next) => {
   try {
     const validated = createUserSchema.parse(req.body);
     const user = authService.createUser(validated, req.user?.username || 'admin');
@@ -56,7 +63,7 @@ router.post('/auth/users', requireRole('admin', 'super_admin'), (req, res, next)
   }
 });
 
-router.put('/auth/users/:id', requireRole('admin', 'super_admin'), (req, res, next) => {
+router.put('/auth/users/:id', requireAdminAuth, (req, res, next) => {
   try {
     const updated = authService.updateUser(req.params.id, req.body, req.user?.username || 'admin');
     res.json({ message: 'User updated successfully', user: updated });
@@ -65,7 +72,7 @@ router.put('/auth/users/:id', requireRole('admin', 'super_admin'), (req, res, ne
   }
 });
 
-router.delete('/auth/users/:id', requireRole('admin', 'super_admin'), (req, res, next) => {
+router.delete('/auth/users/:id', requireAdminAuth, (req, res, next) => {
   try {
     const result = authService.deleteUser(req.params.id, req.user?.username || 'admin');
     res.json(result);
@@ -92,7 +99,7 @@ router.get('/auth/permissions', (req, res, next) => {
   }
 });
 
-router.put('/auth/roles/:id/permissions', requireRole('admin', 'super_admin'), (req, res, next) => {
+router.put('/auth/roles/:id/permissions', requireAdminAuth, (req, res, next) => {
   try {
     const { permissions } = req.body;
     if (!Array.isArray(permissions)) {
@@ -115,8 +122,8 @@ router.get('/auth/audit-logs', requireRole('admin', 'super_admin', 'port_manager
   }
 });
 
-// Demo switch role helper
-router.post('/auth/switch-role', (req, res, next) => {
+// Admin-only impersonation / workspace role switch (strictly requires existing Admin JWT)
+router.post('/auth/switch-role', requireAdminAuth, (req, res, next) => {
   try {
     const roleId = req.body.role;
     const db = authService.getAllUsers();
@@ -125,7 +132,7 @@ router.post('/auth/switch-role', (req, res, next) => {
       return res.status(404).json({ error: `No active user found with role: ${roleId}` });
     }
     const token = authService.generateToken(user);
-    res.json({ token, user });
+    res.json({ token, role: user.role, user });
   } catch (err) {
     next(err);
   }

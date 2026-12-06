@@ -50,7 +50,7 @@ export class TwinScenario {
       letter-spacing: 0.5px; align-items: center; gap: 10px;
     `;
     this.sandboxBanner.innerHTML = `
-      <span>⚠️ SIMULATION MODE (10x Speed) · Not Live Data</span>
+      <span style="display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> SIMULATION MODE (10x Speed) · Not Live Data</span>
       <button id="twin-exit-sandbox-btn" style="background:#fff;border:none;color:#ff6a1f;font-weight:700;padding:2px 8px;border-radius:12px;cursor:pointer;font-size:11px">Exit Simulation</button>
     `;
     this.app.container.appendChild(this.sandboxBanner);
@@ -77,7 +77,7 @@ export class TwinScenario {
             <h2 style="margin:0;font-size:16px;font-weight:700;color:#2bd4e8">Port Operations Scenario Builder</h2>
             <p style="margin:4px 0 0;font-size:12px;color:#8a99a8">Deterministic discrete-event 60-minute terminal simulation (Manual vs PortSync)</p>
           </div>
-          <button id="twin-close-modal-btn" style="background:none;border:none;color:#8a99a8;font-size:20px;cursor:pointer">✕</button>
+          <button id="twin-close-modal-btn" style="background:none;border:none;color:#8a99a8;cursor:pointer;display:inline-flex;align-items:center" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
 
         <div style="padding:18px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:18px">
@@ -132,7 +132,7 @@ export class TwinScenario {
           </div>
 
           <div style="display:flex;justify-content:flex-end;gap:10px">
-            <button class="btn btn-primary" id="twin-run-sim-btn">⚡ Run Simulation</button>
+            <button class="btn btn-primary" id="twin-run-sim-btn">Run Simulation</button>
           </div>
 
           <!-- Simulation Results Section -->
@@ -152,7 +152,7 @@ export class TwinScenario {
             <p id="twin-sim-explanation" style="font-size:12.5px;color:#cbd5e1;line-height:1.5;margin:0;padding:10px;background:#0c253b;border-left:3px solid #2bd4e8;border-radius:4px"></p>
 
             <div style="display:flex;justify-content:flex-end;margin-top:6px">
-              <button class="btn btn-primary" id="twin-play-sandbox-btn" style="background:#ff6a1f;border-color:#ff6a1f">▶ Play Scenario in 3D Sandbox (x10)</button>
+              <button class="btn btn-primary" id="twin-play-sandbox-btn" style="background:#ff6a1f;border-color:#ff6a1f;display:inline-flex;align-items:center;gap:6px"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg><span>Play Scenario in 3D Sandbox (x10)</span></button>
             </div>
           </div>
         </div>
@@ -241,7 +241,7 @@ export class TwinScenario {
     } finally {
       if (runBtn) {
         runBtn.disabled = false;
-        runBtn.textContent = '⚡ Run Simulation';
+        runBtn.textContent = 'Run Simulation';
       }
     }
   }

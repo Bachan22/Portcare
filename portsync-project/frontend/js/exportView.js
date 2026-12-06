@@ -167,7 +167,7 @@
             <div class="stat-bar" style="margin-bottom:12px"><div class="stat-bar-fill ${selPhase === 'ready_to_depart' ? 'ok' : 'wa'}" style="width:${loadPct}%"></div></div>
 
             ${window.EXPORT_STEP_TEXT ? `
-              <div style="padding:8px 12px;margin-bottom:12px;background:var(--accent-soft);border:1px solid #BAE6FD;border-radius:var(--radius-md);font-size:12.5px;color:var(--accent);font-weight:600">
+              <div style="padding:8px 12px;margin-bottom:12px;background:var(--accent-soft);border:1px solid rgba(40,122,131,0.28);border-radius:var(--radius-md);font-size:12.5px;color:var(--accent);font-weight:600">
                 Current transfer: ${esc(window.EXPORT_STEP_TEXT)}
               </div>
             ` : ''}
@@ -256,7 +256,7 @@
       <div class="modal-card" style="max-width:420px;width:92%">
         <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
           <h3 style="margin:0;font-size:16px">Add Export Container</h3>
-          <button type="button" class="cmd-icon-btn" id="exm-close">✕</button>
+          <button type="button" class="cmd-icon-btn" id="exm-close" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px">
           <label style="font-size:12px">Count <input type="number" id="exm-count" min="1" max="20" value="2" class="form-input" style="width:100%;margin-top:4px"></label>

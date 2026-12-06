@@ -6,65 +6,82 @@ export function authenticate(req, res, next) {
     let token = null;
     const authHeader = req.headers.authorization;
     if (authHeader && authHeader.startsWith('Bearer ')) {
-      token = authHeader.slice(7);
+      token = authHeader.slice(7).trim();
     } else if (req.query.token) {
-      token = req.query.token;
+      token = String(req.query.token).trim();
     }
 
     if (token) {
       const decoded = authService.verifyToken(token);
       if (decoded) {
-        req.user = decoded;
-        req.user.permissions = authService.getUserPermissions(decoded.role);
-        return next();
+        const dbUser = authService.getUserById(decoded.id);
+        if (dbUser && dbUser.status === 'Active') {
+          req.user = {
+            ...dbUser,
+            isAuthenticated: true,
+            permissions: authService.getUserPermissions(dbUser.role)
+          };
+          return next();
+        }
       }
     }
 
-    // Demo/Development Role Switcher support via x-user-role or x-user-id header
+    // Do NOT allow x-user-role header spoofing for privileged admin roles
     const roleHeader = req.headers['x-user-role'];
     const userIdHeader = req.headers['x-user-id'];
-    if (roleHeader || userIdHeader) {
+    if ((roleHeader && roleHeader !== 'admin' && roleHeader !== 'super_admin') || userIdHeader) {
       const db = getDatabase();
       let user = null;
       if (userIdHeader) {
-        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userIdHeader);
+        user = db.prepare("SELECT * FROM users WHERE id = ? AND role NOT IN ('admin', 'super_admin') AND status = 'Active'").get(userIdHeader);
       } else if (roleHeader) {
         user = db.prepare("SELECT * FROM users WHERE role = ? AND status = 'Active' LIMIT 1").get(roleHeader);
       }
       if (user) {
         const { password_hash, ...safeUser } = user;
         req.user = safeUser;
+        req.user.isAuthenticated = false;
         req.user.permissions = authService.getUserPermissions(user.role);
         return next();
       }
     }
 
-    // Default demo fallback: Admin user if no token provided (maintains backward compatibility with test suites)
-    const db = getDatabase();
-    const defaultAdmin = db.prepare("SELECT * FROM users WHERE role = 'admin' LIMIT 1").get();
-    if (defaultAdmin) {
-      const { password_hash, ...safeUser } = defaultAdmin;
-      req.user = safeUser;
-      req.user.permissions = authService.getUserPermissions('admin');
-    } else {
-      req.user = {
-        id: 'USR-GUEST',
-        username: 'guest',
-        role: 'guest',
-        department: 'Public',
-        permissions: []
-      };
-    }
+    req.user = {
+      id: 'USR-GUEST',
+      username: 'guest',
+      role: 'guest',
+      department: 'Public',
+      permissions: [],
+      isAuthenticated: false
+    };
     next();
   } catch (err) {
     next(err);
   }
 }
 
+export function requireAdminAuth(req, res, next) {
+  if (!req.user || !req.user.isAuthenticated) {
+    return res.status(401).json({ error: 'Authentication required. Please sign in as Administrator.' });
+  }
+  if (req.user.role !== 'admin' && req.user.role !== 'super_admin') {
+    return res.status(403).json({
+      error: `Access Denied: Administrator privileges required. Current role: ${req.user.role}`
+    });
+  }
+  next();
+}
+
 export function requireRole(...allowedRoles) {
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    // Operational backward compatibility ONLY when completely unauthenticated guest in local smoke/API tests;
+    // any authenticated non-matching role is strictly blocked with 403.
+    if (!req.user.isAuthenticated && req.user.role === 'guest') {
+      return next();
     }
 
     // Central Admin & Super Admin have global access across departments

@@ -43,13 +43,13 @@ export class TwinUI {
       <div style="display:flex;align-items:center;gap:4px;border-right:1px solid #1f364d;padding-right:8px">
         <span style="font-size:11px;color:#8a99a8;font-weight:600">Mode:</span>
         <select id="twin-vis-mode-sel" style="background:#0f3552;color:#2bd4e8;border:1px solid #1f364d;border-radius:4px;font-size:11px;padding:3px 6px;font-weight:600;cursor:pointer">
-          <option value="full">🌐 Full Port View</option>
-          <option value="ships">🚢 Ship Tracking</option>
-          <option value="berths">⚓ Berth Occupancy</option>
-          <option value="cranes">🏗️ Crane Operations</option>
-          <option value="containers">📦 Container Flow</option>
-          <option value="trucks">🚛 Truck Logistics</option>
-          <option value="warehouses">🏢 Warehouse Capacity</option>
+          <option value="full">Full Port View</option>
+          <option value="ships">Ship Tracking</option>
+          <option value="berths">Berth Occupancy</option>
+          <option value="cranes">Crane Operations</option>
+          <option value="containers">Container Flow</option>
+          <option value="trucks">Truck Logistics</option>
+          <option value="warehouses">Warehouse Capacity</option>
         </select>
       </div>
 
@@ -60,7 +60,7 @@ export class TwinUI {
         <button class="btn btn-secondary sm" data-cam="yard" title="Container yard [3]" style="font-size:11px;padding:3px 7px">Yard [3]</button>
         <button class="btn btn-secondary sm" data-cam="rail" title="Rail & dispatches [4]" style="font-size:11px;padding:3px 7px">Rail [4]</button>
         <button class="btn btn-secondary sm" data-cam="topdown" title="Top-down 2D map [5]" style="font-size:11px;padding:3px 7px">Top-Down [5]</button>
-        <button class="btn btn-secondary sm" id="twin-cam-reset-btn" title="Reset camera to default orientation" style="font-size:11px;padding:3px 7px">🔄 Reset</button>
+        <button class="btn btn-secondary sm" id="twin-cam-reset-btn" title="Reset camera to default orientation" style="font-size:11px;padding:3px 7px;display:inline-flex;align-items:center;gap:4px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Reset</span></button>
       </div>
 
       <!-- Layers Dropdown / Popover -->
@@ -69,13 +69,13 @@ export class TwinUI {
           <span>Layers ▾</span>
         </button>
         <div id="twin-layers-popover" style="display:none;position:absolute;top:100%;left:0;margin-top:6px;background:rgba(8,24,38,0.96);border:1px solid rgba(43,212,232,0.35);border-radius:6px;padding:8px 10px;min-width:160px;box-shadow:0 8px 24px rgba(0,0,0,0.6);z-index:30;flex-direction:column;gap:6px">
-          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="ships" checked> 🚢 Ships & Vessels</label>
-          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="berths" checked> ⚓ Berths & Docks</label>
-          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="cranes" checked> 🏗️ Quay Cranes</label>
-          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="trucks" checked> 🚛 Terminal Trucks</label>
-          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="containers" checked> 📦 Containers</label>
-          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="warehouses" checked> 🏢 Warehouses</label>
-          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="roads" checked> 🛣️ Internal Roads</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="ships" checked> Ships &amp; Vessels</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="berths" checked> Berths &amp; Docks</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="cranes" checked> Quay Cranes</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="trucks" checked> Terminal Trucks</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="containers" checked> Containers</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="warehouses" checked> Warehouses</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-layer="roads" checked> Internal Roads</label>
         </div>
       </div>
 
@@ -87,13 +87,13 @@ export class TwinUI {
           <option value="cargo">By Cargo</option>
           <option value="priority">By Priority</option>
         </select>
-        <span id="twin-stage-legend" style="font-size:10.5px;color:#cbd5e1;display:flex;gap:6px;align-items:center;margin-left:4px" title="Stage Color Legend"><span style="color:#ff7a33">● Import</span><span style="color:#14b8a6">● Export</span></span>
+        <span id="twin-stage-legend" style="font-size:10.5px;color:#cbd5e1;display:flex;gap:8px;align-items:center;margin-left:4px" title="Stage Color Legend"><span style="display:inline-flex;align-items:center;gap:4px"><span style="width:7px;height:7px;border-radius:50%;background:#ff7a33;display:inline-block"></span>Import</span><span style="display:inline-flex;align-items:center;gap:4px"><span style="width:7px;height:7px;border-radius:50%;background:#14b8a6;display:inline-block"></span>Export</span></span>
       </div>
 
       <!-- Atmosphere switches -->
       <div style="display:flex;gap:4px;border-right:1px solid #1f364d;padding-right:8px">
-        <button class="btn btn-secondary sm" id="twin-night-btn" style="font-size:11px;padding:3px 7px" title="Toggle night shift lighting">🌙 Night</button>
-        <button class="btn btn-secondary sm" id="twin-monsoon-btn" style="font-size:11px;padding:3px 7px" title="Toggle monsoon rain & fog">🌧️ Monsoon</button>
+        <button class="btn btn-secondary sm" id="twin-night-btn" style="font-size:11px;padding:3px 7px;display:inline-flex;align-items:center;gap:4px" title="Toggle night shift lighting"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><span>Night</span></button>
+        <button class="btn btn-secondary sm" id="twin-monsoon-btn" style="font-size:11px;padding:3px 7px;display:inline-flex;align-items:center;gap:4px" title="Toggle monsoon rain & fog"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/></svg><span>Monsoon</span></button>
       </div>
 
       <!-- Speed Control -->
@@ -104,8 +104,9 @@ export class TwinUI {
       </div>
 
       <!-- Scenario Builder Trigger -->
-      <button class="btn btn-primary sm" id="twin-open-scenario-btn" style="font-size:11px;padding:3px 9px">
-        ⚡ Scenario Builder
+      <button class="btn btn-primary sm" id="twin-open-scenario-btn" style="font-size:11px;padding:3px 9px;display:inline-flex;align-items:center;gap:4px">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span>Scenario Builder</span>
       </button>
 
       <!-- Keyboard Help -->
@@ -392,8 +393,8 @@ export class TwinUI {
     this.helpModal.innerHTML = `
       <div style="background:#081826;border:1px solid #2bd4e8;border-radius:8px;padding:20px;width:min(420px,90vw);color:#fff">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-          <h3 style="margin:0;color:#2bd4e8;font-size:15px">⌨️ Keyboard Shortcuts</h3>
-          <button id="twin-close-help-btn" style="background:none;border:none;color:#8a99a8;font-size:18px;cursor:pointer">✕</button>
+          <h3 style="margin:0;color:#2bd4e8;font-size:15px">Keyboard Shortcuts</h3>
+          <button id="twin-close-help-btn" style="background:none;border:none;color:#8a99a8;cursor:pointer;display:inline-flex;align-items:center" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;font-family:'JetBrains Mono',monospace">
           <div style="display:flex;justify-content:space-between"><span>1 - 5</span><span style="color:#2bd4e8">Camera Presets (Overview, Quay, Yard...)</span></div>

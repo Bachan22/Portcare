@@ -301,6 +301,16 @@ export function migrate(db = getDatabase()) {
   if (!hasCol('containers', 'export_stage')) {
     db.exec('ALTER TABLE containers ADD COLUMN export_stage TEXT NULL');
   }
+  if (!hasCol('containers', 'assigned_driver_id')) {
+    db.exec('ALTER TABLE containers ADD COLUMN assigned_driver_id INTEGER NULL');
+  }
+  if (!hasCol('containers', 'assigned_driver_name')) {
+    db.exec('ALTER TABLE containers ADD COLUMN assigned_driver_name TEXT NULL');
+  }
+  if (!hasCol('containers', 'claimed_at')) {
+    db.exec('ALTER TABLE containers ADD COLUMN claimed_at TEXT NULL');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_containers_assigned_driver ON containers(assigned_driver_name)');
   if (!hasCol('ships', 'export_phase')) {
     db.exec("ALTER TABLE ships ADD COLUMN export_phase TEXT NOT NULL DEFAULT 'none'");
   }

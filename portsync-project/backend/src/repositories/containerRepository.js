@@ -25,8 +25,8 @@ export const containerRepository = {
 
   create(container, db = getDatabase()) {
     const stmt = db.prepare(`
-      INSERT INTO containers (id, bill_of_lading, booking_no, ship_id, stage, priority, location, cargo_type, created_at, warehouse_id, direction, origin, destination_port, booked_vessel_id, export_stage)
-      VALUES (@id, @bill_of_lading, @booking_no, @ship_id, @stage, @priority, @location, @cargo_type, @created_at, @warehouse_id, @direction, @origin, @destination_port, @booked_vessel_id, @export_stage)
+      INSERT INTO containers (id, bill_of_lading, booking_no, ship_id, stage, priority, location, cargo_type, created_at, warehouse_id, direction, origin, destination_port, booked_vessel_id, export_stage, assigned_driver_id, assigned_driver_name, claimed_at)
+      VALUES (@id, @bill_of_lading, @booking_no, @ship_id, @stage, @priority, @location, @cargo_type, @created_at, @warehouse_id, @direction, @origin, @destination_port, @booked_vessel_id, @export_stage, @assigned_driver_id, @assigned_driver_name, @claimed_at)
     `);
     stmt.run({
       warehouse_id: null,
@@ -35,6 +35,9 @@ export const containerRepository = {
       destination_port: null,
       booked_vessel_id: null,
       export_stage: null,
+      assigned_driver_id: null,
+      assigned_driver_name: null,
+      claimed_at: null,
       ...container
     });
     return this.findById(container.id, db);

@@ -199,6 +199,7 @@ V.admin = function () {
         <div class="admin-header-actions">
           <button class="btn btn-secondary sm" data-a="openAddUserModal" ${(window.CURRENT_ROLE && window.CURRENT_ROLE !== 'admin' && window.CURRENT_ROLE !== 'super_admin') ? 'disabled title="Only admins can create accounts"' : ''}><span>+ Add Staff User</span></button>
           <button class="btn btn-primary sm" data-a="openAutopilotModal"><span>Simulation Autopilot</span></button>
+          <button class="btn btn-secondary sm" data-a="logout">${iconSvg("logOut", 14)} <span>Sign Out</span></button>
         </div>
       </div>
 
@@ -293,7 +294,7 @@ V.admin = function () {
 
           ${departedVessels.length ? `
             <details class="admin-completed">
-              <summary>Completed (${departedVessels.length} departed) ▾</summary>
+              <summary>Completed (${departedVessels.length} departed)</summary>
               <div class="admin-table-wrap" style="margin-top:8px">
                 <table class="admin-table">
                   <tbody>
@@ -419,7 +420,10 @@ V.admin = function () {
                       <td>${escH(u.department || "—")}</td>
                       <td><span class="badge-tag ${u.status === 'Active' ? 'ok' : 'bd'}">${escH(u.status || "Active")}</span></td>
                       <td>
-                        <button type="button" class="btn btn-secondary sm" data-a="switchRoleTo" data-i="${escH(u.role)}">Login As</button>
+                        <div style="display:flex;gap:6px;flex-wrap:wrap">
+                          <button type="button" class="btn btn-secondary sm" data-a="switchRoleTo" data-i="${escH(u.role)}" ${u.status === 'Suspended' ? 'disabled title="Account is suspended"' : ''}>Login As</button>
+                          <button type="button" class="btn btn-tertiary sm" data-a="toggleUserStatus" data-i="${escH(u.id)}" ${(window.AUTH_USER && String(window.AUTH_USER.id) === String(u.id)) ? 'disabled title="Cannot suspend active account"' : ''}>${u.status === 'Active' ? 'Suspend' : 'Activate'}</button>
+                        </div>
                       </td>
                     </tr>`;
                   }).join("")}
@@ -467,7 +471,7 @@ V.portManager = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">🏢 Port Manager Console</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("building", 20)} <span>Port Manager Console</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">High-level operational throughput, berth window compliance, congestion relief</p>
       </div>
       <div style="display:flex;gap:10px">
@@ -480,28 +484,28 @@ V.portManager = function () {
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">Port Congestion</div>
-          <div style="font-size:26px;font-weight:800;color:var(--status-ok)">Low (Normal)</div>
+          <div style="font-size:26px;font-weight:600;color:var(--status-ok)">Low (Normal)</div>
           <div style="font-size:11px;color:var(--text-dark-sec)">${waitingVessels.length} vessels in queue</div>
         </div>
       </div>
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">Avg Turnaround</div>
-          <div style="font-size:26px;font-weight:800;color:var(--status-ok)">${k.avgTurnaround || '5.8'}m</div>
+          <div style="font-size:26px;font-weight:600;color:var(--status-ok)">${k.avgTurnaround || '5.8'}m</div>
           <div style="font-size:11px;color:var(--live-cyan)">Strict 5–7 min window target</div>
         </div>
       </div>
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">Berth Utilization</div>
-          <div style="font-size:26px;font-weight:800;color:var(--text-primary)">${Math.round((berths.filter(function (b) { return b.status === 'Occupied'; }).length / berths.length) * 100)}%</div>
+          <div style="font-size:26px;font-weight:600;color:var(--text-primary)">${Math.round((berths.filter(function (b) { return b.status === 'Occupied'; }).length / berths.length) * 100)}%</div>
           <div style="font-size:11px;color:var(--status-ok)">2 of 4 berths active</div>
         </div>
       </div>
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">Composite Health</div>
-          <div style="font-size:26px;font-weight:800;color:var(--status-ok)">${k.portHealthScore || 88} / 100</div>
+          <div style="font-size:26px;font-weight:600;color:var(--status-ok)">${k.portHealthScore || 88} / 100</div>
           <div style="font-size:11px;color:var(--status-ok)">Operational</div>
         </div>
       </div>
@@ -514,21 +518,23 @@ V.portManager = function () {
             <h3><span>Pending Ship Allocation Requests</span></h3>
           </div>
           ${waitingVessels.length ? `
-            <table class="port-table">
-              <thead>
-                <tr><th>Ship</th><th>Manifest</th><th>Priority</th><th>Action</th></tr>
-              </thead>
-              <tbody>
-                ${waitingVessels.map(function (s) {
+            <div style="overflow-x:auto">
+              <table class="port-table">
+                <thead>
+                  <tr><th>Ship</th><th>Manifest</th><th>Priority</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                  ${waitingVessels.map(function (s) {
     return `<tr>
-                    <td><b>${escH(s.name || s.n)}</b></td>
-                    <td>${nbox(s.name || s.n)} containers</td>
-                    <td><span class="badge-tag ok">${escH(s.priority || 'Medium')}</span></td>
-                    <td><a href="#allocation" class="btn btn-primary sm" data-a="pickShip" data-i="${escH(s.name || s.n)}">Authorize Berth</a></td>
-                  </tr>`;
+                      <td><b>${escH(s.name || s.n)}</b></td>
+                      <td>${nbox(s.name || s.n)} containers</td>
+                      <td><span class="badge-tag ok">${escH(s.priority || 'Medium')}</span></td>
+                      <td><a href="#allocation" class="btn btn-primary sm" data-a="pickShip" data-i="${escH(s.name || s.n)}">Authorize Berth</a></td>
+                    </tr>`;
   }).join("")}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            </div>
           ` : '<p style="color:var(--text-dark-sec);padding:14px;text-align:center">All approaching vessels have been successfully allocated to berths.</p>'}
         </div>
       </div>
@@ -557,7 +563,7 @@ V.shipOps = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">🚢 Ship Operations Officer Dashboard</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("ship", 20)} <span>Ship Operations Officer Dashboard</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Vessel manifests, outer anchorage arrivals, radar telemetry, and berthing authorizations</p>
       </div>
       <button class="btn btn-primary sm" data-a="openShipDrawer">
@@ -567,46 +573,48 @@ V.shipOps = function () {
 
     <div class="panel-dark">
       <div class="panel-header">
-        <h3><span>Maritime Vessel Traffic Control (Radar Live)</span></h3>
+        <h3><span>Vessel Traffic Control</span></h3>
       </div>
-      <table class="port-table">
-        <thead>
-          <tr>
-            <th>Vessel Name</th>
-            <th>Type</th>
-            <th>Priority</th>
-            <th>Radar ETA</th>
-            <th>Assigned Berth</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${ships.map(function (s) {
+      <div style="overflow-x:auto">
+        <table class="port-table">
+          <thead>
+            <tr>
+              <th>Vessel Name</th>
+              <th>Type</th>
+              <th>Priority</th>
+              <th>Radar ETA</th>
+              <th>Assigned Berth</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${ships.map(function (s) {
     return `<tr>
-              <td><b>${escH(s.name)}</b></td>
-              <td>${escH(s.cargo_type)}</td>
-              <td><span class="badge-tag ${s.priority === 'High' ? 'bd' : 'ok'}">${escH(s.priority)}</span></td>
-              <td style="font-family:var(--font-mono);color:var(--live-cyan)">${s.eta_min ? s.eta_min + 'm' : 'Arrived'}</td>
-              <td><b style="color:var(--live-cyan)">${escH(s.berth_id || 'Unassigned')}</b></td>
-              <td><span class="badge-tag ${s.status === 'Docked' ? 'ok' : (s.status === 'Departed' ? '' : 'wa')}">${escH(s.status)}</span></td>
-              <td>
-                <div style="display:flex;gap:6px">
-                  ${s.status === 'Approaching' ? `
-                    <button class="btn btn-secondary sm" data-a="arr" data-i="${escH(s.name)}">Signal Arrival</button>
-                  ` : ''}
-                  ${s.status === 'Waiting approval' ? `
-                    <a href="#allocation" class="btn btn-primary sm" data-a="pickShip" data-i="${escH(s.name)}">Request Berth</a>
-                  ` : ''}
-                  ${s.status === 'Docked' ? `
-                    <button class="btn btn-secondary sm" data-a="dep" data-i="${escH(s.name)}">Clear Departure</button>
-                  ` : ''}
-                </div>
-              </td>
-            </tr>`;
+                <td><b>${escH(s.name)}</b></td>
+                <td>${escH(s.cargo_type)}</td>
+                <td><span class="badge-tag ${s.priority === 'High' ? 'bd' : 'ok'}">${escH(s.priority)}</span></td>
+                <td style="font-family:var(--font-mono);color:var(--live-cyan)">${s.eta_min ? s.eta_min + 'm' : 'Arrived'}</td>
+                <td><b style="color:var(--live-cyan)">${escH(s.berth_id || 'Unassigned')}</b></td>
+                <td><span class="badge-tag ${s.status === 'Docked' ? 'ok' : (s.status === 'Departed' ? '' : 'wa')}">${escH(s.status)}</span></td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    ${s.status === 'Approaching' ? `
+                      <button class="btn btn-secondary sm" data-a="arr" data-i="${escH(s.name)}">Signal Arrival</button>
+                    ` : ''}
+                    ${s.status === 'Waiting approval' ? `
+                      <a href="#allocation" class="btn btn-primary sm" data-a="pickShip" data-i="${escH(s.name)}">Request Berth</a>
+                    ` : ''}
+                    ${s.status === 'Docked' ? `
+                      <button class="btn btn-secondary sm" data-a="dep" data-i="${escH(s.name)}">Clear Departure</button>
+                    ` : ''}
+                  </div>
+                </td>
+              </tr>`;
   }).join("")}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>`;
 };
@@ -617,10 +625,10 @@ V.berthManager = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">⚓ Berth Operations & Turnaround Management</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("anchor", 20)} <span>Berth Operations & Turnaround Management</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Strict 5–7 minute quayside countdown timers, water draft compatibility (16m), double-booking prevention</p>
       </div>
-      <a href="#allocation" class="btn btn-primary sm"><span>Smart Allocation Desk</span></a>
+      <a href="#allocation" class="btn btn-primary sm"><span>Allocation Desk</span></a>
     </div>
 
     <div class="grid-12" style="margin-bottom:20px">
@@ -628,7 +636,7 @@ V.berthManager = function () {
     var isOccupied = b.status === 'Occupied';
     var isMaint = b.status === 'Maintenance';
     return `<div class="col-3">
-          <div class="panel-dark" style="border-top:3px solid ${isOccupied ? 'var(--status-wa)' : (isMaint ? 'var(--status-danger)' : 'var(--status-ok)')}">
+          <div class="panel-dark" style="border-top:3px solid ${isOccupied ? 'var(--status-warning)' : (isMaint ? 'var(--status-danger)' : 'var(--status-ok)')}">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
               <h3 style="margin:0;font-size:18px;color:var(--text-primary)">Berth ${escH(b.id)}</h3>
               <span class="badge-tag ${isOccupied ? 'wa' : (isMaint ? 'bd' : 'ok')}">${escH(b.status)}</span>
@@ -665,7 +673,7 @@ V.craneOperator = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">🏗️ Crane Operator Cabin Console</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("construction", 20)} <span>Crane Operator Cabin Console</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Quayside container discharge hoist controls, container cycle counter, equipment health</p>
       </div>
       <div class="live-pill"><span class="live-pulse-dot"></span><span>Cabin Telemetry Connected</span></div>
@@ -679,31 +687,31 @@ V.craneOperator = function () {
             <span class="badge-tag ok">Status: ${escH(myCrane.status)}</span>
           </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-around;background:var(--surface-subtle);padding:20px;border-radius:var(--radius-md);margin-bottom:20px">
+          <div style="display:flex;align-items:center;justify-content:space-around;flex-wrap:wrap;gap:16px;background:var(--surface-subtle);border:1px solid var(--border-subtle);padding:20px;border-radius:var(--radius-md);margin-bottom:20px">
             <div style="text-align:center">
               <div style="font-size:12px;color:var(--text-dark-sec)">Discharged Containers</div>
-              <div style="font-size:48px;font-weight:800;color:var(--live-cyan);font-family:var(--font-mono)">6 <span style="font-size:20px;color:var(--text-dark-sec)">/ 8</span></div>
+              <div style="font-size:42px;font-weight:600;color:var(--live-cyan);font-family:var(--font-mono)">6 <span style="font-size:20px;color:var(--text-dark-sec)">/ 8</span></div>
             </div>
             <div style="text-align:center">
               <div style="font-size:12px;color:var(--text-dark-sec)">Hoist Motor Health</div>
-              <div style="font-size:36px;font-weight:700;color:var(--status-ok)">${myCrane.health}%</div>
+              <div style="font-size:32px;font-weight:600;color:var(--status-ok)">${myCrane.health}%</div>
             </div>
             <div style="text-align:center">
               <div style="font-size:12px;color:var(--text-dark-sec)">Current Vessel</div>
-              <div style="font-size:20px;font-weight:700;color:var(--text-primary)">MV Kaveri (B1)</div>
+              <div style="font-size:20px;font-weight:600;color:var(--text-primary)">MV Kaveri (B1)</div>
             </div>
           </div>
 
           <!-- Large High-Visibility Operational Buttons -->
-          <div style="display:flex;gap:12px">
-            <button class="btn btn-primary lg" style="flex:1;height:52px;font-size:16px" data-a="craneIncrementContainer" data-i="${escH(activeTask ? activeTask.id : '')}" ${!activeTask ? 'disabled title="No active task"' : ''}>
-              <span>✓ Hoist Container Complete (+1)</span>
+          <div style="display:flex;gap:12px;flex-wrap:wrap">
+            <button class="btn btn-primary lg" style="flex:1;min-width:200px;height:48px;font-size:15px" data-a="craneIncrementContainer" data-i="${escH(activeTask ? activeTask.id : '')}" ${!activeTask ? 'disabled title="No active task"' : ''}>
+              ${iconSvg("checkCircle", 17)} <span>Hoist Container Complete (+1)</span>
             </button>
-            <button class="btn btn-secondary lg" style="flex:1;height:52px" data-a="tc" data-i="${escH(myCrane.id)}">
+            <button class="btn btn-secondary lg" style="flex:1;min-width:160px;height:48px" data-a="tc" data-i="${escH(myCrane.id)}">
               <span>Pause / Idle Crane</span>
             </button>
-            <button class="btn btn-tertiary lg" style="background:rgba(239,68,68,0.15);color:#EF4444;border-color:rgba(239,68,68,0.4)" data-a="craneReportBreakdown" data-i="${escH(myCrane.id)}">
-              <span>⚠️ Report Fault</span>
+            <button class="btn btn-danger lg" style="height:48px" data-a="craneReportBreakdown" data-i="${escH(myCrane.id)}">
+              ${iconSvg("alertTriangle", 16)} <span>Report Fault</span>
             </button>
           </div>
         </div>
@@ -712,6 +720,7 @@ V.craneOperator = function () {
           <div class="panel-header">
             <h3><span>Crane Tasks Assigned</span></h3>
           </div>
+          <div style="overflow-x:auto">
           <table class="port-table">
             <thead>
               <tr><th>Task ID</th><th>Crane</th><th>Ship</th><th>Progress</th><th>Status</th></tr>
@@ -756,9 +765,13 @@ V.craneOperator = function () {
 // 6. ===== TRUCK DRIVER DASHBOARD (MOBILE-FIRST) =====
 V.truckDriver = function () {
   var currentUser = window.AUTH_USER || { full_name: 'Ravi Patil', id: 'USR-007' };
+  var targetDriver = currentUser.full_name || 'Ravi Patil';
   var trips = (D.driverTrips || []).filter(function (t) {
-    return !currentUser.full_name || t.driver_name.toLowerCase().includes('ravi') || t.driver_name === currentUser.full_name;
+    return t.driver_name && t.driver_name.toLowerCase() === targetDriver.toLowerCase();
   });
+  var readyQueueCount = (D.conts || []).filter(function (c) {
+    return c.direction !== 'export' && c.stage === 1 && !c.assigned_driver_name;
+  }).length;
   var activeTrip = trips[0] || {
     id: 'TRP-101',
     driver_name: 'Ravi Patil',
@@ -776,16 +789,20 @@ V.truckDriver = function () {
 
   return `<div class="zone-dark" style="max-width:700px;margin:0 auto;padding:12px">
     <!-- Mobile Driver Header -->
-    <div style="background:linear-gradient(180deg, #101F33 0%, #0B1728 100%);border:1px solid var(--fjord-line);border-radius:var(--radius-lg);padding:18px;margin-bottom:14px;box-shadow:0 8px 24px rgba(0,0,0,0.5)">
-      <div style="display:flex;justify-content:space-between;align-items:center">
+    <div style="background:var(--card-bg);border:1px solid var(--border-subtle);border-radius:var(--radius-lg);padding:18px;margin-bottom:14px;box-shadow:var(--card-shadow)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div>
-          <span style="font-size:11px;color:var(--live-cyan);text-transform:uppercase;font-weight:700;letter-spacing:1px">Driver Haulage Console</span>
-          <h2 style="margin:2px 0 0 0;font-size:22px;color:var(--text-primary)">${escH(currentUser.full_name || 'Ravi Patil')}</h2>
-          <div style="font-size:12px;color:var(--text-dark-sec)">Vehicle: <b style="color:var(--live-cyan)">${escH(activeTrip.vehicle_id)}</b> · Fuel 82% · Duty: Fit for Shift</div>
+          <span style="font-size:12px;color:var(--accent);font-weight:600">Driver Haulage Console</span>
+          <h2 style="margin:2px 0 0 0;font-size:22px;font-weight:600;color:var(--text-primary)">${escH(currentUser.full_name || 'Ravi Patil')}</h2>
+          <div style="font-size:12.5px;color:var(--text-secondary)">Vehicle: <b style="color:var(--accent)">${escH(activeTrip.vehicle_id)}</b> · Fuel 82% · Duty: Fit for Shift</div>
         </div>
-        <div style="width:48px;height:48px;border-radius:50%;background:rgba(38,133,255,0.2);border:2px solid var(--electric-blue);display:flex;align-items:center;justify-content:center;font-size:22px">
-          🚚
+        <div style="width:46px;height:46px;border-radius:50%;background:var(--surface-subtle);border:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:center;color:var(--accent);flex-shrink:0">
+          ${iconSvg("truck", 22)}
         </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle)">
+        <a href="#driver" class="btn btn-primary sm">${iconSvg("container", 14)} <span>Transfer Manifest Queue (${readyQueueCount} ready)</span></a>
+        ${window.AUTH_TOKEN ? `<button type="button" class="btn btn-secondary sm" data-a="logout">${iconSvg("logOut", 14)} <span>Sign Out</span></button>` : ''}
       </div>
     </div>
 
@@ -797,31 +814,31 @@ V.truckDriver = function () {
       </div>
 
       <!-- Route Stepper -->
-      <div style="background:var(--surface-subtle);padding:14px;border-radius:var(--radius-md);margin-bottom:16px">
-        <div style="display:flex;justify-content:space-between;margin-bottom:12px">
+      <div style="background:var(--surface-subtle);border:1px solid var(--border-subtle);padding:14px;border-radius:var(--radius-md);margin-bottom:16px">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px">
           <div>
-            <div style="font-size:11px;color:var(--text-dark-sec)">PICKUP LOCATION:</div>
+            <div style="font-size:11.5px;color:var(--text-secondary)">Pickup location</div>
             <b style="font-size:14px;color:var(--text-primary)">${escH(activeTrip.pickup_location)}</b>
           </div>
           <div style="text-align:right">
-            <div style="font-size:11px;color:var(--text-dark-sec)">DELIVERY LOCATION:</div>
-            <b style="font-size:14px;color:var(--live-cyan)">${escH(activeTrip.dropoff_location)}</b>
+            <div style="font-size:11.5px;color:var(--text-secondary)">Delivery location</div>
+            <b style="font-size:14px;color:var(--accent)">${escH(activeTrip.dropoff_location)}</b>
           </div>
         </div>
-        <div style="font-size:12px;color:var(--text-dark-sec);margin-bottom:4px">
+        <div style="font-size:12px;color:var(--text-secondary);margin-bottom:4px">
           Container ID: <b style="color:var(--text-primary);font-family:var(--font-mono)">${escH(activeTrip.container_id)}</b>
         </div>
       </div>
 
       <!-- 7-Stage Workflow Progress Stepper -->
       <div style="margin-bottom:18px">
-        <div style="font-size:11px;color:var(--text-dark-sec);margin-bottom:6px">MISSION STATUS PROGRESSION:</div>
+        <div style="font-size:12px;font-weight:500;color:var(--text-secondary);margin-bottom:6px">Mission status progression</div>
         <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:6px">
           ${stages.map(function (st, idx) {
     var isDone = idx <= currentIdx;
     var isCurrent = idx === currentIdx;
-    return `<div style="flex:1;min-width:60px;text-align:center;padding:6px 2px;border-radius:4px;background:${isCurrent ? 'var(--electric-blue)' : (isDone ? 'rgba(34,197,94,0.15)' : 'var(--surface-subtle)')};border:1px solid ${isCurrent ? 'var(--live-cyan)' : (isDone ? 'rgba(34,197,94,0.4)' : 'transparent')}">
-              <span style="font-size:9.5px;color:${isCurrent ? '#fff' : (isDone ? 'var(--status-ok)' : 'var(--text-dark-sec)')};display:block;white-space:nowrap">${escH(st)}</span>
+    return `<div style="flex:1;min-width:60px;text-align:center;padding:6px 4px;border-radius:4px;background:${isCurrent ? 'var(--accent)' : (isDone ? 'var(--status-ok-bg)' : 'var(--surface-subtle)')};border:1px solid ${isCurrent ? 'var(--accent)' : (isDone ? 'rgba(39,132,90,0.3)' : 'var(--border-subtle)')}">
+              <span style="font-size:10.5px;font-weight:500;color:${isCurrent ? '#fff' : (isDone ? 'var(--status-ok)' : 'var(--text-secondary)')};display:block;white-space:nowrap">${escH(st)}</span>
             </div>`;
   }).join("")}
         </div>
@@ -829,12 +846,12 @@ V.truckDriver = function () {
 
       <!-- Driver Action Buttons -->
       ${activeTrip.status !== 'Delivered' ? `
-        <button class="btn btn-primary lg" style="width:100%;height:52px;font-size:16px;margin-bottom:10px" data-a="advanceDriverTrip" data-i="${escH(activeTrip.id)}" data-next="${escH(nextStage)}">
-          <span>➔ Advance Status to: "${escH(nextStage)}"</span>
+        <button class="btn btn-primary lg" style="width:100%;height:48px;font-size:15px;margin-bottom:10px" data-a="advanceDriverTrip" data-i="${escH(activeTrip.id)}" data-next="${escH(nextStage)}">
+          ${iconSvg("arrowRight", 17)} <span>Advance Status to: "${escH(nextStage)}"</span>
         </button>
       ` : `
-        <div style="text-align:center;padding:12px;background:rgba(34,197,94,0.15);border:1px solid var(--status-ok);border-radius:var(--radius-md);color:var(--status-ok);font-weight:700;margin-bottom:10px">
-          ✓ Delivery Completed & Verified
+        <div style="text-align:center;padding:12px;background:var(--status-ok-bg);border:1px solid var(--status-ok);border-radius:var(--radius-md);color:var(--status-ok);font-weight:600;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:6px">
+          ${iconSvg("checkCircle", 16)} <span>Delivery Completed &amp; Verified</span>
         </div>
       `}
 
@@ -875,7 +892,7 @@ V.fleetManager = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">🚛 Fleet Logistics Manager</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("truck", 20)} <span>Fleet Logistics Manager</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Terminal haulage trucks, diesel refueling, maintenance inspection, driver assignments</p>
       </div>
       <a href="#equipment" class="btn btn-secondary sm">Equipment Fleet</a>
@@ -885,42 +902,44 @@ V.fleetManager = function () {
       <div class="panel-header">
         <h3><span>Terminal Vehicle Fleet Telemetry (TRK-101 to TRK-108)</span></h3>
       </div>
-      <table class="port-table">
-        <thead>
-          <tr>
-            <th>Vehicle ID</th>
-            <th>Diesel Fuel Level</th>
-            <th>Engine Health</th>
-            <th>Distance Today</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${vehicles.map(function (v) {
+      <div style="overflow-x:auto">
+        <table class="port-table">
+          <thead>
+            <tr>
+              <th>Vehicle ID</th>
+              <th>Diesel Fuel Level</th>
+              <th>Engine Health</th>
+              <th>Distance Today</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${vehicles.map(function (v) {
     return `<tr>
-              <td><b>${escH(v.id)}</b></td>
-              <td>
-                <div style="display:flex;align-items:center;gap:8px">
-                  <div style="width:80px;height:6px;background:rgba(255,255,255,0.1);border-radius:3px;overflow:hidden">
-                    <div style="height:100%;width:${v.fuel_pct}%;background:${v.fuel_pct < 30 ? 'var(--status-danger)' : 'var(--status-ok)'}"></div>
+                <td><b>${escH(v.id)}</b></td>
+                <td>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <div style="width:80px;height:6px;background:var(--border-subtle);border-radius:3px;overflow:hidden">
+                      <div style="height:100%;width:${v.fuel_pct}%;background:${v.fuel_pct < 30 ? 'var(--status-danger)' : 'var(--status-ok)'}"></div>
+                    </div>
+                    <b>${Math.round(v.fuel_pct)}%</b>
                   </div>
-                  <b>${Math.round(v.fuel_pct)}%</b>
-                </div>
-              </td>
-              <td><span style="color:${v.health_pct < 70 ? 'var(--status-wa)' : 'var(--status-ok)'}">${v.health_pct}%</span></td>
-              <td style="font-family:var(--font-mono)">${v.distance_km || 1.2} km</td>
-              <td><span class="badge-tag ${v.status === 'Loading' || v.status === 'Moving' ? 'wa' : 'ok'}">${escH(v.status)}</span></td>
-              <td>
-                <div style="display:flex;gap:6px">
-                  <button class="btn btn-secondary sm" data-a="rf" data-i="${escH(v.id)}">Refuel 100%</button>
-                  <button class="btn btn-secondary sm" data-a="tt" data-i="${escH(v.id)}">Toggle Service</button>
-                </div>
-              </td>
-            </tr>`;
+                </td>
+                <td><span style="color:${v.health_pct < 70 ? 'var(--status-warning)' : 'var(--status-ok)'}">${v.health_pct}%</span></td>
+                <td style="font-family:var(--font-mono)">${v.distance_km || 1.2} km</td>
+                <td><span class="badge-tag ${v.status === 'Loading' || v.status === 'Moving' ? 'wa' : 'ok'}">${escH(v.status)}</span></td>
+                <td>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button class="btn btn-secondary sm" data-a="rf" data-i="${escH(v.id)}">Refuel 100%</button>
+                    <button class="btn btn-secondary sm" data-a="tt" data-i="${escH(v.id)}">Toggle Service</button>
+                  </div>
+                </td>
+              </tr>`;
   }).join("")}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>`;
 };
@@ -933,7 +952,7 @@ V.warehouseManager = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">🏬 Warehouse & Container Yard Manager</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("warehouse", 20)} <span>Warehouse &amp; Container Yard Manager</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Yard block allocation, cold storage reefer capacity, customs inspection holds</p>
       </div>
       <a href="#yard" class="btn btn-primary sm"><span>Interactive Yard Stacking</span></a>
@@ -949,8 +968,8 @@ V.warehouseManager = function () {
               <h3 style="margin:0;font-size:16px;color:var(--text-primary)">${escH(w.name)}</h3>
               <span class="badge-tag ${isHigh ? 'bd' : 'ok'}">${escH(w.type || 'General')}</span>
             </div>
-            <div style="font-size:28px;font-weight:800;color:var(--text-primary);margin:8px 0">${pct}% <span style="font-size:12px;color:var(--text-dark-sec)">utilized</span></div>
-            <div style="width:100%;height:8px;background:var(--surface-subtle);border-radius:4px;overflow:hidden;margin-bottom:10px">
+            <div style="font-size:28px;font-weight:600;color:var(--text-primary);margin:8px 0">${pct}% <span style="font-size:12px;color:var(--text-dark-sec)">utilized</span></div>
+            <div style="width:100%;height:8px;background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:4px;overflow:hidden;margin-bottom:10px">
               <div style="height:100%;width:${pct}%;background:${isHigh ? 'var(--status-danger)' : 'var(--electric-blue)'}"></div>
             </div>
             <div style="font-size:11.5px;color:var(--text-dark-sec)">Capacity: ${w.used_units} / ${w.capacity_units} units</div>
@@ -967,7 +986,7 @@ V.dispatchManager = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">🚆 Intermodal Outbound Dispatch Hub</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("route", 20)} <span>Intermodal Outbound Dispatch Hub</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Dedicated rail corridors (Delhi ICD / Ahmedabad) and expressway road links (Pune / Nashik)</p>
       </div>
       <button class="btn btn-primary sm" data-a="openDispatchModal">
@@ -979,6 +998,7 @@ V.dispatchManager = function () {
       <div class="panel-header">
         <h3><span>Active Outbound Dispatch Orders</span></h3>
       </div>
+      <div style="overflow-x:auto">
       <table class="port-table">
         <thead>
           <tr>
@@ -1005,7 +1025,7 @@ V.dispatchManager = function () {
                   <button class="btn btn-secondary sm" data-a="departDisp" data-i="${escH(d.id)}">
                     <span>Authorize Gate Out</span>
                   </button>
-                ` : '<span style="font-size:11px;color:var(--status-ok)">✓ Cleared Out</span>'}
+                ` : `<span style="font-size:11px;color:var(--status-ok);display:inline-flex;align-items:center;gap:4px">${iconSvg("checkCircle", 13)} <span>Cleared Out</span></span>`}
               </td>
             </tr>`;
   }).join("")}
@@ -1021,7 +1041,7 @@ V.maintenance = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">🔧 Equipment Engineering & Maintenance</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("wrench", 20)} <span>Equipment Engineering &amp; Maintenance</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Breakdown work orders, crane hoist sensor servicing, truck diagnostics, return-to-service signoff</p>
       </div>
     </div>
@@ -1030,6 +1050,7 @@ V.maintenance = function () {
       <div class="panel-header">
         <h3><span>Open Equipment Service Orders</span></h3>
       </div>
+      <div style="overflow-x:auto">
       <table class="port-table">
         <thead>
           <tr>
@@ -1066,7 +1087,7 @@ V.aiAnalyst = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">📊 AI Operations Analyst & Simulation Lab</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("chart", 20)} <span>AI Operations Analyst &amp; Simulation Lab</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Predictive multi-factor analytics, explainable heuristics, what-if stress testing sandbox</p>
       </div>
       <a href="#insights" class="btn btn-secondary sm"><span>Analytics Charts</span></a>
@@ -1076,21 +1097,21 @@ V.aiAnalyst = function () {
       <div class="col-4">
         <div class="panel-dark">
           <div class="metric-label">Explainable Allocation Accuracy</div>
-          <div style="font-size:28px;font-weight:800;color:var(--status-ok)">98.4%</div>
-          <div style="font-size:11.5px;color:var(--text-dark-sec)">Zero allocation safety violations</div>
+          <div style="font-size:28px;font-weight:600;color:var(--status-ok)">98.4%</div>
+          <div style="font-size:11.5px;color:var(--text-dark-sec)">Allocation constraint compliance</div>
         </div>
       </div>
       <div class="col-4">
         <div class="panel-dark">
           <div class="metric-label">Quayside Dwell Reduction</div>
-          <div style="font-size:28px;font-weight:800;color:var(--live-cyan)">-46%</div>
+          <div style="font-size:28px;font-weight:600;color:var(--live-cyan)">-46%</div>
           <div style="font-size:11.5px;color:var(--text-dark-sec)">Compared to manual radio dispatch</div>
         </div>
       </div>
       <div class="col-4">
         <div class="panel-dark">
           <div class="metric-label">Simulated Bottleneck Risk</div>
-          <div style="font-size:28px;font-weight:800;color:var(--status-ok)">LOW (0.12)</div>
+          <div style="font-size:28px;font-weight:600;color:var(--status-ok)">LOW (0.12)</div>
           <div style="font-size:11.5px;color:var(--text-dark-sec)">All corridors flowing steadily</div>
         </div>
       </div>
@@ -1129,7 +1150,7 @@ V.superAdmin = function () {
   return `<div class="zone-dark">
     <div class="page-header">
       <div class="page-summary">
-        <h2 style="margin:0;font-size:22px;color:var(--text-primary)">⚙️ Super Administrator / Technical Architecture</h2>
+        <h2 style="margin:0;font-size:22px;color:var(--text-primary);display:flex;align-items:center;gap:8px">${iconSvg("settings", 20)} <span>Super Administrator / Technical Architecture</span></h2>
         <p style="margin:0;font-size:12.5px;color:var(--text-dark-sec)">Node.js 24 V8 runtime, SQLite native engine, real-time SSE event hub, database maintenance</p>
       </div>
       <button class="btn btn-secondary sm" data-a="resetDemoConfirm">
@@ -1141,28 +1162,28 @@ V.superAdmin = function () {
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">Database Engine</div>
-          <div style="font-size:20px;font-weight:700;color:var(--status-ok)">SQLite 3 (WAL)</div>
-          <div style="font-size:11px;color:var(--text-dark-sec)">Zero-delay concurrent writes</div>
+          <div style="font-size:20px;font-weight:600;color:var(--status-ok)">SQLite 3 (WAL)</div>
+          <div style="font-size:11px;color:var(--text-dark-sec)">Concurrent journal mode</div>
         </div>
       </div>
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">Real-Time Hub</div>
-          <div style="font-size:20px;font-weight:700;color:var(--live-cyan)">SSE + Broadcast</div>
+          <div style="font-size:20px;font-weight:600;color:var(--live-cyan)">SSE + Broadcast</div>
           <div style="font-size:11px;color:var(--status-ok)">15s heartbeat active</div>
         </div>
       </div>
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">API Latency</div>
-          <div style="font-size:20px;font-weight:700;color:var(--status-ok)">&lt; 2 ms</div>
+          <div style="font-size:20px;font-weight:600;color:var(--status-ok)">&lt; 2 ms</div>
           <div style="font-size:11px;color:var(--text-dark-sec)">Local port 3001</div>
         </div>
       </div>
       <div class="col-3">
         <div class="panel-dark">
           <div class="metric-label">RBAC Security</div>
-          <div style="font-size:20px;font-weight:700;color:var(--status-ok)">12 Roles Enforced</div>
+          <div style="font-size:20px;font-weight:600;color:var(--status-ok)">12 Roles Enforced</div>
           <div style="font-size:11px;color:var(--status-ok)">Backend authorization active</div>
         </div>
       </div>

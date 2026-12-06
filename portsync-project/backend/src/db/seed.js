@@ -81,8 +81,10 @@ export function seed(db = getDatabase()) {
     `);
 
     const contsData = [
-      ...generateContainers('MV Kaveri', 5, 'General', 'High', 2, 'Quay B1'),
-      ...generateContainers('MV Narmada', 4, 'Reefer', 'Medium', 3, 'Gate 2'),
+      ...generateContainers('MV Kaveri', 2, 'General', 'High', 2, 'Quay B1'),
+      ...generateContainers('MV Kaveri', 3, 'General', 'High', 1, 'Berth B1'),
+      ...generateContainers('MV Narmada', 2, 'Reefer', 'Medium', 3, 'Gate 2'),
+      ...generateContainers('MV Narmada', 2, 'Reefer', 'Medium', 1, 'Berth B2'),
       ...generateContainers('MV Godavari', 8, 'General', 'High', 0, 'On ship'),
       ...generateContainers('MV Tapti', 5, 'General', 'Low', 0, 'On ship'),
       ...generateContainers('MV Sutlej', 6, 'Reefer', 'Medium', 0, 'On ship')
@@ -329,6 +331,7 @@ export function seed(db = getDatabase()) {
       { id: 'drivers:view', category: 'Drivers', name: 'View Drivers', description: 'View driver shift and duty status' },
       { id: 'drivers:manage', category: 'Drivers', name: 'Manage Drivers', description: 'Update driver duty and rest cycle' },
       { id: 'drivers:trip_update', category: 'Drivers', name: 'Update Trips', description: 'Acknowledge, transit and deliver cargo' },
+      { id: 'containers:claim', category: 'Drivers', name: 'Claim Containers', description: 'Claim and load eligible transfer manifest containers' },
       { id: 'yard:view', category: 'Yard', name: 'View Yard', description: 'View yard containers and warehouse utilization' },
       { id: 'yard:move', category: 'Yard', name: 'Move Containers', description: 'Advance containers across lifecycle stages' },
       { id: 'yard:manage', category: 'Yard', name: 'Manage Yard', description: 'Zoning and hazardous/reefer storage allocation' },
@@ -353,7 +356,7 @@ export function seed(db = getDatabase()) {
       ship_ops: ['ships:view', 'ships:create', 'ships:update', 'berths:view', 'berths:allocate'],
       berth_manager: ['berths:view', 'berths:update', 'berths:allocate', 'ships:view', 'cranes:view'],
       crane_operator: ['cranes:view', 'cranes:operate', 'maintenance:create'],
-      truck_driver: ['drivers:trip_update', 'fleet:view'],
+      truck_driver: ['drivers:trip_update', 'containers:claim', 'fleet:view'],
       fleet_manager: ['fleet:view', 'fleet:assign', 'fleet:refuel', 'drivers:view', 'drivers:manage', 'maintenance:create'],
       warehouse_manager: ['yard:view', 'yard:move', 'yard:manage', 'dispatch:view'],
       dispatch_manager: ['dispatch:view', 'dispatch:create', 'dispatch:depart', 'fleet:view', 'drivers:view'],
@@ -370,18 +373,19 @@ export function seed(db = getDatabase()) {
     // 17. Seed Users with Password Hash (Default Password: password123)
     const demoPasswordHash = authService.hashPassword('password123');
     const usersData = [
-      { id: 'USR-001', username: 'admin', email: 'admin@portsync.io', full_name: 'Chief Port Administrator', role: 'admin', department: 'Executive Management', avatar_color: '#2685FF' },
-      { id: 'USR-002', username: 'superadmin', email: 'superadmin@portsync.io', full_name: 'Super Technical Administrator', role: 'super_admin', department: 'IT & Infrastructure', avatar_color: '#8B5CF6' },
-      { id: 'USR-003', username: 'portmanager', email: 'vikram@portsync.io', full_name: 'Vikram Sethi', role: 'port_manager', department: 'Terminal Management', avatar_color: '#06B6D4' },
-      { id: 'USR-004', username: 'shipops', email: 'arun@portsync.io', full_name: 'Capt. Arun Mehta', role: 'ship_ops', department: 'Harbour Control', avatar_color: '#3B82F6' },
-      { id: 'USR-005', username: 'berthmaster', email: 'priya@portsync.io', full_name: 'Priya Sharma', role: 'berth_manager', department: 'Quayside Operations', avatar_color: '#10B981' },
-      { id: 'USR-006', username: 'craneop', email: 'rajesh@portsync.io', full_name: 'Rajesh Kumar', role: 'crane_operator', department: 'Quayside Equipment', avatar_color: '#F59E0B' },
-      { id: 'USR-007', username: 'driver.ravi', email: 'ravi@portsync.io', full_name: 'Ravi Patil', role: 'truck_driver', department: 'Internal Haulage', avatar_color: '#EC4899' },
-      { id: 'USR-008', username: 'fleetmgr', email: 'suresh@portsync.io', full_name: 'Suresh Verma', role: 'fleet_manager', department: 'Logistics & Fleet', avatar_color: '#6366F1' },
-      { id: 'USR-009', username: 'warehousesup', email: 'kavita@portsync.io', full_name: 'Kavita Deshmukh', role: 'warehouse_manager', department: 'Storage & Warehousing', avatar_color: '#14B8A6' },
-      { id: 'USR-010', username: 'dispatchmgr', email: 'rohit@portsync.io', full_name: 'Rohit Malhotra', role: 'dispatch_manager', department: 'Intermodal Dispatch', avatar_color: '#F97316' },
-      { id: 'USR-011', username: 'mainteng', email: 'anand@portsync.io', full_name: 'Anand Kulkarni', role: 'maintenance_engineer', department: 'Engineering & Maintenance', avatar_color: '#EF4444' },
-      { id: 'USR-012', username: 'aianalyst', email: 'sneha@portsync.io', full_name: 'Dr. Sneha Roy', role: 'ai_analyst', department: 'Analytics & Strategy', avatar_color: '#A855F7' }
+      { id: 'USR-001', username: 'admin', email: 'admin@portsync.io', full_name: 'Chief Port Administrator', role: 'admin', department: 'Executive Management', avatar_color: '#183B50' },
+      { id: 'USR-002', username: 'superadmin', email: 'superadmin@portsync.io', full_name: 'Super Technical Administrator', role: 'super_admin', department: 'IT & Infrastructure', avatar_color: '#263238' },
+      { id: 'USR-003', username: 'portmanager', email: 'vikram@portsync.io', full_name: 'Vikram Sethi', role: 'port_manager', department: 'Terminal Management', avatar_color: '#287A83' },
+      { id: 'USR-004', username: 'shipops', email: 'arun@portsync.io', full_name: 'Capt. Arun Mehta', role: 'ship_ops', department: 'Harbour Control', avatar_color: '#183B50' },
+      { id: 'USR-005', username: 'berthmaster', email: 'priya@portsync.io', full_name: 'Priya Sharma', role: 'berth_manager', department: 'Quayside Operations', avatar_color: '#287A83' },
+      { id: 'USR-006', username: 'craneop', email: 'rajesh@portsync.io', full_name: 'Rajesh Kumar', role: 'crane_operator', department: 'Quayside Equipment', avatar_color: '#D69B42' },
+      { id: 'USR-007', username: 'driver.ravi', email: 'ravi@portsync.io', full_name: 'Ravi Patil', role: 'truck_driver', department: 'Internal Haulage', avatar_color: '#263238' },
+      { id: 'USR-008', username: 'fleetmgr', email: 'suresh@portsync.io', full_name: 'Suresh Verma', role: 'fleet_manager', department: 'Logistics & Fleet', avatar_color: '#183B50' },
+      { id: 'USR-009', username: 'warehousesup', email: 'kavita@portsync.io', full_name: 'Kavita Deshmukh', role: 'warehouse_manager', department: 'Storage & Warehousing', avatar_color: '#287A83' },
+      { id: 'USR-010', username: 'dispatchmgr', email: 'rohit@portsync.io', full_name: 'Rohit Malhotra', role: 'dispatch_manager', department: 'Intermodal Dispatch', avatar_color: '#D69B42' },
+      { id: 'USR-011', username: 'mainteng', email: 'anand@portsync.io', full_name: 'Anand Kulkarni', role: 'maintenance_engineer', department: 'Engineering & Maintenance', avatar_color: '#667085' },
+      { id: 'USR-012', username: 'aianalyst', email: 'sneha@portsync.io', full_name: 'Dr. Sneha Roy', role: 'ai_analyst', department: 'Analytics & Strategy', avatar_color: '#287A83' },
+      { id: 'USR-013', username: 'driver.sunil', email: 'sunil@portsync.io', full_name: 'Sunil Yadav', role: 'truck_driver', department: 'Internal Haulage', avatar_color: '#183B50' }
     ];
 
     const insertUser = db.prepare(`

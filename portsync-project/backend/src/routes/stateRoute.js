@@ -33,14 +33,7 @@ router.get('/state', (req, res, next) => {
     const driverTrips = db.prepare('SELECT * FROM driver_trips ORDER BY assigned_at DESC').all();
     const craneTasks = db.prepare('SELECT * FROM crane_tasks ORDER BY id DESC').all();
     const availableRoles = db.prepare('SELECT id, name, department, description FROM roles ORDER BY id ASC').all();
-    const currentUser = req.user || {
-      id: 'USR-001',
-      username: 'admin',
-      role: 'admin',
-      department: 'Executive Management',
-      full_name: 'Chief Port Administrator',
-      terminal: 'Nhava Sheva Terminal · JNPT'
-    };
+    const currentUser = (req.user && req.user.isAuthenticated) ? req.user : null;
 
     // Map to preserve both structured and frontend-expected shorthand keys
     const ships = rawShips.map(s => {
@@ -93,7 +86,10 @@ router.get('/state', (req, res, next) => {
       origin: c.origin || null,
       destination_port: c.destination_port || null,
       booked_vessel_id: c.booked_vessel_id || null,
-      export_stage: c.export_stage || null
+      export_stage: c.export_stage || null,
+      assigned_driver_id: c.assigned_driver_id || null,
+      assigned_driver_name: c.assigned_driver_name || null,
+      claimed_at: c.claimed_at || null
     }));
 
     const berths = rawBerths.map(b => {

@@ -16,8 +16,8 @@ var STAGES = [
   { id: "insights", label: "Insights", alias: ["analytics"] }
 ];
 
-window.AUTH_TOKEN = localStorage.getItem('portsync_token') || null;
-window.CURRENT_ROLE = localStorage.getItem('portsync_role') || 'admin';
+window.AUTH_TOKEN = (typeof localStorage !== 'undefined' && localStorage.getItem('portsync_token')) || null;
+window.CURRENT_ROLE = (typeof localStorage !== 'undefined' && localStorage.getItem('portsync_role')) || 'guest';
 window.AUTH_USER = null;
 
 var D = {
@@ -46,7 +46,9 @@ var D = {
   impact: null,
   forecast: null,
   telemetry: null,
-  _loaded: false
+  landingRec: null,
+  _loaded: false,
+  _error: null
 };
 
 var ST = {
@@ -76,13 +78,34 @@ var chat = [["b", "Hi, I am the PortSync operator assistant. Ask about berths, c
 async function refresh() {
   try {
     var state = await API.get('/api/state');
-    D = Object.assign({}, D, state, { _loaded: true });
+    D = Object.assign({}, D, state, { _loaded: true, _error: null });
 
     if (state.currentUser) {
       window.AUTH_USER = state.currentUser;
-      if (!window.CURRENT_ROLE) {
-        window.CURRENT_ROLE = state.currentUser.role;
+      window.CURRENT_ROLE = state.currentUser.role;
+    } else {
+      window.AUTH_USER = null;
+      if (window.AUTH_TOKEN) {
+        window.AUTH_TOKEN = null;
+        window.CURRENT_ROLE = 'guest';
+        localStorage.removeItem('portsync_token');
+        localStorage.removeItem('portsync_role');
       }
+    }
+
+    // Fetch protected Admin data only when authenticated as Admin
+    if (window.AUTH_TOKEN && window.AUTH_USER && (window.AUTH_USER.role === 'admin' || window.AUTH_USER.role === 'super_admin')) {
+      try {
+        var [usrList, logList] = await Promise.all([
+          API.get('/api/auth/users').catch(function() { return null; }),
+          API.get('/api/auth/audit-logs?limit=100').catch(function() { return null; })
+        ]);
+        if (Array.isArray(usrList)) D.users = usrList;
+        if (Array.isArray(logList)) D.auditLogs = logList;
+      } catch (e) {}
+    } else {
+      D.users = [];
+      D.auditLogs = [];
     }
 
     if (state.kpis) {
@@ -119,8 +142,33 @@ async function refresh() {
     } else {
       REC = null;
     }
+
+    // Refresh live recommendation for Landing Page AI Allocation preview
+    var activeRouteNow = (location.hash || '#home').slice(1).toLowerCase();
+    if (activeRouteNow === '' || activeRouteNow === 'home' || activeRouteNow === 'landing' || activeRouteNow === 'overview') {
+      var landingQueue = waiting();
+      var targetLandingShip = null;
+      if (window.LANDING_REC_SHIP && (D.ships || []).some(function(s) { return (s.name || s.n) === window.LANDING_REC_SHIP; })) {
+        targetLandingShip = window.LANDING_REC_SHIP;
+      } else if (landingQueue.length) {
+        targetLandingShip = landingQueue[0].name || landingQueue[0].n;
+      } else if ((D.ships || []).length) {
+        targetLandingShip = D.ships[0].name || D.ships[0].n;
+      }
+      if (targetLandingShip) {
+        window.LANDING_REC_SHIP = targetLandingShip;
+        try {
+          D.landingRec = await API.get('/api/allocation/recommend?ship=' + encodeURIComponent(targetLandingShip));
+        } catch (e) {
+          D.landingRec = null;
+        }
+      } else {
+        D.landingRec = null;
+      }
+    }
   } catch (err) {
     console.error('Refresh error:', err);
+    D._error = err.message || 'Error loading live port state';
     toast(err.message || 'Error loading live state');
   }
 }
@@ -210,13 +258,14 @@ function chatDraw() {
   if (!ch) return;
   ch.innerHTML = chat.map(function(m) {
     var isUser = m[0] === "u";
-    return `<div style="display:flex;justify-content:${isUser ? 'flex-end' : 'flex-start'}">
-      <div style="background:${isUser ? 'var(--fjord-blue-raised)' : 'var(--fjord-blue)'};border:1px solid ${isUser ? 'var(--live-cyan)' : 'var(--fjord-line)'};color:#fff;border-radius:var(--radius-md);padding:8px 12px;font-size:13px;max-width:85%;line-height:1.4">
-        ${esc(m[1])}
-      </div>
-    </div>`;
+    var bg = isUser ? "var(--maritime-deep)" : "var(--card-bg)";
+    var bd = isUser ? "var(--maritime-deep)" : "var(--border-subtle)";
+    var fg = isUser ? "#FFFFFF" : "var(--text-primary)";
+    var labelFg = isUser ? "rgba(255,255,255,0.75)" : "var(--accent)";
+    var label = isUser ? "Operator" : "PortSync Assistant";
+    return `<div style="display:flex;flex-shrink:0;justify-content:${isUser ? 'flex-end' : 'flex-start'}"><div style="background:${bg};border:1px solid ${bd};color:${fg};border-radius:var(--radius-md);padding:7px 11px;font-size:13px;max-width:82%;box-shadow:var(--card-shadow)"><div style="font-size:10.5px;font-weight:600;line-height:1.2;margin-bottom:2px;color:${labelFg}">${label}</div><div style="line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere">${esc(String(m[1] || "").trim())}</div></div></div>`;
   }).join("");
-  ch.scrollTop = 1e5;
+  ch.scrollTop = ch.scrollHeight || 1e5;
 }
 
 var lastToastAction = null;

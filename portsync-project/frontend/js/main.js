@@ -20,6 +20,10 @@ var ROUTE_ALIASES = {
   containers: "yard",
   warehouse: "dispatch",
   analytics: "insights",
+  login: "login",
+  signin: "login",
+  "access-denied": "accessDenied",
+  accessdenied: "accessDenied",
   // Multi-Role RBAC Dashboards
   admin: "admin",
   super_admin: "superAdmin",
@@ -56,6 +60,26 @@ var ROUTE_ALIASES = {
   "ai-analyst": "aiAnalyst",
   aianalyst: "aiAnalyst"
 };
+
+function enforceRouteAccess(r) {
+  if (r === "admin" || r === "superAdmin") {
+    if (!window.AUTH_TOKEN || !window.AUTH_USER) {
+      window.POST_LOGIN_REDIRECT = "#admin";
+      if ((location.hash || "").toLowerCase() !== "#login") {
+        location.hash = "#login";
+      }
+      return "login";
+    }
+    var userRole = window.AUTH_USER.role;
+    if (userRole !== "admin" && userRole !== "super_admin") {
+      if ((location.hash || "").toLowerCase() !== "#access-denied") {
+        location.hash = "#access-denied";
+      }
+      return "accessDenied";
+    }
+  }
+  return r;
+}
 
 function getActiveRoute() {
   var raw = (location.hash || "#home").slice(1).toLowerCase();
@@ -246,6 +270,11 @@ function patchNode(target, source) {
       }
     }
 
+    if (target.id === "landing-twin-canvas" && target.querySelector("canvas")) {
+      // Preserve mounted interactive 3D WebGL canvas across live DOM morphs
+      return;
+    }
+
     reconcileChildren(target, source);
   }
 }
@@ -421,6 +450,19 @@ function setupSSE() {
       sseTimeout = setTimeout(async function() {
         await refresh();
         applyLiveUpdate();
+        if (evData && evData.type === "CONTAINERS_CLAIMED" && Array.isArray(evData.ids) && evData.ids.length > 0) {
+          var myUsername = window.AUTH_USER && window.AUTH_USER.username;
+          var myDriver = (window.AUTH_USER && window.AUTH_USER.role === "truck_driver")
+            ? window.AUTH_USER.full_name
+            : window.ACTIVE_DRIVER_NAME;
+          var claimedByOther = (evData.claimedByUsername && myUsername)
+            ? evData.claimedByUsername !== myUsername
+            : (!myDriver || String(evData.claimedBy || "").toLowerCase() !== String(myDriver).toLowerCase());
+          var curRoute = getActiveRoute();
+          if (claimedByOther && (curRoute === "driver" || curRoute === "truckDriver")) {
+            toast("Notice: " + (evData.claimedBy || "Another driver") + " claimed " + evData.ids.join(", ") + " (removed from queue).");
+          }
+        }
       }, 50);
     };
 
@@ -508,7 +550,7 @@ async function applyLiveUpdate() {
     return;
   }
 
-  var r = getActiveRoute();
+  var r = enforceRouteAccess(getActiveRoute());
   renderStageRail(r);
 
   // Live refresh open alerts drawer
@@ -551,6 +593,19 @@ async function applyLiveUpdate() {
     return;
   }
 
+  if (r === "home" && window.PORT_TWIN && document.getElementById("landing-twin-canvas")) {
+    fetch('/api/twin')
+      .then(function(res) { return res.ok ? res.json() : null; })
+      .then(function(snap) {
+        if (!snap || getActiveRoute() !== "home" || !window.PORT_TWIN) return;
+        window.TWIN_LAST_SYNC_MS = Date.now();
+        if (window.PORT_TWIN.reconcileSnapshot) {
+          window.PORT_TWIN.reconcileSnapshot(snap);
+        }
+      })
+      .catch(function() {});
+  }
+
   try {
     var viewEl = $("#view");
     if (viewEl && V[r]) {
@@ -560,9 +615,110 @@ async function applyLiveUpdate() {
     }
     if (r === "yard") {
       board(val("q"));
+    } else if (r === "driver") {
+      if (typeof window.syncDriverQueueSelectionUI === "function") {
+        window.syncDriverQueueSelectionUI();
+      }
+    } else if (r === "home") {
+      document.querySelectorAll(".reveal-on-scroll").forEach(function(el) {
+        el.classList.add("is-visible");
+      });
     }
   } catch (err) {
     console.error("Live morph error on " + r + ":", err);
+  }
+}
+
+var landingScrollObserver = null;
+var landingTwinObserver = null;
+var landingCountedUp = false;
+
+function runMetricCountUp(container) {
+  if (!container || landingCountedUp) return;
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    landingCountedUp = true;
+    return;
+  }
+  landingCountedUp = true;
+  container.querySelectorAll("[data-count-target]").forEach(function(el) {
+    var raw = el.getAttribute("data-count-target");
+    var suffix = el.getAttribute("data-count-suffix") || "";
+    var target = parseFloat(raw);
+    if (!isFinite(target) || target <= 0) return;
+    var isInt = raw.indexOf(".") === -1;
+    var start = performance.now();
+    var dur = 650;
+    function step(now) {
+      var p = Math.min(1, (now - start) / dur);
+      var eased = 1 - Math.pow(1 - p, 3);
+      var cur = target * eased;
+      el.textContent = (isInt ? Math.round(cur) : cur.toFixed(1)) + suffix;
+      if (p < 1) requestAnimationFrame(step);
+      else el.textContent = raw + suffix;
+    }
+    requestAnimationFrame(step);
+  });
+}
+
+function setupLandingEnhancements(myTwinToken) {
+  if (landingScrollObserver) { landingScrollObserver.disconnect(); landingScrollObserver = null; }
+  if (landingTwinObserver) { landingTwinObserver.disconnect(); landingTwinObserver = null; }
+
+  var viewEl = $("#view");
+  if (!viewEl) return;
+
+  var reveals = viewEl.querySelectorAll(".reveal-on-scroll");
+  var metricsGrid = viewEl.querySelector(".landing-metrics-grid");
+  var twinBox = document.getElementById("landing-twin-canvas");
+
+  if (typeof IntersectionObserver === "undefined") {
+    reveals.forEach(function(el) { el.classList.add("is-visible"); });
+    if (metricsGrid) runMetricCountUp(metricsGrid);
+  } else {
+    landingScrollObserver = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          if (entry.target.id === "landing-telemetry-section" && metricsGrid) {
+            runMetricCountUp(metricsGrid);
+          }
+          landingScrollObserver.unobserve(entry.target);
+        }
+      });
+    }, { root: viewEl, threshold: 0.08, rootMargin: "0px 0px -30px 0px" });
+
+    reveals.forEach(function(el) { landingScrollObserver.observe(el); });
+  }
+
+  if (twinBox) {
+    var mountLandingTwin = function() {
+      if (myTwinToken !== twinMountToken || getActiveRoute() !== "home") return;
+      if (twinBox.querySelector("canvas")) return;
+      ensureThreeLoaded().then(async function() {
+        if (myTwinToken !== twinMountToken || getActiveRoute() !== "home") return;
+        try {
+          const { startDigitalTwin } = await import('./twin/index.js');
+          if (myTwinToken !== twinMountToken || getActiveRoute() !== "home") return;
+          startDigitalTwin(twinBox);
+        } catch (err) {
+          console.warn("Landing 3D Twin preview unavailable:", err);
+        }
+      }).catch(function() {});
+    };
+
+    if (typeof IntersectionObserver === "undefined") {
+      mountLandingTwin();
+    } else {
+      landingTwinObserver = new IntersectionObserver(function(entries) {
+        entries.forEach(function(entry) {
+          if (entry.isIntersecting) {
+            mountLandingTwin();
+            landingTwinObserver.unobserve(entry.target);
+          }
+        });
+      }, { root: viewEl, rootMargin: "220px 0px" });
+      landingTwinObserver.observe(twinBox);
+    }
   }
 }
 
@@ -579,7 +735,9 @@ function validateActionBindings(root) {
 
 // Main Render Function with Safe Boundary
 function render() {
-  var r = getActiveRoute();
+  var r = enforceRouteAccess(getActiveRoute());
+  var shell = document.querySelector(".app-shell");
+  if (shell) shell.classList.toggle("route-home", r === "home");
   renderStageRail(r);
 
   // Live refresh open alerts drawer
@@ -636,7 +794,14 @@ function render() {
     return;
   }
 
-  if (r === "yard") {
+  if (r === "home") {
+    landingCountedUp = false;
+    setupLandingEnhancements(myTwinToken);
+  } else if (r === "driver") {
+    if (typeof window.syncDriverQueueSelectionUI === "function") {
+      window.syncDriverQueueSelectionUI();
+    }
+  } else if (r === "yard") {
     board(val("q"));
   } else if (r === "twin") {
     var isLegacy = window.location.search.indexOf('twin=legacy') !== -1;
@@ -674,7 +839,19 @@ function render() {
 }
 
 window.onhashchange = function() {
+  var mobileMenu = document.getElementById("cmd-actions-menu");
+  if (mobileMenu) mobileMenu.classList.remove("mobile-open");
+  var cmdBar = document.getElementById("cmd-bar");
+  if (cmdBar) cmdBar.classList.remove("mobile-nav-open");
+  var opsDd = document.getElementById("landing-ops-dropdown");
+  if (opsDd) opsDd.classList.remove("open");
+  var toggleBtn = document.getElementById("mobile-nav-toggle");
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+  var shell = document.querySelector(".app-shell");
+  if (shell) shell.classList.toggle("route-home", getActiveRoute() === "home");
   render();
+  var viewEl = $("#view");
+  if (viewEl) viewEl.scrollTop = 0;
   window.scrollTo(0, 0);
 };
 
@@ -738,6 +915,8 @@ document.addEventListener("keydown", function(e) {
     ACT.closeModals();
     ACT.closeDrawers();
     ACT.closeTour();
+    var ddEsc = document.getElementById("landing-ops-dropdown");
+    if (ddEsc) ddEsc.classList.remove("open");
     return;
   }
 
@@ -767,6 +946,11 @@ document.addEventListener("keydown", function(e) {
     e.preventDefault();
     if (ACT.sendAssistant) ACT.sendAssistant();
   }
+
+  if (e.target && (e.target.id === "login-user" || e.target.id === "login-pass") && e.key === "Enter") {
+    e.preventDefault();
+    if (ACT.loginSubmit) ACT.loginSubmit();
+  }
 });
 
 document.addEventListener("pointerup", function() {
@@ -786,8 +970,12 @@ document.addEventListener("input", function(e) {
   }
 });
 
-// Command item click
+// Command item click & outside dropdown close
 document.addEventListener("click", function(e) {
+  var opsDd = document.getElementById("landing-ops-dropdown");
+  if (opsDd && opsDd.classList.contains("open") && !e.target.closest("#landing-ops-dropdown")) {
+    opsDd.classList.remove("open");
+  }
   var item = e.target.closest(".cmd-item");
   if (item) {
     var idx = parseInt(item.getAttribute("data-idx"), 10);
