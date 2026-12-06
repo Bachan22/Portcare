@@ -3061,7 +3061,13 @@ html, body {
   padding: 0 32px;
   background: #142B3B !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.app-shell.route-home .cmd-brand-row {
+  grid-column: 1;
+  justify-self: start;
 }
 .app-shell.route-home .cmd-brand {
   gap: 10px;
@@ -3082,18 +3088,23 @@ html, body {
 }
 .app-shell.route-home .cmd-search-btn,
 .app-shell.route-home .cmd-mobile-search,
+.app-shell.route-home .cmd-actions,
 .app-shell.route-home #start-tour-btn,
 .app-shell.route-home #autopilot-pill-btn,
 .app-shell.route-home #health-pill,
 .app-shell.route-home #sse-pill,
 .app-shell.route-home #clk,
-.app-shell.route-home #alerts-toggle-btn {
+.app-shell.route-home #alerts-toggle-btn,
+.app-shell.route-home #open-assistant-btn,
+.app-shell.route-home .landing-nav-cta {
   display: none !important;
 }
 .app-shell.route-home .landing-nav-links {
+  grid-column: 2;
+  justify-self: center;
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 32px;
 }
 .landing-nav-link {
   font-family: var(--dm-font-body);
@@ -3196,6 +3207,9 @@ html, body {
     padding: 8px 14px;
   }
   .app-shell.route-home .cmd-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     height: auto;
     min-height: 62px;
     padding: 10px 16px;
