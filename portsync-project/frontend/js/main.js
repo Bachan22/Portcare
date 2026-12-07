@@ -985,6 +985,18 @@ document.addEventListener("click", function(e) {
   }
 });
 
+// Global lightweight debug log for uncaught errors & unhandled rejections (never hides real errors)
+window.PORTSYNC_DEBUG_LOGS = window.PORTSYNC_DEBUG_LOGS || [];
+window.addEventListener("error", function(ev) {
+  window.PORTSYNC_DEBUG_LOGS.push({ type: "error", message: ev.message || "Error", time: Date.now() });
+  if (window.PORTSYNC_DEBUG_LOGS.length > 50) window.PORTSYNC_DEBUG_LOGS.shift();
+});
+window.addEventListener("unhandledrejection", function(ev) {
+  var msg = (ev.reason && ev.reason.message) ? ev.reason.message : String(ev.reason || "Unhandled rejection");
+  window.PORTSYNC_DEBUG_LOGS.push({ type: "unhandledrejection", message: msg, time: Date.now() });
+  if (window.PORTSYNC_DEBUG_LOGS.length > 50) window.PORTSYNC_DEBUG_LOGS.shift();
+});
+
 // Initial Bootstrap
 (async function init() {
   await refresh();

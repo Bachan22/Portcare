@@ -4,7 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { ZodError } from 'zod';
 import { config } from './config.js';
-import { getDatabase } from './db/database.js';
+import { getDatabase, closeDatabase, acquireDbLock, releaseDbLock } from './db/database.js';
 import { migrate } from './db/migrate.js';
 import { seed } from './db/seed.js';
 import { startSimulator } from './simulator.js';
@@ -106,6 +106,13 @@ export function createApp() {
 
 // Auto-start server when run directly
 if (process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1].includes('server'))) {
+  try {
+    acquireDbLock(config.dbPath);
+  } catch (lockErr) {
+    console.error(lockErr.message);
+    process.exit(1);
+  }
+
   const db = getDatabase();
   migrate(db);
   const berthCount = db.prepare('SELECT COUNT(*) as cnt FROM berths').get().cnt;
@@ -125,12 +132,22 @@ if (process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1]
     }
   });
 
-  // Graceful shutdown
+  // Graceful shutdown: close HTTP server, SQLite DB, and lockfile cleanly
+  let shuttingDown = false;
   const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     console.log('Shutting down PortSync server...');
     server.close(() => {
+      try { closeDatabase(); } catch {}
+      try { releaseDbLock(config.dbPath); } catch {}
       process.exit(0);
     });
+    setTimeout(() => {
+      try { closeDatabase(); } catch {}
+      try { releaseDbLock(config.dbPath); } catch {}
+      process.exit(0);
+    }, 3000).unref();
   };
 
   process.on('uncaughtException', (err) => {

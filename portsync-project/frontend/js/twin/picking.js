@@ -36,27 +36,30 @@ export class TwinPicker {
   }
 
   initEvents() {
-    const dom = this.app.engine.renderer.domElement;
+    this.dom = (this.app && this.app.engine && this.app.engine.renderer) ? this.app.engine.renderer.domElement : null;
+    if (!this.dom) return;
 
     this.onMouseMove = (e) => {
-      const rect = dom.getBoundingClientRect();
+      if (!this.dom) return;
+      const rect = this.dom.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
       this.checkHover(e.clientX - rect.left, e.clientY - rect.top);
     };
 
-    this.onClick = (e) => {
+    this.onClick = () => {
       if (this.isDragging) return;
       this.checkClick();
     };
 
-    dom.addEventListener('mousemove', this.onMouseMove);
-    dom.addEventListener('click', this.onClick);
+    this.dom.addEventListener('mousemove', this.onMouseMove);
+    this.dom.addEventListener('click', this.onClick);
   }
 
   checkHover(screenX, screenY) {
-    if (!this.app.engine || !this.app.engine.camera) return;
+    if (!this.app || !this.app.engine || !this.app.engine.camera || !this.app.engine.scene) return;
 
     this.raycaster.setFromCamera(this.mouse, this.app.engine.camera);
     const intersects = this.raycaster.intersectObjects(this.app.engine.scene.children, true);
@@ -140,18 +143,21 @@ export class TwinPicker {
     }
 
     if (match) {
-      this.tooltipEl.style.display = 'block';
-      this.tooltipEl.style.left = `${screenX}px`;
-      this.tooltipEl.style.top = `${screenY}px`;
-      this.tooltipEl.innerHTML = `<b style="color:#2bd4e8">${match.title}</b><div style="font-size:10px;color:#a0aec0">${match.sub}</div>`;
-      dom.style.cursor = 'pointer';
+      if (this.tooltipEl) {
+        this.tooltipEl.style.display = 'block';
+        this.tooltipEl.style.left = `${screenX}px`;
+        this.tooltipEl.style.top = `${screenY}px`;
+        this.tooltipEl.innerHTML = `<b style="color:#2bd4e8">${match.title}</b><div style="font-size:10px;color:#a0aec0">${match.sub}</div>`;
+      }
+      if (this.dom) this.dom.style.cursor = 'pointer';
     } else {
-      this.tooltipEl.style.display = 'none';
-      dom.style.cursor = 'default';
+      if (this.tooltipEl) this.tooltipEl.style.display = 'none';
+      if (this.dom) this.dom.style.cursor = 'default';
     }
   }
 
   checkClick() {
+    if (!this.app || !this.app.engine || !this.app.engine.camera || !this.app.engine.scene) return;
     this.raycaster.setFromCamera(this.mouse, this.app.engine.camera);
     const intersects = this.raycaster.intersectObjects(this.app.engine.scene.children, true);
 
@@ -247,9 +253,11 @@ export class TwinPicker {
   }
 
   dispose() {
-    const dom = this.app.engine.renderer.domElement;
-    dom.removeEventListener('mousemove', this.onMouseMove);
-    dom.removeEventListener('click', this.onClick);
+    if (this.dom) {
+      if (this.onMouseMove) this.dom.removeEventListener('mousemove', this.onMouseMove);
+      if (this.onClick) this.dom.removeEventListener('click', this.onClick);
+      this.dom = null;
+    }
     if (this.tooltipEl && this.tooltipEl.parentNode) {
       this.tooltipEl.parentNode.removeChild(this.tooltipEl);
     }

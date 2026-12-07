@@ -248,7 +248,7 @@ export class PortYard {
    */
   createRoadNetworkMeshes(parentGroup, berthCount, slabLength, totalQuayLength) {
     const THREE = this.THREE;
-    const roadMat = new THREE.MeshLambertMaterial({ color: 0x24282f, roughness: 0.85 });
+    const roadMat = new THREE.MeshLambertMaterial({ color: 0x24282f });
     const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xffcc00 });
     const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xedf2f7 });
 

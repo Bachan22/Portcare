@@ -619,6 +619,41 @@ try {
   assert.equal(feSandbox.getLiveSyncStatus(100000, 135000).label, 'Offline');
   console.log('  PASS 11h. Twin ViewModel, Loading Badge & Live Sync checks');
 
+  // 11i. Already-claimed container returns HTTP 200 ok:false (no 409) & 3x empty ship depart & 4 berths
+  await api('POST', '/api/admin/reset');
+  const s11i = (await api('GET', '/api/state')).data;
+  assert.equal(s11i.berths.length, 4, 'Berth count must be exactly 4');
+  const stage1Cont = s11i.conts.find(c => c.direction !== 'export' && c.stage === 1 && !c.assigned_driver_name);
+  if (stage1Cont) {
+    const loginRes = await api('POST', '/api/auth/login', { username: 'admin', password: 'password123' });
+    const token = loginRes.data.token;
+    const claimHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const claim1 = await fetch(`${baseUrl}/api/containers/claim`, {
+      method: 'POST', headers: claimHeaders, body: JSON.stringify({ containerIds: [stage1Cont.id], driverName: 'Ravi Patil' })
+    });
+    assert.equal(claim1.status, 200);
+    const claim2 = await fetch(`${baseUrl}/api/containers/claim`, {
+      method: 'POST', headers: claimHeaders, body: JSON.stringify({ containerIds: [stage1Cont.id], driverName: 'Sunil Yadav' })
+    });
+    assert.equal(claim2.status, 200, 'Already-claimed container must return HTTP 200 (no 409 console error)');
+    const claim2Body = await claim2.json();
+    assert.equal(claim2Body.ok, false);
+    assert.equal(claim2Body.code, 'ALREADY_CLAIMED');
+  }
+  for (let dTry = 1; dTry <= 3; dTry++) {
+    const shName = `MV EmptyRepeat${dTry}`;
+    await api('POST', '/api/ships', { name: shName, priority: 'Medium', cargo_type: 'General', container_count: 2, eta_min: 0 });
+    await api('POST', '/api/ships/arrive', { name: shName });
+    await api('POST', '/api/allocation/quick', { shipId: shName });
+    const depWarn = await api('POST', '/api/ships/depart', { name: shName });
+    assert.equal(depWarn.status, 200);
+    assert.equal(depWarn.data.needsConfirm, true);
+    const depConfirm = await api('POST', '/api/ships/depart', { name: shName, confirm: true });
+    assert.equal(depConfirm.status, 200);
+    assert.equal(depConfirm.data.ship.status, 'Departed');
+  }
+  console.log('  PASS 11i. Already-claimed 200 ok:false, 3x empty depart, 4 berths');
+
   // 12. Reset and reseed
   r = await api('POST', '/api/admin/reset');
   assert.equal(r.status, 200);

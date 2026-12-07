@@ -32,7 +32,10 @@ PortSync requires zero database configuration, no Docker container, and no front
 ### 1. Install & Run in Standard Mode
 ```bash
 npm install
-npm start
+npm run db:reset   # Optional: backs up and resets SQLite DB cleanly
+npm start          # Starts a single server on http://localhost:3001
+```
+> **Note:** Keep `DB_PATH` (default `./data/portsync.db` in `backend/.env`) outside cloud-synced folders such as OneDrive, and run only one `npm start` process at a time.
 ```
 Open **`http://localhost:3000`** in your browser.
 

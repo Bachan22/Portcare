@@ -1027,6 +1027,16 @@ async function executeDriverClaimRequest(containerIds, btn) {
   }
 
   var data = res.data || {};
+  if (data.ok === false) {
+    var failedIds = (data.failed || []).map(function(f) { return f.id; });
+    window.DRIVER_SELECTED_IDS = (window.DRIVER_SELECTED_IDS || []).filter(function(id) {
+      return failedIds.indexOf(id) === -1;
+    });
+    toast(data.message || "Container is already claimed or unavailable");
+    await refreshAndSync();
+    return { ok: false, data: data };
+  }
+
   var claimedIds = (data.claimed || []).map(function(c) { return c.id; });
   var claimedSet = {};
   claimedIds.forEach(function(id) { claimedSet[id] = true; });

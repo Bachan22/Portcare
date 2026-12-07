@@ -90,10 +90,18 @@ router.post('/containers/claim', (req, res, next) => {
     });
 
     if (result.claimed.length === 0 && result.failed.length > 0) {
-      const hasConflict = result.failed.some(f => f.status === 'already_claimed' || f.status === 'already_claimed_by_you' || f.status === 'conflict' || f.status === 'unavailable' || f.status === 'ineligible');
+      const hasAlreadyClaimed = result.failed.some(f => f.status === 'already_claimed' || f.status === 'already_claimed_by_you');
+      const hasConflict = hasAlreadyClaimed || result.failed.some(f => f.status === 'conflict' || f.status === 'unavailable' || f.status === 'ineligible');
       const hasNotFound = result.failed.some(f => f.status === 'not_found');
-      const status = hasConflict ? 409 : (hasNotFound ? 404 : 400);
-      return res.status(status).json({
+      if (hasConflict) {
+        return res.status(200).json({
+          ok: false,
+          code: hasAlreadyClaimed ? 'ALREADY_CLAIMED' : 'CONFLICT',
+          message: result.failed[0].reason || 'Container is already claimed or unavailable',
+          ...result
+        });
+      }
+      return res.status(hasNotFound ? 404 : 400).json({
         error: result.failed[0].reason || 'No containers could be claimed',
         message: result.failed[0].reason || 'No containers could be claimed',
         ...result

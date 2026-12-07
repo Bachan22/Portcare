@@ -315,8 +315,7 @@ export class ModelLibrary {
         // Instanced material with white base color and vertexColors=false so instanceColor drives tint cleanly
         const mat = new THREE.MeshLambertMaterial({
           color: 0xffffff,
-          vertexColors: false,
-          roughness: 0.6
+          vertexColors: false
         });
 
         this.containerGeometry = geom;
@@ -378,8 +377,7 @@ export class ModelLibrary {
       color: baseColor,
       flatShading: true,
       transparent: true,
-      opacity: 0.90,
-      roughness: 1.0
+      opacity: 0.90
     });
 
     return this.oceanMaterial;
