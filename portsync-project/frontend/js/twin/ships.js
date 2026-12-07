@@ -10,6 +10,7 @@
 import { modelLibrary } from './modelLibrary.js';
 import { getWaveHeight, getWaveSlope } from './water.js';
 import { layout } from './layout.js';
+import { getAnchorageSlotPos, obbIntersects2D, SHIP_SAFETY_MARGIN } from './scenarioEngine.js';
 
 export const AMBIENT_SHIPS = 2; // Configurable constant: set to 0 to turn off ambient ships
 
@@ -440,6 +441,9 @@ export class ShipFleet {
     const THREE = this.THREE;
     const status = s.status;
 
+    if (s.anchoragePos && status !== 'Docked') {
+      return new THREE.Vector3(s.anchoragePos.x, -0.2, s.anchoragePos.z);
+    }
     if (status === 'Docked') {
       const berthId = s.berth_id || s.berth || 'B1';
       const bIdx = layout.berthIndexById(berthId);
@@ -470,8 +474,30 @@ export class ShipFleet {
     }
   }
 
+  isHullClear(selfId, candX, candZ, candYaw, margin = SHIP_SAFETY_MARGIN) {
+    const cand = { x: candX, z: candZ, yaw: candYaw };
+    for (const [otherId, other] of this.ships.entries()) {
+      if (otherId === selfId || !other.group) continue;
+      const op = other.group.position;
+      if (obbIntersects2D(cand, { x: op.x, z: op.z, yaw: other.group.rotation.y }, margin)) return false;
+    }
+    for (const dShip of this.departingShips) {
+      if (dShip.id === selfId || !dShip.group) continue;
+      const op = dShip.group.position;
+      if (obbIntersects2D(cand, { x: op.x, z: op.z, yaw: dShip.group.rotation.y }, margin)) return false;
+    }
+    for (const aShip of this.ambientShips) {
+      if (!aShip.group || !aShip.group.visible) continue;
+      const op = aShip.group.position;
+      if (obbIntersects2D(cand, { x: op.x, z: op.z, yaw: aShip.group.rotation.y }, margin)) return false;
+    }
+    return true;
+  }
+
   update(dt, realTimeSec) {
     const THREE = this.THREE;
+    const subSteps = Math.max(1, Math.min(8, Math.ceil(dt * 4)));
+    const subDt = dt / subSteps;
 
     // 1. Update Database Fleet Vessels
     for (const shipObj of this.ships.values()) {
@@ -480,16 +506,29 @@ export class ShipFleet {
 
       const dist = pos.distanceTo(tgt);
       if (dist > 0.5) {
-        pos.lerp(tgt, Math.min(1, dt * 1.5));
-        shipObj.wake.visible = true;
-
         const dirX = tgt.x - pos.x;
         const dirZ = tgt.z - pos.z;
-        if (Math.abs(dirX) > 0.1 || Math.abs(dirZ) > 0.1) {
-          const targetAngle = Math.atan2(dirZ, dirX);
-          shipObj.group.rotation.y = -targetAngle;
+        const targetAngle = (Math.abs(dirX) > 0.1 || Math.abs(dirZ) > 0.1) ? -Math.atan2(dirZ, dirX) : shipObj.group.rotation.y;
+        let blocked = false;
+        for (let st = 0; st < subSteps; st++) {
+          const alpha = Math.min(1, subDt * 1.5);
+          const nx = THREE.MathUtils.lerp(pos.x, tgt.x, alpha);
+          const nz = THREE.MathUtils.lerp(pos.z, tgt.z, alpha);
+          if (this.isHullClear(shipObj.id, nx, nz, targetAngle)) {
+            pos.x = nx;
+            pos.z = nz;
+          } else {
+            blocked = true;
+            break;
+          }
+        }
+        shipObj.isHolding = blocked;
+        shipObj.wake.visible = !blocked;
+        if (!blocked && (Math.abs(dirX) > 0.1 || Math.abs(dirZ) > 0.1)) {
+          shipObj.group.rotation.y = targetAngle;
         }
       } else {
+        shipObj.isHolding = false;
         shipObj.wake.visible = false;
         if (shipObj.docked) {
           shipObj.group.rotation.y = 0; // Strictly parallel to quay
@@ -588,13 +627,27 @@ export class ShipFleet {
       }
       ambShip.group.visible = true;
 
-      // Advance along closed CatmullRomCurve3 track
+      // Advance along closed CatmullRomCurve3 track only if clear of other ships
       const deltaProgress = (ambShip.speed * dt) / ambShip.trackLength;
-      ambShip.progress = (ambShip.progress + deltaProgress) % 1.0;
+      const nextProgress = (ambShip.progress + deltaProgress) % 1.0;
+      const pt = ambShip.track.getPointAt(nextProgress);
+      const tangent = ambShip.track.getTangentAt(nextProgress);
+      const nextYaw = tangent ? -Math.atan2(tangent.z, tangent.x) : ambShip.group.rotation.y;
 
-      const pt = ambShip.track.getPointAt(ambShip.progress);
-      const tangent = ambShip.track.getTangentAt(ambShip.progress);
+      let ambBlocked = false;
+      for (const other of this.ships.values()) {
+        if (!other.group) continue;
+        if (obbIntersects2D({ x: pt.x, z: pt.z, yaw: nextYaw }, { x: other.group.position.x, z: other.group.position.z, yaw: other.group.rotation.y }, SHIP_SAFETY_MARGIN)) {
+          ambBlocked = true;
+          break;
+        }
+      }
+      if (ambBlocked) {
+        ambShip.wake.visible = false;
+        continue;
+      }
 
+      ambShip.progress = nextProgress;
       ambShip.group.position.x = pt.x;
       ambShip.group.position.z = pt.z;
 

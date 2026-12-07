@@ -335,6 +335,7 @@ var twinSyncTimer = null;
 var twinMountToken = 0;
 
 function updateTwinLiveSyncBadge() {
+  if (window.PORT_TWIN && window.PORT_TWIN.scenario && window.PORT_TWIN.scenario.isSimulationMode) return;
   var badge = document.getElementById("twin-live-sync-badge");
   if (!badge) return;
   if (window.TWIN_SYNCING) {
@@ -349,6 +350,7 @@ function updateTwinLiveSyncBadge() {
 }
 
 function updateTwinHeaderChips(snap) {
+  if (window.PORT_TWIN && window.PORT_TWIN.scenario && window.PORT_TWIN.scenario.isSimulationMode) return;
   if (!snap || typeof getTwinViewModel !== "function") return;
   var liveCranes = (window.PORT_TWIN && window.PORT_TWIN.cranes && window.PORT_TWIN.cranes.getLiveStatusMap)
     ? window.PORT_TWIN.cranes.getLiveStatusMap()

@@ -4,13 +4,19 @@
  * Sandbox mode: replays 60-minute timeline at x10 speed with zero database mutations.
  */
 
+import { runScenario } from './scenarioEngine.js';
+import { ScenarioReplay3D } from './scenarioReplay.js';
+
 export class TwinScenario {
   constructor(twinApp) {
     this.app = twinApp;
     this.isSimulationMode = false;
+    this.activePreset = null;
+    this.activePolicy = 'portSync';
     this.simulationTimeline = [];
     this.simulationTimer = null;
     this.currentSimIndex = 0;
+    this.replay = new ScenarioReplay3D(twinApp, this);
 
     this.params = {
       cranesDown: 0,
@@ -26,7 +32,7 @@ export class TwinScenario {
     };
 
     this.presets = {
-      'peak': { name: 'Peak arrivals', cranesDown: 0, extraShips: 6, arrivalInterval: 6, trucksAvailable: 8, driversOnShift: 8, berthsClosed: 0, craneProductivity: 1.0, fuelPriceChange: 0, highPriorityPct: 40, warehouseCapacityReduction: 0 },
+      'peak': { name: 'Peak arrivals', cranesDown: 0, extraShips: 8, arrivalInterval: 5, trucksAvailable: 8, driversOnShift: 8, berthsClosed: 0, craneProductivity: 1.0, fuelPriceChange: 0, highPriorityPct: 40, warehouseCapacityReduction: 0 },
       'breakdown': { name: 'Crane breakdown', cranesDown: 2, extraShips: 1, arrivalInterval: 15, trucksAvailable: 8, driversOnShift: 8, berthsClosed: 0, craneProductivity: 0.6, fuelPriceChange: 0, highPriorityPct: 20, warehouseCapacityReduction: 0 },
       'monsoon': { name: 'Monsoon delay', cranesDown: 1, extraShips: 2, arrivalInterval: 25, trucksAvailable: 6, driversOnShift: 6, berthsClosed: 1, craneProductivity: 0.5, fuelPriceChange: 10, highPriorityPct: 30, warehouseCapacityReduction: 15 },
       'driver': { name: 'Driver shortage', cranesDown: 0, extraShips: 0, arrivalInterval: 15, trucksAvailable: 4, driversOnShift: 4, berthsClosed: 0, craneProductivity: 1.0, fuelPriceChange: 0, highPriorityPct: 20, warehouseCapacityReduction: 0 },
@@ -197,6 +203,7 @@ export class TwinScenario {
   applyPreset(key) {
     const p = this.presets[key];
     if (!p) return;
+    this.activePreset = key;
 
     Object.keys(this.params).forEach(k => {
       if (p[k] !== undefined) {
@@ -219,6 +226,35 @@ export class TwinScenario {
     this.modalEl.style.display = 'none';
   }
 
+  getLiveSnapshot() {
+    if (this.app && this.app.orchestrator && this.app.orchestrator.lastLiveSnapshot) {
+      return this.app.orchestrator.lastLiveSnapshot;
+    }
+    if (this.app && this.app.lastSnapshot) return this.app.lastSnapshot;
+    if (typeof window !== 'undefined' && window.D) {
+      return {
+        berths: window.D.berths || [],
+        ships: window.D.ships || [],
+        cranes: window.D.cranes || [],
+        trucks: window.D.vehicles || [],
+        drivers: window.D.drivers || [],
+        warehouses: window.D.wh || [],
+        containers: window.D.conts || []
+      };
+    }
+    return null;
+  }
+
+  setPolicy(policy) {
+    this.activePolicy = policy === 'manual' ? 'manual' : 'portSync';
+    if (this.lastSimResult && this.lastSimResult.policyTimelines) {
+      this.simulationTimeline = this.lastSimResult.policyTimelines[this.activePolicy] || this.lastSimResult.timeline;
+    }
+    if (this.replay && this.replay.active) {
+      this.replay.setPolicy(this.activePolicy);
+    }
+  }
+
   async runSimulation() {
     const runBtn = this.modalEl.querySelector('#twin-run-sim-btn');
     if (runBtn) {
@@ -227,14 +263,16 @@ export class TwinScenario {
     }
 
     try {
-      const res = await fetch('/api/twin/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.params)
-      });
-      if (res.ok) {
-        this.lastSimResult = await res.json();
-        this.renderResults(this.lastSimResult);
+      const liveSnapshot = this.getLiveSnapshot();
+      const result = runScenario({ ...this.params, preset: this.activePreset }, liveSnapshot);
+      this.lastSimResult = result;
+      this.simulationTimeline = result.policyTimelines[this.activePolicy] || result.timeline;
+      this.renderResults(result);
+      const presetLabel = (this.activePreset && this.presets[this.activePreset]?.name) || 'Custom Scenario';
+      this.close();
+      this.isSimulationMode = true;
+      if (this.replay) {
+        this.replay.enter(result, presetLabel, liveSnapshot);
       }
     } catch (e) {
       console.error('Simulation error:', e);
@@ -258,7 +296,7 @@ export class TwinScenario {
           <tr style="border-bottom:1px solid #1f364d;color:#8a99a8;text-align:left">
             <th style="padding:6px">Operational Metric</th>
             <th style="padding:6px;color:#ff4d4f">Manual FCFS</th>
-            <th style="padding:6px;color:#00e5a3">PortSync (Live)</th>
+            <th style="padding:6px;color:#00e5a3">PortSync (Simulated)</th>
             <th style="padding:6px;color:#2bd4e8">Optimization Gain</th>
           </tr>
         </thead>
@@ -300,9 +338,15 @@ export class TwinScenario {
     // Render Canvas Queue Chart
     this.renderQueueChart(result.queueOverTime);
 
-    // Plain English paragraph
+    // Plain English summary from structured explanation
     const expEl = this.modalEl.querySelector('#twin-sim-explanation');
-    expEl.textContent = result.explanation;
+    if (expEl) {
+      if (typeof result.explanation === 'string') {
+        expEl.textContent = result.explanation;
+      } else if (result.explanation && Array.isArray(result.explanation.steps)) {
+        expEl.textContent = result.explanation.steps.map(s => `${s.title}: ${s.detail}`).join(' ');
+      }
+    }
   }
 
   renderQueueChart(queueData) {
@@ -361,38 +405,27 @@ export class TwinScenario {
   }
 
   enterSandbox() {
+    if (!this.lastSimResult) {
+      this.runSimulation();
+      return;
+    }
     this.close();
     this.isSimulationMode = true;
-    this.sandboxBanner.style.display = 'flex';
-    this.app.container.style.boxShadow = 'inset 0 0 0 4px #ff6a1f';
-
-    // Speed up engine to 10x
-    if (this.app.orchestrator) {
-      this.app.orchestrator.setSpeed(4.0);
+    const presetLabel = (this.activePreset && this.presets[this.activePreset]?.name) || 'Custom Scenario';
+    if (this.replay && !this.replay.active) {
+      this.replay.enter(this.lastSimResult, presetLabel, this.getLiveSnapshot());
     }
   }
 
   exitSandbox() {
     this.isSimulationMode = false;
-    this.sandboxBanner.style.display = 'none';
-    this.app.container.style.boxShadow = 'none';
-
-    if (this.app.orchestrator) {
-      this.app.orchestrator.setSpeed(1.0);
-    }
-
-    // Re-sync with ground truth
-    if (typeof fetch === 'function') {
-      fetch('/api/twin')
-        .then(r => r.json())
-        .then(snap => {
-          if (this.app.orchestrator) this.app.orchestrator.snapToSnapshot(snap);
-        })
-        .catch(() => {});
-    }
+    if (this.replay) this.replay.exit(true);
+    if (this.sandboxBanner) this.sandboxBanner.style.display = 'none';
+    if (this.app && this.app.container) this.app.container.style.boxShadow = 'none';
   }
 
   dispose() {
+    if (this.replay) this.replay.dispose();
     if (this.modalEl && this.modalEl.parentNode) {
       this.modalEl.parentNode.removeChild(this.modalEl);
     }

@@ -122,6 +122,8 @@ export class TwinOrchestrator {
 
   reconcileSnapshot(snapshot) {
     if (!snapshot) return;
+    this.lastLiveSnapshot = snapshot;
+    if (this.app && this.app.scenario && this.app.scenario.isSimulationMode) return;
     if (this.app.cranes && this.app.cranes.resetAllExportQueues) {
       this.app.cranes.resetAllExportQueues();
     }
@@ -134,6 +136,8 @@ export class TwinOrchestrator {
   // Handle live incoming server events from SSE stream
   handleEvent(event, latestSnapshot) {
     if (!latestSnapshot) return;
+    this.lastLiveSnapshot = latestSnapshot;
+    if (this.app && this.app.scenario && this.app.scenario.isSimulationMode) return;
     if (this.app && this.app.isStale && this.app.isStale()) return;
 
     const events = Array.isArray(event) ? event : (event ? [event] : []);

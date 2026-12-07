@@ -1484,7 +1484,7 @@ V.twin = function() {
     ? getLiveSyncStatus(window.TWIN_LAST_SYNC_MS || Date.now(), Date.now())
     : { label: "Live Sync", cls: "badge-tag ok" };
 
-  return `<div class="zone-light" style="padding:16px;display:flex;flex-direction:column;height:calc(100vh - 100px)">
+  return `<div class="zone-light" style="padding:16px;display:flex;flex-direction:column;min-height:calc(100vh - 100px);height:auto">
     <!-- Tidy Toolbar -->
     <div class="twin-toolbar">
       <div>
@@ -1504,10 +1504,10 @@ V.twin = function() {
     </div>
 
     <!-- Main 3D Viewport & Collapsible Side Panel -->
-    <div style="display:flex;gap:12px;flex:1;min-height:0">
-      <div style="flex:1;display:flex;flex-direction:column;min-width:0">
-        <div class="panel-light" style="flex:1;padding:0;overflow:hidden;display:flex;flex-direction:column">
-          <div id="tw" style="flex:1;width:100%;height:100%;min-height:460px;background:#0F172A"></div>
+    <div style="display:flex;gap:12px;align-items:stretch;flex-wrap:wrap">
+      <div style="flex:1;display:flex;flex-direction:column;min-width:300px">
+        <div class="panel-light" style="padding:0;display:flex;flex-direction:column">
+          <div id="tw" style="width:100%;height:clamp(420px, 60vh, 720px);min-height:420px;background:#0F172A;position:relative"></div>
           <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-top:1px solid var(--border-subtle);font-size:12px;color:var(--text-secondary)">
             <span>Left click: Rotate · Scroll: Zoom · Right click: Pan · Click any object to inspect</span>
             <span id="twin-live-sync-badge" class="${syncInfo.cls}">${syncInfo.label}</span>
@@ -1568,6 +1568,7 @@ V.twin = function() {
         </div>
       </details>
     </div>
+    <div id="twin-scenario-panel-host" style="width:100%"></div>
   </div>`;
 };
 

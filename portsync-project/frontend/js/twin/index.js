@@ -214,6 +214,7 @@ export class PortSyncDigitalTwin {
     this.runSubsystem('fleet', () => { if (this.fleet) this.fleet.update(dt, waveTime); });
     this.runSubsystem('cranes', () => { if (this.cranes) this.cranes.update(dt, this.timeSec, this.vehicles); });
     this.runSubsystem('vehicles', () => { if (this.vehicles) this.vehicles.update(dt, this.timeSec); });
+    this.runSubsystem('scenarioReplay', () => { if (this.scenario && this.scenario.replay && this.scenario.replay.active) this.scenario.replay.update(dt); });
     this.runSubsystem('ui', () => { if (this.ui) this.ui.updateMonsoon(dt); });
 
     // Spread deferred setup/reconciliation tasks within a 6 ms per-frame budget

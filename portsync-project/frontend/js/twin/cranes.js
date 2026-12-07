@@ -567,6 +567,8 @@ export class CraneFleet {
    * Frame update loop: drives gantry, trolley, and hoist in world coordinates with time-based easing (~5.9s/cycle at 1x).
    */
   update(dt, timeSec, vehiclesFleet) {
+    const effDt = dt * (this.scenarioSpeedFactor || 1.0);
+    dt = effDt;
     let craneIdx = 0;
     const D = {
       MOVE_TO_PICKUP: 0.70,

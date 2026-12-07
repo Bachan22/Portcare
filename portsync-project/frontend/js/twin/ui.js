@@ -321,6 +321,12 @@ export class TwinUI {
     }
   }
 
+  setMonsoonState(enabled) {
+    if (Boolean(enabled) !== this.isMonsoon) {
+      this.toggleMonsoon();
+    }
+  }
+
   toggleMonsoon() {
     this.isMonsoon = !this.isMonsoon;
     const btn = this.toolbarEl.querySelector('#twin-monsoon-btn');

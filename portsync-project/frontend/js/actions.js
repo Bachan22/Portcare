@@ -454,14 +454,39 @@ ACT.sendAssistant = async function(i, btn) {
   if (!v) return;
   var sendBtn = (btn && btn.nodeType) ? btn : ((i && i.nodeType) ? i : $("#cs2"));
   await withButtonLock(sendBtn, async function() {
+    var recentHistory = (typeof chat !== "undefined" && Array.isArray(chat) ? chat : [])
+      .slice(1)
+      .slice(-12)
+      .map(function(m) {
+        return { role: m[0] === "u" ? "user" : "assistant", content: String(m[1] || "") };
+      });
     chat.push(["u", v]);
+    chat.push(["b", "Thinking..."]);
+    var typingIdx = chat.length - 1;
     chatDraw();
     ci.value = "";
-    var res = await api.post("/api/assistant", { question: v }, "Assistant error");
+    var res = await api.post("/api/assistant", { question: v, history: recentHistory }, "Assistant error");
+    var badge = $("#assistant-source-badge");
     if (res.ok && res.data) {
-      chat.push(["b", res.data.answer]);
+      chat[typingIdx] = ["b", res.data.answer];
+      if (badge) {
+        badge.style.display = "inline-flex";
+        if (res.data.source === "llm") {
+          badge.textContent = "Powered by AI" + (res.data.model ? " (" + res.data.model + ")" : "");
+          badge.style.color = "var(--ok, #0f766e)";
+          badge.style.borderColor = "var(--ok, #0f766e)";
+        } else {
+          badge.textContent = "Offline mode";
+          badge.style.color = "var(--text-secondary)";
+          badge.style.borderColor = "var(--border-subtle)";
+        }
+      }
     } else {
-      chat.push(["b", "Assistant error: " + (res.error || "Failed")]);
+      chat[typingIdx] = ["b", "Assistant is temporarily unavailable. Please try again."];
+      if (badge) {
+        badge.style.display = "inline-flex";
+        badge.textContent = "Offline mode";
+      }
     }
     chatDraw();
   });

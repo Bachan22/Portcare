@@ -841,6 +841,141 @@ try {
   }
   console.log(`  PASS 11m. Frontend -> Backend route coverage audit (${discoveredApiCalls.length} calls verified)`);
 
+  // 11n. LLM Assistant (mocked, fallback, security, context cap, health)
+  {
+    const { llmService } = await import('../src/services/llmService.js');
+    const { assistantService, buildPortContext } = await import('../src/services/assistantService.js');
+    const savedEnv = {
+      LLM_PROVIDER: process.env.LLM_PROVIDER,
+      LLM_API_KEY: process.env.LLM_API_KEY,
+      LLM_BASE_URL: process.env.LLM_BASE_URL,
+      LLM_MODEL: process.env.LLM_MODEL,
+      LLM_TIMEOUT_MS: process.env.LLM_TIMEOUT_MS,
+      LLM_DAILY_CAP: process.env.LLM_DAILY_CAP
+    };
+    const fakeTestKey = 'gsk_MOCK_TEST_KEY_DO_NOT_LEAK_12345';
+
+    try {
+      const ctxStr = buildPortContext('Which berth is free?');
+      assert.ok(ctxStr.length > 100 && ctxStr.length <= 9000, `Context length (${ctxStr.length}) must be within cap`);
+      const ctxObj = JSON.parse(ctxStr);
+      for (const field of ['terminal', 'kpis', 'berths', 'ships', 'cranes', 'trucks', 'drivers', 'warehouseBlocks', 'dispatches', 'openMaintenance', 'alerts', 'exportStatus']) {
+        assert.ok(field in ctxObj, `Context missing expected field: ${field}`);
+      }
+
+      process.env.LLM_PROVIDER = 'groq';
+      process.env.LLM_API_KEY = fakeTestKey;
+      process.env.LLM_BASE_URL = 'https://mock.llm.local/v1';
+      process.env.LLM_MODEL = 'mock-chat-model';
+      process.env.LLM_TIMEOUT_MS = '1200';
+      process.env.LLM_DAILY_CAP = '500';
+      assistantService.clearCacheAndRateLimitsForTests();
+      llmService.resetStateForTests();
+
+      // 1) Mocked success
+      llmService.setFetchImpl(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          model: 'mock-chat-model',
+          choices: [{ message: { content: 'Berth B3 is Vacant and ready for the next ship.' } }]
+        })
+      }));
+      const okRes = await api('POST', '/api/assistant', { question: 'Which berth is free right now?' });
+      assert.equal(okRes.status, 200);
+      assert.equal(okRes.data.question, 'Which berth is free right now?');
+      assert.equal(okRes.data.answer, 'Berth B3 is Vacant and ready for the next ship.');
+      assert.equal(okRes.data.source, 'llm');
+      assert.ok(!JSON.stringify(okRes.data).includes(fakeTestKey), 'API key must never appear in response');
+
+      // 2) Fallback: no key
+      assistantService.clearCacheAndRateLimitsForTests();
+      process.env.LLM_API_KEY = '';
+      const noKeyRes = await api('POST', '/api/assistant', { question: 'Which berth is free right now?' });
+      assert.equal(noKeyRes.status, 200);
+      assert.equal(noKeyRes.data.source, 'fallback');
+      assert.ok(noKeyRes.data.answer && !noKeyRes.data.answer.toLowerCase().includes('error'));
+
+      // 3) Fallback: timeout
+      assistantService.clearCacheAndRateLimitsForTests();
+      process.env.LLM_API_KEY = fakeTestKey;
+      process.env.LLM_TIMEOUT_MS = '30';
+      llmService.setFetchImpl(async (_url, opts) => new Promise((_resolve, reject) => {
+        if (opts && opts.signal) {
+          opts.signal.addEventListener('abort', () => {
+            const err = new Error('The operation was aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        }
+      }));
+      const toRes = await api('POST', '/api/assistant', { question: 'Which berth is free right now?' });
+      assert.equal(toRes.status, 200);
+      assert.equal(toRes.data.source, 'fallback');
+
+      // 4) Fallback: 429 & 500 (with retry) & malformed JSON
+      process.env.LLM_TIMEOUT_MS = '1200';
+      for (const [label, handler] of [
+        ['429', async () => ({ ok: false, status: 429, text: async () => 'rate limit' })],
+        ['500', async () => ({ ok: false, status: 500, text: async () => 'server err' })],
+        ['malformed', async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Bad JSON'); } })]
+      ]) {
+        assistantService.clearCacheAndRateLimitsForTests();
+        let calls = 0;
+        llmService.setFetchImpl(async () => { calls++; return handler(); });
+        const fbRes = await api('POST', '/api/assistant', { question: 'Any cranes idle?' });
+        assert.equal(fbRes.status, 200, `${label} must fall back with HTTP 200`);
+        assert.equal(fbRes.data.source, 'fallback', `${label} must return source=fallback`);
+        assert.ok(fbRes.data.answer && !JSON.stringify(fbRes.data).includes(fakeTestKey), `${label} must not leak key`);
+        if (label === '429' || label === '500') {
+          assert.ok(calls >= 1, `${label} attempted fetch`);
+        }
+      }
+
+      // 5) Admin-only health endpoint & no key in response
+      const unauthHealth = await api('GET', '/api/assistant/health');
+      assert.ok(unauthHealth.status === 401 || unauthHealth.status === 403, 'Assistant health must require admin auth');
+      const adminLogin = await api('POST', '/api/auth/login', { username: 'admin', password: 'password123' });
+      const adminHealthRes = await fetch(`${baseUrl}/api/assistant/health`, {
+        headers: { Authorization: `Bearer ${adminLogin.data.token}` }
+      });
+      assert.equal(adminHealthRes.status, 200);
+      const adminHealth = await adminHealthRes.json();
+      assert.equal(typeof adminHealth.configured, 'boolean');
+      assert.ok(adminHealth.startedAt, 'Health must include startedAt');
+      assert.ok(!JSON.stringify(adminHealth).includes(fakeTestKey), 'Health must never expose key');
+
+      // 6) Grep assertion: no real gsk_ key in any source/frontend/test file
+      const scanRoots = [
+        path.resolve(__dirname, '../src'),
+        path.resolve(__dirname, '../../frontend'),
+        path.resolve(__dirname)
+      ];
+      const realKeyRegex = /gsk_[A-Za-z0-9]{25,}/;
+      function walkAndScan(dir) {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name === 'node_modules' || entry.name === 'data') continue;
+            walkAndScan(full);
+          } else if (/\.(js|html|css|json|md|example)$/i.test(entry.name)) {
+            const text = fs.readFileSync(full, 'utf8');
+            assert.ok(!realKeyRegex.test(text), `Secret key pattern found in ${full}`);
+          }
+        }
+      }
+      for (const root of scanRoots) walkAndScan(root);
+      console.log('  PASS 11n. LLM Assistant mocked, fallback, health, context cap & secret-leak checks');
+    } finally {
+      for (const [k, v] of Object.entries(savedEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      llmService.resetStateForTests();
+      assistantService.clearCacheAndRateLimitsForTests();
+    }
+  }
+
   // 12. Reset and reseed
   r = await api('POST', '/api/admin/reset');
   assert.equal(r.status, 200);
