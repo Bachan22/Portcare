@@ -722,6 +722,125 @@ try {
   assert.ok(driverHtmlPartial.includes('Confirm all (2)'), '2 containers must remain in batch');
   console.log('  PASS 11j. Driver Console atomic batch claim & confirm checks');
 
+  // 11k. Backend normalizeContainerIds & payload compatibility checks
+  await api('POST', '/api/admin/reset');
+  const kLogin = await api('POST', '/api/auth/login', { username: 'admin', password: 'password123' });
+  const kHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${kLogin.data.token}` };
+  const kState = (await api('GET', '/api/state')).data;
+  const kConts = kState.conts.filter(c => c.direction !== 'export' && c.stage === 1 && !c.assigned_driver_name).slice(0, 3);
+  assert.equal(kConts.length, 3, 'Need 3 unclaimed stage 1 containers for 11k');
+
+  for (const [idx, payload] of [
+    [0, { container_ids: [kConts[0].id], driverName: 'Ravi Patil' }],
+    [1, { ids: [kConts[1].id], driverName: 'Ravi Patil' }],
+    [2, { id: kConts[2].id, driverName: 'Ravi Patil' }]
+  ]) {
+    const cr = await fetch(`${baseUrl}/api/containers/claim`, {
+      method: 'POST', headers: kHeaders, body: JSON.stringify(payload)
+    });
+    assert.equal(cr.status, 200, `Claim with payload variant ${idx} must return 200`);
+    const cb = await cr.json();
+    assert.equal(cb.claimed.length, 1);
+    assert.equal(cb.claimed[0].id, kConts[idx].id);
+
+    const mr = await fetch(`${baseUrl}/api/containers/move`, {
+      method: 'POST', headers: kHeaders, body: JSON.stringify({ ...payload, advanceEach: true })
+    });
+    assert.equal(mr.status, 200, `Move with payload variant ${idx} must return 200`);
+    const mb = await mr.json();
+    assert.equal(mb.containers.length, 1);
+    assert.equal(mb.containers[0].stage, 3);
+  }
+
+  for (const ep of ['/api/containers/claim', '/api/driver/claim-batch', '/api/containers/move']) {
+    const badReq = await fetch(`${baseUrl}${ep}`, {
+      method: 'POST', headers: kHeaders, body: JSON.stringify({})
+    });
+    assert.equal(badReq.status, 400, `${ep} with empty body must return 400`);
+    const badBody = await badReq.json();
+    assert.ok(badBody.error && badBody.error.includes('container_ids') && badBody.error.includes('ids'), `${ep} error must list accepted field names, got: ${badBody.error}`);
+  }
+  console.log('  PASS 11k. Backend normalizeContainerIds & payload compatibility checks');
+
+  // 11l. Real UI handler checks (batch claim 3, confirm all 3, confirm selected 1, per-row confirm, empty selection)
+  await api('POST', '/api/admin/reset');
+  await feSandbox.refresh();
+  feSandbox.window.AUTH_TOKEN = kLogin.data.token;
+  feSandbox.window.AUTH_USER = kLogin.data.user;
+  feSandbox.window.ACTIVE_DRIVER_NAME = 'Ravi Patil';
+  feSandbox.window.DRIVER_SELECTED_IDS = [];
+  feSandbox.window.DRIVER_MISSION_SELECTED_IDS = [];
+  feSandbox.window.DRIVER_BATCH_TOTAL = 0;
+
+  const emptyDriverHtml = feSandbox.V.driver();
+  assert.ok(emptyDriverHtml.includes('id="driver-bulk-claim-btn"') && emptyDriverHtml.includes('title="Select at least one container"'), 'Disabled bulk claim button must have tooltip');
+  toasts.length = 0;
+  await feSandbox.ACT.driverBulkClaim(null, makeMockEl('BUTTON'));
+  assert.ok(toasts.some(t => t.includes('Select at least one container')), 'Empty driverBulkClaim must show toast and send no request');
+  await feSandbox.ACT.driverConfirmSelected(null, makeMockEl('BUTTON'));
+  assert.ok(toasts.some(t => t.includes('Select at least one container')), 'Empty driverConfirmSelected must show toast and send no request');
+
+  const ui3 = feSandbox.D.conts.filter(c => c.direction !== 'export' && c.stage === 1 && !c.assigned_driver_name).slice(0, 3).map(c => c.id);
+  feSandbox.window.DRIVER_SELECTED_IDS = [...ui3];
+  await feSandbox.ACT.driverBulkClaim(null, makeMockEl('BUTTON'));
+  assert.equal(feSandbox.D.conts.filter(c => ui3.includes(c.id) && c.stage === 2).length, 3, 'UI driverBulkClaim must claim all 3 to stage 2');
+
+  await feSandbox.ACT.driverConfirmAll(ui3.join(','), makeMockEl('BUTTON'));
+  assert.equal(feSandbox.D.conts.filter(c => ui3.includes(c.id) && c.stage === 3).length, 3, 'UI driverConfirmAll must advance all 3 to stage 3');
+
+  feSandbox.window.DRIVER_MISSION_SELECTED_IDS = [ui3[0]];
+  await feSandbox.ACT.driverConfirmSelected(null, makeMockEl('BUTTON'));
+  assert.equal(feSandbox.D.conts.find(c => c.id === ui3[0]).stage, 4, 'UI driverConfirmSelected must deliver selected container to stage 4');
+
+  await feSandbox.ACT.driverDeliver(ui3[1], makeMockEl('BUTTON'));
+  assert.equal(feSandbox.D.conts.find(c => c.id === ui3[1]).stage, 4, 'UI driverDeliver must deliver single container to stage 4');
+  console.log('  PASS 11l. Real UI handler batch & single Driver Console checks');
+
+  // 11m. Frontend -> Backend API route coverage audit
+  const feJsDir = path.resolve(__dirname, '../../frontend/js');
+  const feJsFiles = fs.readdirSync(feJsDir).filter(f => f.endsWith('.js'));
+  const discoveredApiCalls = [];
+  for (const file of feJsFiles) {
+    const src = fs.readFileSync(path.join(feJsDir, file), 'utf8');
+    const re = /\b(?:api|API)\.(get|post|put|patch|delete)\s*\(\s*(['"`])(\/api\/[^'"`\s)]+)\2(?!\s*\+)/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      let apiPath = m[3].replace(/\$\{[^}]+\}/g, 'TEST_ID').split('?')[0];
+      discoveredApiCalls.push({ file, method: m[1].toUpperCase(), path: apiPath });
+    }
+    const concatRe = /\b(?:api|API)\.(get|post|put|patch|delete)\s*\(\s*(['"])(\/api\/[^'"]+)\2\s*\+/g;
+    while ((m = concatRe.exec(src)) !== null) {
+      const rest = src.slice(m.index + m[0].length, m.index + m[0].length + 100);
+      const tailMatch = rest.match(/\+\s*(['"])(\/[a-zA-Z0-9_-]+)\1/);
+      const fullPath = (tailMatch ? `${m[3]}TEST_ID${tailMatch[2]}` : `${m[3]}TEST_ID`).split('?')[0];
+      discoveredApiCalls.push({ file, method: m[1].toUpperCase(), path: fullPath });
+    }
+  }
+  assert.ok(discoveredApiCalls.length >= 20, `Expected >=20 frontend API calls, found ${discoveredApiCalls.length}`);
+
+  function matchExpressRoute(routerStack, method, reqPath, prefix = '') {
+    for (const layer of routerStack || []) {
+      if (layer.route) {
+        const routePath = prefix + (layer.route.path === '/' ? '' : layer.route.path);
+        const normRoute = routePath.replace(/\/+/g, '/');
+        const paramRegex = new RegExp('^' + normRoute.replace(/:[^/]+/g, '[^/]+') + '/?$');
+        if (paramRegex.test(reqPath) && layer.route.methods[method.toLowerCase()]) {
+          return true;
+        }
+      } else if (layer.name === 'router' && layer.handle && layer.handle.stack) {
+        const layerPrefix = layer.regexp && layer.regexp.source.includes('\\/api') ? '/api' : prefix;
+        if (matchExpressRoute(layer.handle.stack, method, reqPath, layerPrefix)) return true;
+      }
+    }
+    return false;
+  }
+
+  for (const call of discoveredApiCalls) {
+    const matched = matchExpressRoute(app._router.stack, call.method, call.path);
+    assert.ok(matched, `Frontend API call ${call.method} ${call.path} (${call.file}) has no matching backend Express route!`);
+  }
+  console.log(`  PASS 11m. Frontend -> Backend route coverage audit (${discoveredApiCalls.length} calls verified)`);
+
   // 12. Reset and reseed
   r = await api('POST', '/api/admin/reset');
   assert.equal(r.status, 200);
@@ -731,6 +850,7 @@ try {
   const health = await api('GET', '/api/health');
   assert.equal(health.status, 200);
   assert.equal(health.data.status, 'OK');
+  assert.ok(health.data.startedAt, '/api/health must expose startedAt timestamp');
 
   const actions = await api('GET', '/api/actions');
   assert.equal(actions.status, 200);

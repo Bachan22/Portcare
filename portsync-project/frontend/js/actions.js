@@ -961,7 +961,7 @@ window.syncDriverQueueSelectionUI = function() {
   var bulkBtn = document.getElementById("driver-bulk-claim-btn");
   if (bulkBtn) {
     bulkBtn.disabled = selectedCount === 0;
-    bulkBtn.title = selectedCount === 0 ? "Select one or more containers first" : "";
+    bulkBtn.title = selectedCount === 0 ? "Select at least one container" : "";
     var span = bulkBtn.querySelector("span");
     if (span) span.textContent = "Claim & Load Selected (" + selectedCount + ")";
   }
@@ -997,6 +997,11 @@ window.syncDriverQueueSelectionUI = function() {
   return removed;
 };
 
+function buildContainerIdsPayload(ids, extra) {
+  var list = Array.isArray(ids) ? ids.filter(Boolean) : (ids ? [ids] : []);
+  return Object.assign({ container_ids: list, ids: list }, extra || {});
+}
+
 async function executeDriverClaimRequest(containerIds, btn, options) {
   if (!window.AUTH_TOKEN || !window.AUTH_USER) {
     window.POST_LOGIN_REDIRECT = "#driver";
@@ -1013,12 +1018,10 @@ async function executeDriverClaimRequest(containerIds, btn, options) {
 
   var useAtomic = !!(options && options.atomic);
   var endpoint = useAtomic ? "/api/driver/claim-batch" : "/api/containers/claim";
-  var res = await api.post(endpoint, {
-    container_ids: ids,
-    containerIds: ids,
+  var res = await api.post(endpoint, buildContainerIdsPayload(ids, {
     atomic: useAtomic,
     driverName: resolveDriverClaimActorName()
-  }, "Failed to claim containers");
+  }), "Failed to claim containers");
 
   if (!res.ok) {
     if (res.raw && res.raw.status === 401) {
@@ -1220,7 +1223,7 @@ ACT.driverMissionToggleOne = function(v, el) {
   if (selBtn) {
     var k = window.DRIVER_MISSION_SELECTED_IDS.length;
     selBtn.disabled = k === 0;
-    selBtn.title = k === 0 ? "Select one or more containers" : "";
+    selBtn.title = k === 0 ? "Select at least one container" : "";
     selBtn.textContent = "Confirm selected (" + k + ")";
   }
 };
@@ -1230,7 +1233,7 @@ ACT.driverConfirmAll = async function(idsStr, btn) {
   if (!ids.length) return toast("No active containers to confirm.");
   if (ids.length > 10 && !confirm("Large batch (" + ids.length + " containers). Confirm advancing all?")) return;
   await withButtonLock(btn, async function() {
-    var res = await api.post("/api/containers/move", { container_ids: ids, advanceEach: true }, "Failed to confirm haulage batch");
+    var res = await api.post("/api/containers/move", buildContainerIdsPayload(ids, { advanceEach: true }), "Failed to confirm haulage batch");
     if (!res.ok) return;
     window.DRIVER_MISSION_SELECTED_IDS = [];
     toast((res.data && res.data.message) || (ids.length + " container(s) updated"));
@@ -1242,7 +1245,7 @@ ACT.driverConfirmSelected = async function(v, btn) {
   var ids = (window.DRIVER_MISSION_SELECTED_IDS || []).slice();
   if (!ids.length) return toast("Select at least one container in your active haul.");
   await withButtonLock(btn, async function() {
-    var res = await api.post("/api/containers/move", { container_ids: ids, advanceEach: true }, "Failed to confirm selected containers");
+    var res = await api.post("/api/containers/move", buildContainerIdsPayload(ids, { advanceEach: true }), "Failed to confirm selected containers");
     if (!res.ok) return;
     window.DRIVER_MISSION_SELECTED_IDS = [];
     toast((res.data && res.data.message) || (ids.length + " container(s) updated"));
@@ -1260,7 +1263,7 @@ ACT.switchDriver = function(val, el, e) {
 
 ACT.driverLoad = async function(containerId, btn) {
   await withButtonLock(btn, async function() {
-    var res = await api.post("/api/containers/move", { ids: [containerId], toStage: 3 }, "Failed to start container transit");
+    var res = await api.post("/api/containers/move", buildContainerIdsPayload([containerId], { toStage: 3 }), "Failed to start container transit");
     if (!res.ok) return;
     toast("Container " + containerId + " loaded on chassis. Status: IN TRANSIT");
     await refreshAndSync();
@@ -1269,7 +1272,7 @@ ACT.driverLoad = async function(containerId, btn) {
 
 ACT.driverDeliver = async function(containerId, btn) {
   await withButtonLock(btn, async function() {
-    var res = await api.post("/api/containers/move", { ids: [containerId], toStage: 4 }, "Failed to deliver container");
+    var res = await api.post("/api/containers/move", buildContainerIdsPayload([containerId], { toStage: 4 }), "Failed to deliver container");
     if (!res.ok) return;
     toast("Container " + containerId + " safely delivered to storage bay. Mission COMPLETE!");
     await refreshAndSync();

@@ -1,5 +1,5 @@
 import express from 'express';
-import { containerService } from '../services/containerService.js';
+import { containerService, normalizeContainerIds } from '../services/containerService.js';
 
 const router = express.Router();
 
@@ -37,11 +37,11 @@ router.post('/containers', (req, res, next) => {
 
 router.post('/containers/move', (req, res, next) => {
   try {
-    const rawIds = req.body.container_ids || req.body.ids || (req.body.id ? [req.body.id] : (req.body.containerId ? [req.body.containerId] : (req.body.container_id ? [req.body.container_id] : [])));
-    const advanceEach = Boolean(req.body.advanceEach) || req.body.toStage === 'next' || (req.body.toStage === undefined && req.body.nextStage === undefined && Array.isArray(req.body.container_ids));
-    const targetStage = req.body.toStage !== undefined ? req.body.toStage : (req.body.nextStage !== undefined ? req.body.nextStage : 1);
+    const ids = normalizeContainerIds(req.body);
+    const advanceEach = Boolean(req.body && req.body.advanceEach) || (req.body && req.body.toStage === 'next') || (req.body && req.body.toStage === undefined && req.body.nextStage === undefined && (Array.isArray(req.body.container_ids) || Array.isArray(req.body.ids)));
+    const targetStage = req.body && req.body.toStage !== undefined ? req.body.toStage : (req.body && req.body.nextStage !== undefined ? req.body.nextStage : 1);
     const result = containerService.moveContainers({
-      ids: Array.isArray(rawIds) ? rawIds : [rawIds],
+      ids,
       toStage: Number(targetStage),
       advanceEach,
       actor: req.user
@@ -84,8 +84,7 @@ function handleClaimRequest(req, res, next, forceAtomic = false) {
       });
     }
 
-    const rawIds = req.body?.container_ids || req.body?.containerIds || req.body?.ids || (req.body?.id ? [req.body.id] : (req.body?.containerId ? [req.body.containerId] : []));
-    const containerIds = Array.isArray(rawIds) ? rawIds : [rawIds];
+    const containerIds = normalizeContainerIds(req.body);
     const effectiveDriverName = isAdmin ? (requestedDriver || (!requestedDriverId ? req.user.full_name : '')) : req.user.full_name;
     const atomic = forceAtomic || Boolean(req.body && req.body.atomic);
 

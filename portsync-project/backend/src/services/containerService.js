@@ -8,6 +8,26 @@ import { publish } from '../events.js';
 const STAGE_LOCATIONS = ['On ship', 'Yard', 'Quay', 'In transit', 'Delivered'];
 const STAGE_NAMES = ['Waiting queue', 'Allocated', 'Loading slot', 'In transit', 'Delivered'];
 
+export function normalizeContainerIds(body) {
+  const b = body || {};
+  const candidates = [b.container_ids, b.containerIds, b.ids, b.id, b.container_id, b.containerId];
+  let raw = null;
+  for (const c of candidates) {
+    if (c !== undefined && c !== null) {
+      raw = c;
+      break;
+    }
+  }
+  const arr = Array.isArray(raw) ? raw : (typeof raw === 'string' ? [raw] : []);
+  const normalized = [...new Set(arr.map(v => (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '').filter(Boolean))];
+  if (normalized.length === 0) {
+    const err = new Error('A non-empty list of container IDs is required (accepted fields: ids, container_ids, containerIds, id, container_id, containerId)');
+    err.status = 400;
+    throw err;
+  }
+  return normalized;
+}
+
 export const containerService = {
   getAll() {
     return containerRepository.findAll();

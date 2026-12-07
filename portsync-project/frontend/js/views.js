@@ -1874,7 +1874,7 @@ V.driver = function() {
                   <b>${claimedByThisDriver.length}</b> container(s) in current haul · <b>${batchDelivered} of ${batchTotal} delivered</b>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
-                  <button type="button" class="btn btn-secondary sm" id="driver-mission-confirm-sel-btn" data-a="driverConfirmSelected" ${missionSelectedCount === 0 ? 'disabled title="Select one or more containers"' : ''}>
+                  <button type="button" class="btn btn-secondary sm" id="driver-mission-confirm-sel-btn" data-a="driverConfirmSelected" ${missionSelectedCount === 0 ? 'disabled title="Select at least one container"' : ''}>
                     Confirm selected (${missionSelectedCount})
                   </button>
                   <button type="button" class="btn btn-primary sm" id="driver-mission-confirm-all-btn" style="background:var(--status-ok)" data-a="driverConfirmAll" data-i="${esc(claimedByThisDriver.map(function(c) { return c.id; }).join(','))}">
@@ -2007,7 +2007,7 @@ V.driver = function() {
           <button type="button" id="driver-select-all-claim-btn" class="btn btn-secondary sm" data-a="driverSelectAllAndClaim" ${eligibleCount === 0 ? 'disabled title="No eligible containers in queue"' : ''}>
             ${iconSvg("checkCircle", 14)} <span>Select All &amp; Claim</span>
           </button>
-          <button type="button" id="driver-bulk-claim-btn" class="btn btn-primary sm" data-a="driverBulkClaim" ${selectedCount === 0 ? 'disabled title="Select one or more containers first"' : ''}>
+          <button type="button" id="driver-bulk-claim-btn" class="btn btn-primary sm" data-a="driverBulkClaim" ${selectedCount === 0 ? 'disabled title="Select at least one container"' : ''}>
             ${iconSvg("truck", 14)} <span>Claim &amp; Load Selected (${selectedCount})</span>
           </button>
         </div>

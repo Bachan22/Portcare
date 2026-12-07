@@ -3,6 +3,7 @@ import { kpiService } from '../services/kpiService.js';
 import { getDatabase } from '../db/database.js';
 
 const router = express.Router();
+const SERVER_STARTED_AT = new Date().toISOString();
 
 router.get('/kpis', (req, res, next) => {
   try {
@@ -36,6 +37,7 @@ router.get('/health', (req, res, next) => {
     res.json({
       status: 'OK',
       db: row && row.ok === 1 ? 'connected' : 'error',
+      startedAt: SERVER_STARTED_AT,
       timestamp: new Date().toISOString()
     });
   } catch (err) {
