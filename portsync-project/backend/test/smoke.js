@@ -654,6 +654,74 @@ try {
   }
   console.log('  PASS 11i. Already-claimed 200 ok:false, 3x empty depart, 4 berths');
 
+  // 11j. Driver Console Atomic Batch Claim & Confirm
+  await api('POST', '/api/admin/reset');
+  await feSandbox.refresh();
+  feSandbox.window.ACTIVE_DRIVER_NAME = 'Ravi Patil';
+  feSandbox.window.DRIVER_BATCH_TOTAL = 0;
+  feSandbox.window.DRIVER_MISSION_SELECTED_IDS = [];
+  const driverHtmlEmpty = feSandbox.V.driver();
+  assert.ok(driverHtmlEmpty.includes('No active haul'), 'Empty driver mission card must show No active haul even with seeded stage 3 containers');
+  assert.ok(!driverHtmlEmpty.includes('driverConfirmAll'), 'Empty driver mission card must have no Confirm buttons');
+
+  const dLogin = await api('POST', '/api/auth/login', { username: 'admin', password: 'password123' });
+  const dHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${dLogin.data.token}` };
+  const readyQueue = feSandbox.D.conts.filter(c => c.direction !== 'export' && c.stage === 1 && !c.assigned_driver_name);
+  assert.ok(readyQueue.length >= 4, 'Need at least 4 unclaimed stage 1 containers for driver batch test');
+  const batch3 = readyQueue.slice(0, 3).map(c => c.id);
+
+  // Atomicity: 2 valid + 1 invalid -> nothing changes
+  const badBatchRes = await fetch(`${baseUrl}/api/driver/claim-batch`, {
+    method: 'POST', headers: dHeaders, body: JSON.stringify({ driverName: 'Ravi Patil', container_ids: [batch3[0], 'INVALID-ID-999', batch3[1]] })
+  });
+  const badBatchBody = await badBatchRes.json();
+  assert.equal(badBatchBody.ok, false, 'Atomic batch with invalid ID must return ok:false');
+  assert.ok(badBatchBody.failed.some(f => f.id === 'INVALID-ID-999'));
+  const afterBadState = (await api('GET', '/api/state')).data;
+  assert.ok(afterBadState.conts.find(c => c.id === batch3[0]).stage === 1, 'Atomic failure must not mutate valid container');
+
+  // Atomic batch claim of 3 containers
+  const okBatchRes = await fetch(`${baseUrl}/api/driver/claim-batch`, {
+    method: 'POST', headers: dHeaders, body: JSON.stringify({ driverName: 'Ravi Patil', container_ids: batch3 })
+  });
+  assert.equal(okBatchRes.status, 200);
+  const okBatchBody = await okBatchRes.json();
+  assert.equal(okBatchBody.claimed.length, 3, 'All 3 containers must be claimed');
+
+  const dAudits = (await api('GET', '/api/auth/audit-logs')).data;
+  for (const cid of batch3) {
+    assert.ok(dAudits.some(l => l.action === 'CONTAINERS_CLAIMED' && l.resource === `CONTAINER:${cid}`), `Audit log expected for ${cid}`);
+  }
+
+  await feSandbox.refresh();
+  const readyAfterClaim = feSandbox.D.conts.filter(c => c.direction !== 'export' && c.stage === 1 && !c.assigned_driver_name);
+  assert.equal(readyAfterClaim.length, readyQueue.length - 3, 'Queue must shrink by 3');
+  const driverHtml3 = feSandbox.V.driver();
+  for (const cid of batch3) {
+    assert.ok(driverHtml3.includes(cid), `Mission card must list ${cid}`);
+  }
+  assert.ok(driverHtml3.includes('Confirm all (3)'), 'Mission card must show Confirm all (3)');
+
+  // Confirm all (3) -> advances all 3 from stage 2 -> 3 in one request
+  const confAllRes = await fetch(`${baseUrl}/api/containers/move`, {
+    method: 'POST', headers: dHeaders, body: JSON.stringify({ container_ids: batch3, advanceEach: true })
+  });
+  assert.equal(confAllRes.status, 200);
+  const confAllBody = await confAllRes.json();
+  assert.equal(confAllBody.containers.length, 3);
+  assert.ok(confAllBody.containers.every(c => c.stage === 3), 'All 3 must now be In transit (stage 3)');
+
+  // Confirm selected (1) -> delivers 1 (stage 4), leaves 2 in transit (stage 3)
+  const confOneRes = await fetch(`${baseUrl}/api/containers/move`, {
+    method: 'POST', headers: dHeaders, body: JSON.stringify({ container_ids: [batch3[0]], advanceEach: true })
+  });
+  assert.equal(confOneRes.status, 200);
+  await feSandbox.refresh();
+  const driverHtmlPartial = feSandbox.V.driver();
+  assert.ok(driverHtmlPartial.includes('1 of 3 delivered'), 'Progress counter must show 1 of 3 delivered');
+  assert.ok(driverHtmlPartial.includes('Confirm all (2)'), '2 containers must remain in batch');
+  console.log('  PASS 11j. Driver Console atomic batch claim & confirm checks');
+
   // 12. Reset and reseed
   r = await api('POST', '/api/admin/reset');
   assert.equal(r.status, 200);

@@ -37,15 +37,19 @@ router.post('/containers', (req, res, next) => {
 
 router.post('/containers/move', (req, res, next) => {
   try {
-    const rawIds = req.body.ids || (req.body.id ? [req.body.id] : (req.body.containerId ? [req.body.containerId] : []));
+    const rawIds = req.body.container_ids || req.body.ids || (req.body.id ? [req.body.id] : (req.body.containerId ? [req.body.containerId] : (req.body.container_id ? [req.body.container_id] : [])));
+    const advanceEach = Boolean(req.body.advanceEach) || req.body.toStage === 'next' || (req.body.toStage === undefined && req.body.nextStage === undefined && Array.isArray(req.body.container_ids));
     const targetStage = req.body.toStage !== undefined ? req.body.toStage : (req.body.nextStage !== undefined ? req.body.nextStage : 1);
     const result = containerService.moveContainers({
       ids: Array.isArray(rawIds) ? rawIds : [rawIds],
       toStage: Number(targetStage),
+      advanceEach,
       actor: req.user
     });
     res.json({
-      message: `${result.containers.length} container(s) moved to ${result.stageName}`,
+      message: result.mixedStages
+        ? `${result.containers.length} container(s) advanced to their next stage`
+        : `${result.containers.length} container(s) moved to ${result.stageName}`,
       containers: result.containers
     });
   } catch (err) {
@@ -53,7 +57,7 @@ router.post('/containers/move', (req, res, next) => {
   }
 });
 
-router.post('/containers/claim', (req, res, next) => {
+function handleClaimRequest(req, res, next, forceAtomic = false) {
   try {
     if (!req.user || !req.user.isAuthenticated) {
       return res.status(401).json({
@@ -73,25 +77,29 @@ router.post('/containers/claim', (req, res, next) => {
     }
 
     const requestedDriver = req.body && req.body.driverName ? String(req.body.driverName).trim() : '';
+    const requestedDriverId = req.body && req.body.driver_id ? String(req.body.driver_id).trim() : '';
     if (role === 'truck_driver' && requestedDriver && requestedDriver.toLowerCase() !== String(req.user.full_name || '').trim().toLowerCase()) {
       return res.status(403).json({
         error: `Access Denied: You can only claim containers for your own driver profile (${req.user.full_name}).`
       });
     }
 
-    const rawIds = req.body?.containerIds || req.body?.ids || (req.body?.id ? [req.body.id] : (req.body?.containerId ? [req.body.containerId] : []));
+    const rawIds = req.body?.container_ids || req.body?.containerIds || req.body?.ids || (req.body?.id ? [req.body.id] : (req.body?.containerId ? [req.body.containerId] : []));
     const containerIds = Array.isArray(rawIds) ? rawIds : [rawIds];
-    const effectiveDriverName = isAdmin ? (requestedDriver || req.user.full_name) : req.user.full_name;
+    const effectiveDriverName = isAdmin ? (requestedDriver || (!requestedDriverId ? req.user.full_name : '')) : req.user.full_name;
+    const atomic = forceAtomic || Boolean(req.body && req.body.atomic);
 
     const result = containerService.claimContainers({
       containerIds,
       driverName: effectiveDriverName,
-      actor: req.user
+      driverId: requestedDriverId,
+      actor: req.user,
+      atomic
     });
 
     if (result.claimed.length === 0 && result.failed.length > 0) {
       const hasAlreadyClaimed = result.failed.some(f => f.status === 'already_claimed' || f.status === 'already_claimed_by_you');
-      const hasConflict = hasAlreadyClaimed || result.failed.some(f => f.status === 'conflict' || f.status === 'unavailable' || f.status === 'ineligible');
+      const hasConflict = atomic || hasAlreadyClaimed || result.failed.some(f => f.status === 'conflict' || f.status === 'unavailable' || f.status === 'ineligible');
       const hasNotFound = result.failed.some(f => f.status === 'not_found');
       if (hasConflict) {
         return res.status(200).json({
@@ -110,6 +118,7 @@ router.post('/containers/claim', (req, res, next) => {
 
     if (result.failed.length > 0) {
       return res.status(207).json({
+        ok: true,
         message: `Claimed ${result.claimed.length} of ${containerIds.length} container(s); ${result.failed.length} could not be claimed.`,
         partial: true,
         ...result
@@ -117,6 +126,7 @@ router.post('/containers/claim', (req, res, next) => {
     }
 
     return res.status(200).json({
+      ok: true,
       message: `${result.claimed.length} container(s) claimed & loaded to quay slot for ${result.claimedBy}.`,
       partial: false,
       ...result
@@ -124,7 +134,10 @@ router.post('/containers/claim', (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
+}
+
+router.post('/containers/claim', (req, res, next) => handleClaimRequest(req, res, next, false));
+router.post('/driver/claim-batch', (req, res, next) => handleClaimRequest(req, res, next, true));
 
 router.post('/containers/:id/advance', (req, res, next) => {
   try {

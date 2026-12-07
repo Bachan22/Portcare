@@ -1738,19 +1738,34 @@ V.driver = function() {
     fuel_used_l: 27.6
   };
 
-  // Active container missions claimed by this driver (or unassigned stage 2/3 fallback)
+  // Active container missions claimed by this driver ONLY (never show unclaimed/seeded containers)
   var claimedByThisDriver = conts.filter(function(c) {
-    return (c.stage === 2 || c.stage === 3) &&
-      c.assigned_driver_name &&
-      c.assigned_driver_name.toLowerCase() === String(driver.name || "").toLowerCase();
+    if (c.direction === "export" || (c.stage !== 2 && c.stage !== 3)) return false;
+    if (driver.id && c.assigned_driver_id && String(c.assigned_driver_id) === String(driver.id)) return true;
+    return !!(c.assigned_driver_name && c.assigned_driver_name.toLowerCase() === String(driver.name || "").toLowerCase());
   });
-  var activeMission = claimedByThisDriver.find(function(c) { return c.stage === 3; }) ||
-    claimedByThisDriver[0] ||
-    conts.find(function(c) { return (c.stage === 3 || c.stage === 2) && !c.assigned_driver_name; });
 
-  // Available & eligible missions waiting at quay/dock (stage 1, unassigned)
+  if (claimedByThisDriver.length === 0) {
+    window.DRIVER_BATCH_TOTAL = 0;
+  } else if (!window.DRIVER_BATCH_TOTAL || claimedByThisDriver.length > window.DRIVER_BATCH_TOTAL) {
+    window.DRIVER_BATCH_TOTAL = claimedByThisDriver.length;
+  }
+  var batchTotal = window.DRIVER_BATCH_TOTAL || claimedByThisDriver.length;
+  var batchDelivered = Math.max(0, batchTotal - claimedByThisDriver.length);
+
+  if (!Array.isArray(window.DRIVER_MISSION_SELECTED_IDS)) {
+    window.DRIVER_MISSION_SELECTED_IDS = [];
+  }
+  var claimedIdMap = {};
+  claimedByThisDriver.forEach(function(c) { claimedIdMap[c.id] = true; });
+  window.DRIVER_MISSION_SELECTED_IDS = window.DRIVER_MISSION_SELECTED_IDS.filter(function(id) { return !!claimedIdMap[id]; });
+  var missionSelectedSet = {};
+  window.DRIVER_MISSION_SELECTED_IDS.forEach(function(id) { missionSelectedSet[id] = true; });
+  var missionSelectedCount = window.DRIVER_MISSION_SELECTED_IDS.length;
+
+  // Available & eligible import missions waiting at quay/dock (stage 1, unassigned)
   var readyMissions = conts.filter(function(c) {
-    return c.stage === 1 && !c.assigned_driver_name;
+    return c.direction !== "export" && c.stage === 1 && !c.assigned_driver_name;
   });
   var eligibleIdMap = {};
   readyMissions.forEach(function(c) { eligibleIdMap[c.id] = true; });
@@ -1847,58 +1862,62 @@ V.driver = function() {
           <div class="panel-header">
             <h3>${iconSvg("truck", 18)} <span>Active Haulage Mission</span></h3>
             <div style="display:flex;align-items:center;gap:8px">
-              ${claimedByThisDriver.length > 1 ? `<span class="badge-tag live">${claimedByThisDriver.length} Claimed</span>` : ''}
-              <span class="badge-tag ${activeMission ? 'live' : 'ok'}">${activeMission ? (activeMission.stage === 2 ? 'At Quay · Ready to Hook' : 'In Transit') : 'Ready for Dispatch'}</span>
+              ${claimedByThisDriver.length > 0 ? `<span class="badge-tag live">${batchDelivered} of ${batchTotal} delivered</span>` : ''}
+              <span class="badge-tag ${claimedByThisDriver.length > 0 ? 'live' : 'ok'}">${claimedByThisDriver.length > 0 ? (claimedByThisDriver.length + ' Active') : 'Ready for Dispatch'}</span>
             </div>
           </div>
 
-          ${activeMission ? `
-            <div style="background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:16px;margin-bottom:16px">
-              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-                <div>
-                  <span style="font-size:11.5px;color:var(--text-secondary);font-weight:500">Assigned Container</span>
-                  <h3 style="font-family:var(--font-mono);font-size:20px;font-weight:600;color:var(--accent);margin:2px 0">${esc(activeMission.id)}</h3>
-                  <div style="font-size:12.5px;color:var(--text-secondary)">
-                    <b>${esc(activeMission.ship_id || 'Harbor Vessel')}</b> · ${esc(activeMission.cargo_type || 'General')} · Manifest BL: ${esc(activeMission.bill_of_lading || 'BL-88000')}
-                    ${activeMission.assigned_driver_name ? ` · Driver: <b>${esc(activeMission.assigned_driver_name)}</b>` : ''}
-                  </div>
+          ${claimedByThisDriver.length > 0 ? `
+            <div style="background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;margin-bottom:16px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+                <div style="font-size:12.5px;color:var(--text-secondary)">
+                  <b>${claimedByThisDriver.length}</b> container(s) in current haul · <b>${batchDelivered} of ${batchTotal} delivered</b>
                 </div>
-                <span class="badge-tag ${activeMission.priority === 'High' ? 'bd' : 'ok'}">${esc(activeMission.priority || 'Normal')} Priority</span>
-              </div>
-
-              <!-- Route Stages -->
-              <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;background:var(--card-bg);border:1px solid var(--border-subtle);padding:12px;border-radius:var(--radius-sm);margin-bottom:16px">
-                <div>
-                  <small style="color:var(--text-secondary)">Pickup Point</small>
-                  <div style="font-weight:600;font-size:14px">${esc(activeMission.location || 'Quayside Crane QC-01')}</div>
-                </div>
-                <div style="color:var(--signal-orange);display:flex;align-items:center">${iconSvg("arrowRight", 18)}</div>
-                <div>
-                  <small style="color:var(--text-secondary)">Drop-off Target</small>
-                  <div style="font-weight:600;font-size:14px">${esc(activeMission.warehouse_id ? 'Yard Block ' + activeMission.warehouse_id : 'Storage Yard Block A')}</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-secondary sm" id="driver-mission-confirm-sel-btn" data-a="driverConfirmSelected" ${missionSelectedCount === 0 ? 'disabled title="Select one or more containers"' : ''}>
+                    Confirm selected (${missionSelectedCount})
+                  </button>
+                  <button type="button" class="btn btn-primary sm" id="driver-mission-confirm-all-btn" style="background:var(--status-ok)" data-a="driverConfirmAll" data-i="${esc(claimedByThisDriver.map(function(c) { return c.id; }).join(','))}">
+                    ${iconSvg("check", 14)} <span>Confirm all (${claimedByThisDriver.length})</span>
+                  </button>
                 </div>
               </div>
 
-              <!-- Mission Action Button -->
-              ${activeMission.stage === 2 ? `
-                <button class="btn btn-primary" style="width:100%;padding:14px;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px" data-a="driverLoad" data-i="${esc(activeMission.id)}">
-                  ${iconSvg("truck", 18)} <span>Confirm Container Loaded on Chassis & Begin Transit</span>
-                </button>
-              ` : `
-                <button class="btn btn-primary" style="width:100%;padding:14px;font-size:15px;background:var(--status-ok);display:flex;align-items:center;justify-content:center;gap:8px" data-a="driverDeliver" data-i="${esc(activeMission.id)}">
-                  ${iconSvg("check", 18)} <span>Confirm Delivery to Storage Bay & Release Chassis</span>
-                </button>
-              `}
+              <div style="display:flex;flex-direction:column;gap:8px">
+                ${claimedByThisDriver.map(function(c) {
+                  var isChk = !!missionSelectedSet[c.id];
+                  var stageLabel = c.stage === 2 ? 'At quay' : 'In transit';
+                  var stageCls = c.stage === 2 ? 'live' : 'ok';
+                  var dropTarget = c.warehouse_id ? ('Yard Block ' + c.warehouse_id) : 'Storage Yard';
+                  var rowAct = c.stage === 2 ? 'driverLoad' : 'driverDeliver';
+                  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--card-bg);border:1px solid var(--border-subtle);border-radius:var(--radius-sm)" data-key="dm-${esc(c.id)}">
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                      <input type="checkbox" class="driver-mission-chk" data-a="driverMissionToggleOne" value="${esc(c.id)}" ${isChk ? 'checked' : ''} aria-label="Select ${esc(c.id)}">
+                      <div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                          <b style="font-family:var(--font-mono);color:var(--accent)">${esc(c.id)}</b>
+                          <span class="badge-tag ${stageCls}">${stageLabel}</span>
+                          <span class="badge-tag ${c.priority === 'High' ? 'bd' : 'ok'}">${esc(c.priority || 'Normal')}</span>
+                        </div>
+                        <div style="font-size:12px;color:var(--text-secondary);margin-top:2px">
+                          ${esc(c.ship_id || 'Harbor Vessel')} · ${esc(c.cargo_type || 'General')} · → ${esc(dropTarget)}
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-primary sm" data-a="${rowAct}" data-i="${esc(c.id)}">Confirm</button>
+                  </div>`;
+                }).join('')}
+              </div>
             </div>
           ` : `
             <div style="padding:28px 16px;text-align:center;background:var(--surface-subtle);border:1px solid var(--border-subtle);border-radius:var(--radius-md);margin-bottom:16px">
               <div style="margin-bottom:10px;color:var(--accent);display:inline-flex;align-items:center;justify-content:center">${iconSvg("truck", 32)}</div>
-              <h4 style="font-size:16px;font-weight:600;color:var(--text-primary);margin-bottom:6px">Standing By in Tractor Staging Area</h4>
+              <h4 style="font-size:16px;font-weight:600;color:var(--text-primary);margin-bottom:6px">No active haul</h4>
               <p style="font-size:13px;color:var(--text-secondary);max-width:440px;margin:0 auto 16px">
-                No active container is currently hitched to your vehicle. Select one or multiple manifest containers from the queue below to claim and load.
+                No active haul. Select containers below and click Claim &amp; Load.
               </p>
               ${readyMissions.length ? `
-                <span class="badge-tag ok" style="padding:6px 14px;font-size:12px">Ready for Dispatch · Select containers below</span>
+                <span class="badge-tag ok" style="padding:6px 14px;font-size:12px">${readyMissions.length} container(s) ready below</span>
               ` : `
                 <span class="badge-tag ok">All quayside containers currently dispatched</span>
               `}

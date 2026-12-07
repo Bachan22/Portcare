@@ -997,7 +997,7 @@ window.syncDriverQueueSelectionUI = function() {
   return removed;
 };
 
-async function executeDriverClaimRequest(containerIds, btn) {
+async function executeDriverClaimRequest(containerIds, btn, options) {
   if (!window.AUTH_TOKEN || !window.AUTH_USER) {
     window.POST_LOGIN_REDIRECT = "#driver";
     toast("Sign in with a Driver or Admin account to claim containers.");
@@ -1011,8 +1011,12 @@ async function executeDriverClaimRequest(containerIds, btn) {
     return { ok: false };
   }
 
-  var res = await api.post("/api/containers/claim", {
+  var useAtomic = !!(options && options.atomic);
+  var endpoint = useAtomic ? "/api/driver/claim-batch" : "/api/containers/claim";
+  var res = await api.post(endpoint, {
+    container_ids: ids,
     containerIds: ids,
+    atomic: useAtomic,
     driverName: resolveDriverClaimActorName()
   }, "Failed to claim containers");
 
@@ -1044,12 +1048,13 @@ async function executeDriverClaimRequest(containerIds, btn) {
   window.DRIVER_SELECTED_IDS = (window.DRIVER_SELECTED_IDS || []).filter(function(id) {
     return !claimedSet[id];
   });
+  window.DRIVER_BATCH_TOTAL = (window.DRIVER_BATCH_TOTAL || 0) + claimedIds.length;
 
   if (data.failed && data.failed.length > 0) {
     var failedSummary = data.failed.map(function(f) { return f.id + " (" + f.reason + ")"; }).join("; ");
     toast("Partial claim: " + claimedIds.length + " claimed, " + data.failed.length + " unavailable — " + failedSummary);
   } else {
-    toast(data.message || ("Claimed " + claimedIds.length + " container(s). Ready at quayside."));
+    toast(claimedIds.length + " container(s) claimed and loaded");
   }
 
   await refreshAndSync();
@@ -1119,7 +1124,7 @@ function openDriverBulkClaimModal(selectedIds) {
       return toast("Selected containers are no longer available to claim.");
     }
     await withButtonLock(confirmBtn, async function() {
-      await executeDriverClaimRequest(readyIds, null);
+      await executeDriverClaimRequest(readyIds, null, { atomic: true });
       closeModal();
     });
   };
@@ -1161,29 +1166,95 @@ ACT.driverClearSelection = function() {
   safeRender();
 };
 
-ACT.driverBulkClaim = function() {
+ACT.driverBulkClaim = async function(v, btn) {
   window.syncDriverQueueSelectionUI();
   var selected = (window.DRIVER_SELECTED_IDS || []).slice();
   if (!selected.length) {
     return toast("Select at least one container from the Transfer Manifest Queue.");
   }
-  openDriverBulkClaimModal(selected);
+  if (selected.length > 10) {
+    openDriverBulkClaimModal(selected);
+    var warnEl = document.getElementById("dclm-warn");
+    if (warnEl) {
+      warnEl.textContent = "Large batch (" + selected.length + " containers), please confirm.";
+      warnEl.style.display = "block";
+    }
+    return;
+  }
+  await withButtonLock(btn, async function() {
+    await executeDriverClaimRequest(selected, btn, { atomic: true });
+  });
 };
 
-ACT.driverSelectAllAndClaim = function() {
+ACT.driverSelectAllAndClaim = async function(v, btn) {
   var eligibleIds = getEligibleDriverQueueContainers().map(function(c) { return c.id; });
   if (!eligibleIds.length) {
     return toast("No eligible containers are available in the queue.");
   }
   window.DRIVER_SELECTED_IDS = eligibleIds;
   window.syncDriverQueueSelectionUI();
-  safeRender();
-  openDriverBulkClaimModal(eligibleIds);
+  if (eligibleIds.length > 10) {
+    openDriverBulkClaimModal(eligibleIds);
+    var warnEl = document.getElementById("dclm-warn");
+    if (warnEl) {
+      warnEl.textContent = "Large batch (" + eligibleIds.length + " containers), please confirm.";
+      warnEl.style.display = "block";
+    }
+    return;
+  }
+  await withButtonLock(btn, async function() {
+    await executeDriverClaimRequest(eligibleIds, btn, { atomic: true });
+  });
+};
+
+ACT.driverMissionToggleOne = function(v, el) {
+  var id = String((el && el.value) || v || "").trim();
+  if (!id) return;
+  if (!Array.isArray(window.DRIVER_MISSION_SELECTED_IDS)) window.DRIVER_MISSION_SELECTED_IDS = [];
+  if (el && el.checked) {
+    if (window.DRIVER_MISSION_SELECTED_IDS.indexOf(id) === -1) window.DRIVER_MISSION_SELECTED_IDS.push(id);
+  } else {
+    window.DRIVER_MISSION_SELECTED_IDS = window.DRIVER_MISSION_SELECTED_IDS.filter(function(x) { return x !== id; });
+  }
+  var selBtn = document.getElementById("driver-mission-confirm-sel-btn");
+  if (selBtn) {
+    var k = window.DRIVER_MISSION_SELECTED_IDS.length;
+    selBtn.disabled = k === 0;
+    selBtn.title = k === 0 ? "Select one or more containers" : "";
+    selBtn.textContent = "Confirm selected (" + k + ")";
+  }
+};
+
+ACT.driverConfirmAll = async function(idsStr, btn) {
+  var ids = String(idsStr || "").split(",").map(function(s) { return s.trim(); }).filter(Boolean);
+  if (!ids.length) return toast("No active containers to confirm.");
+  if (ids.length > 10 && !confirm("Large batch (" + ids.length + " containers). Confirm advancing all?")) return;
+  await withButtonLock(btn, async function() {
+    var res = await api.post("/api/containers/move", { container_ids: ids, advanceEach: true }, "Failed to confirm haulage batch");
+    if (!res.ok) return;
+    window.DRIVER_MISSION_SELECTED_IDS = [];
+    toast((res.data && res.data.message) || (ids.length + " container(s) updated"));
+    await refreshAndSync();
+  });
+};
+
+ACT.driverConfirmSelected = async function(v, btn) {
+  var ids = (window.DRIVER_MISSION_SELECTED_IDS || []).slice();
+  if (!ids.length) return toast("Select at least one container in your active haul.");
+  await withButtonLock(btn, async function() {
+    var res = await api.post("/api/containers/move", { container_ids: ids, advanceEach: true }, "Failed to confirm selected containers");
+    if (!res.ok) return;
+    window.DRIVER_MISSION_SELECTED_IDS = [];
+    toast((res.data && res.data.message) || (ids.length + " container(s) updated"));
+    await refreshAndSync();
+  });
 };
 
 ACT.switchDriver = function(val, el, e) {
   var selectEl = $("#driver-selector");
   window.ACTIVE_DRIVER_NAME = (selectEl ? selectEl.value : val) || val;
+  window.DRIVER_MISSION_SELECTED_IDS = [];
+  window.DRIVER_BATCH_TOTAL = 0;
   safeRender();
 };
 

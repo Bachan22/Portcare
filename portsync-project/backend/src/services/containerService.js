@@ -21,15 +21,15 @@ export const containerService = {
     return containerRepository.search(query);
   },
 
-  moveContainers({ ids, toStage, actor = null }) {
+  moveContainers({ ids, toStage, advanceEach = false, actor = null }) {
     if (!Array.isArray(ids) || ids.length === 0) {
       const err = new Error('ids must be a non-empty array of container IDs');
       err.status = 400;
       throw err;
     }
 
-    const targetStage = Number(toStage);
-    if (!Number.isInteger(targetStage) || targetStage < 0 || targetStage > 4) {
+    const targetStage = advanceEach ? null : Number(toStage);
+    if (!advanceEach && (!Number.isInteger(targetStage) || targetStage < 0 || targetStage > 4)) {
       const err = new Error('toStage must be an integer between 0 and 4');
       err.status = 400;
       throw err;
@@ -39,6 +39,8 @@ export const containerService = {
 
     const execute = db.transaction(() => {
       const updatedList = [];
+      const stagesMoved = new Set();
+      const nowIso = new Date().toISOString();
 
       for (const id of ids) {
         const container = containerRepository.findById(id, db);
@@ -59,15 +61,16 @@ export const containerService = {
           throw err;
         }
 
-        if (targetStage !== container.stage + 1) {
+        const itemTargetStage = advanceEach ? (container.stage + 1) : targetStage;
+        if (!Number.isInteger(itemTargetStage) || itemTargetStage > 4 || itemTargetStage !== container.stage + 1) {
           const err = new Error(
-            `Invalid move for ${id}: containers can only move forward one stage at a time (currently ${STAGE_NAMES[container.stage]}, requested ${STAGE_NAMES[targetStage]}).`
+            `Invalid move for ${id}: containers can only move forward one stage at a time (currently ${STAGE_NAMES[container.stage]}, requested ${STAGE_NAMES[itemTargetStage] || itemTargetStage}).`
           );
           err.status = 400;
           throw err;
         }
 
-        if (container.stage === 0 && targetStage === 1) {
+        if (container.stage === 0 && itemTargetStage === 1) {
           const ship = shipRepository.findByName(container.ship_id, db);
           if (!ship || ship.status !== 'Docked') {
             const err = new Error(`Ship ${container.ship_id} must be allocated to a berth before moving containers to Allocated.`);
@@ -78,16 +81,16 @@ export const containerService = {
           }
         }
 
-        const nextLocation = targetStage === 2 ? 'Quay' : STAGE_LOCATIONS[targetStage];
+        const nextLocation = itemTargetStage === 2 ? 'Quay' : STAGE_LOCATIONS[itemTargetStage];
         const updated = containerRepository.update(id, {
-          stage: targetStage,
+          stage: itemTargetStage,
           location: nextLocation
         }, db);
+        stagesMoved.add(itemTargetStage);
 
-        if (targetStage === 3 || targetStage === 4) {
-          const tripStatus = targetStage === 3 ? 'In Transit' : 'Delivered';
-          const nowIso = new Date().toISOString();
-          if (targetStage === 4) {
+        if (itemTargetStage === 3 || itemTargetStage === 4) {
+          const tripStatus = itemTargetStage === 3 ? 'In Transit' : 'Delivered';
+          if (itemTargetStage === 4) {
             db.prepare("UPDATE driver_trips SET status = ?, completed_at = COALESCE(completed_at, ?) WHERE container_id = ? AND status != 'Delivered'")
               .run(tripStatus, nowIso, id);
           } else {
@@ -96,28 +99,41 @@ export const containerService = {
           }
         }
 
+        db.prepare(`
+          INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
+          VALUES (?, ?, ?, 'CONTAINER_MOVED', ?, ?, '127.0.0.1', ?)
+        `).run(
+          actor?.id || null,
+          actor?.username || (actor?.full_name || 'operator'),
+          actor?.role || 'operator',
+          `CONTAINER:${id}`,
+          `Moved ${id} to ${STAGE_NAMES[itemTargetStage]}`,
+          nowIso
+        );
+
         updatedList.push(updated);
       }
 
       warehouseRepository.recomputeAllUtilizations(db);
-      return updatedList;
+      return { updatedList, stagesMoved: [...stagesMoved] };
     });
 
-    const updated = execute();
+    const { updatedList: updated, stagesMoved } = execute();
     publish({
       type: 'CONTAINERS_MOVED',
       entity: 'container',
       ids: updated.map(c => c.id),
-      toStage: targetStage
+      toStage: stagesMoved.length === 1 ? stagesMoved[0] : null
     });
 
     return {
       containers: updated,
-      stageName: STAGE_NAMES[targetStage]
+      stageName: stagesMoved.length === 1 ? STAGE_NAMES[stagesMoved[0]] : 'next stage',
+      mixedStages: stagesMoved.length > 1
     };
   },
 
-  claimContainers({ containerIds, driverName, actor }) {
+  claimContainers({ containerIds, driverName, driverId, actor, atomic = false }) {
     if (!Array.isArray(containerIds) || containerIds.length === 0) {
       const err = new Error('containerIds must be a non-empty array of container IDs');
       err.status = 400;
@@ -131,14 +147,18 @@ export const containerService = {
       throw err;
     }
 
-    const targetDriverName = String(driverName || (actor && actor.full_name) || '').trim();
+    const db = getDatabase();
+    let resolvedDriverName = String(driverName || '').trim();
+    if (!resolvedDriverName && driverId) {
+      const byId = db.prepare('SELECT name FROM drivers WHERE id = ?').get(String(driverId).trim());
+      if (byId) resolvedDriverName = byId.name;
+    }
+    const targetDriverName = resolvedDriverName || String((actor && actor.full_name) || '').trim();
     if (!targetDriverName) {
       const err = new Error('Authenticated driver identity is required');
       err.status = 400;
       throw err;
     }
-
-    const db = getDatabase();
 
     const execute = db.transaction(() => {
       const driverRow = db.prepare('SELECT * FROM drivers WHERE name = ? COLLATE NOCASE').get(targetDriverName);
@@ -152,6 +172,48 @@ export const containerService = {
       const claimed = [];
       const failed = [];
       const results = [];
+
+      if (atomic) {
+        for (const id of uniqueIds) {
+          const container = containerRepository.findById(id, db);
+          if (!container) {
+            failed.push({ id, ok: false, status: 'not_found', reason: `Container ${id} not found` });
+            continue;
+          }
+          if (container.direction === 'export') {
+            failed.push({ id, ok: false, status: 'ineligible', reason: `Container ${id} is an export container outside driver haulage queue` });
+            continue;
+          }
+          if (container.assigned_driver_name) {
+            const isSameDriver = container.assigned_driver_name.toLowerCase() === targetDriverName.toLowerCase();
+            failed.push({
+              id,
+              ok: false,
+              status: isSameDriver ? 'already_claimed_by_you' : 'already_claimed',
+              reason: isSameDriver ? `Container ${id} was already claimed by you` : `Container ${id} is already claimed by ${container.assigned_driver_name}`,
+              assigned_driver_name: container.assigned_driver_name
+            });
+            continue;
+          }
+          if (container.stage !== 1) {
+            failed.push({ id, ok: false, status: 'unavailable', reason: `Container ${id} is no longer eligible (current stage: ${STAGE_NAMES[container.stage] || container.stage})` });
+            continue;
+          }
+          const ship = container.ship_id ? shipRepository.findByName(container.ship_id, db) : null;
+          if (container.ship_id && (!ship || ship.status !== 'Docked')) {
+            failed.push({ id, ok: false, status: 'ineligible', reason: `Vessel ${container.ship_id} must be Docked before claiming container ${id}` });
+          }
+        }
+        if (failed.length > 0) {
+          return {
+            driverId: driverRow ? driverRow.id : null,
+            claimedBy: targetDriverName,
+            claimed: [],
+            failed,
+            results: failed
+          };
+        }
+      }
 
       const updateStmt = db.prepare(`
         UPDATE containers
@@ -277,17 +339,20 @@ export const containerService = {
 
       if (claimed.length > 0) {
         warehouseRepository.recomputeAllUtilizations(db);
-        db.prepare(`
+        const auditStmt = db.prepare(`
           INSERT INTO audit_logs (user_id, username, role, action, resource, details, ip_address, created_at)
           VALUES (?, ?, ?, 'CONTAINERS_CLAIMED', ?, ?, '127.0.0.1', ?)
-        `).run(
-          actor?.id || null,
-          actor?.username || targetDriverName,
-          actor?.role || 'truck_driver',
-          claimed.length === 1 ? `CONTAINER:${claimed[0].id}` : `CONTAINERS:${claimed.length}`,
-          `${targetDriverName} claimed ${claimed.length} container(s): ${claimed.map(c => c.id).join(', ')}${failed.length ? ` (${failed.length} skipped)` : ''}`,
-          nowIso
-        );
+        `);
+        for (const c of claimed) {
+          auditStmt.run(
+            actor?.id || null,
+            actor?.username || targetDriverName,
+            actor?.role || 'truck_driver',
+            `CONTAINER:${c.id}`,
+            `${targetDriverName} claimed ${c.id}`,
+            nowIso
+          );
+        }
       }
 
       return {
