@@ -107,14 +107,18 @@ V.home = function() {
   return `<div class="landing-page-wrap">
     <!-- 1. ENTERPRISE MARITIME HERO -->
     <section class="landing-hero" aria-label="PortSync Intelligent Port Operations">
-      <div class="hero-bg-media" role="img" aria-label="Sunset container port photograph showing a cargo vessel docked alongside blue ship-to-shore quay cranes and terminal haulage corridor"></div>
+      <div class="hero-bg-media" aria-hidden="true">
+        <video id="landing-hero-video" class="hero-bg-video" autoplay muted loop playsinline preload="auto" poster="images/port-hero-video-poster.jpg">
+          <source src="videos/port-hero.mp4" type="video/mp4">
+        </video>
+      </div>
 
       <div class="landing-container-hero">
         <div class="landing-hero-copy">
           <div class="landing-eyebrow-hero">Nhava Sheva Terminal · Operations</div>
 
           <h1 class="landing-title">
-            Intelligent Port<br>
+            <span class="landing-title-lead">Intelligent Port</span><br>
             <span class="landing-title-accent">Operations.</span>
           </h1>
 

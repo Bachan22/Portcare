@@ -1,400 +1,569 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PortSync | Smart Port Pipeline Control Room</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>⚓</text></svg>">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/tokens.css">
-<link rel="stylesheet" href="css/styles.css">
-<script>
-// Legacy UI parameter fallback
-if (window.location.search.indexOf('ui=legacy') !== -1) {
-  window.location.replace('legacy.html' + window.location.hash);
-}
-</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PortSync | Smart Port Pipeline Control Room</title>
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><text y='20' font-size='20'>⚓</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Legacy UI parameter fallback
+    if (window.location.search.indexOf('ui=legacy') !== -1) {
+      window.location.replace('legacy.html' + window.location.hash);
+    }
+  </script>
 </head>
+
 <body>
-<div class="app-shell">
-  <!-- 1. Top Command Bar -->
-  <header class="cmd-bar" id="cmd-bar" role="banner">
-    <div class="cmd-brand-row">
-      <div class="cmd-brand" id="logo-trigger" title="PortSync Home · Shift+Click for Autopilot">
-        <svg class="brand-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4"/><path d="M12 2v3"/></svg>
-        <div class="brand-text">
-          <span class="brand-name">PortSync</span>
-          <span class="brand-sub">Nhava Sheva Terminal · JNPT</span>
+  <div class="app-shell">
+    <!-- 1. Top Command Bar -->
+    <header class="cmd-bar" id="cmd-bar" role="banner">
+      <div class="cmd-brand-row">
+        <div class="cmd-brand" id="logo-trigger" title="PortSync Home · Shift+Click for Autopilot">
+          <svg class="brand-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path
+              d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+            <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76" />
+            <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6" />
+            <path d="M12 10v4" />
+            <path d="M12 2v3" />
+          </svg>
+          <div class="brand-text">
+            <span class="brand-name">PortSync</span>
+            <span class="brand-sub">Nhava Sheva Terminal</span>
+          </div>
+        </div>
+
+        <!-- Mobile Quick Controls (Search + Menu Toggle) -->
+        <div class="cmd-mobile-controls">
+          <button class="cmd-icon-btn cmd-mobile-search" data-a="openPalette" aria-label="Quick Search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+          </button>
+          <button class="cmd-icon-btn" id="mobile-nav-toggle" data-a="toggleMobileNav"
+            aria-label="Toggle navigation menu" aria-expanded="false">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
         </div>
       </div>
 
-      <!-- Mobile Quick Controls (Search + Menu Toggle) -->
-      <div class="cmd-mobile-controls">
-        <button class="cmd-icon-btn cmd-mobile-search" data-a="openPalette" aria-label="Quick Search">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        </button>
-        <button class="cmd-icon-btn" id="mobile-nav-toggle" data-a="toggleMobileNav" aria-label="Toggle navigation menu" aria-expanded="false">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-        </button>
-      </div>
-    </div>
-
-    <!-- Landing Page Navigation (shown on #home) -->
-    <nav class="landing-nav-links" id="landing-nav-links" aria-label="Primary Navigation">
-      <a href="#home" data-a="scrollLandingTop" class="landing-nav-link is-active">Home</a>
-      <div class="landing-nav-dropdown" id="landing-ops-dropdown">
-        <button type="button" class="landing-nav-link landing-nav-dropbtn" data-a="toggleLandingOpsMenu" aria-expanded="false" aria-haspopup="true">
-          <span>Operations</span>
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
-        <div class="landing-nav-menu" role="menu">
-          <a href="#pulse" role="menuitem">Operations Pulse</a>
-          <a href="#arrivals" role="menuitem">Arrivals &amp; Berths</a>
-          <a href="#allocation" role="menuitem">Allocation Desk</a>
-          <a href="#equipment" role="menuitem">Equipment &amp; Fleet</a>
-          <a href="#driver" role="menuitem">Driver Console</a>
-          <a href="#yard" role="menuitem">Yard &amp; Cargo</a>
-          <a href="#dispatch" role="menuitem">Dispatch Hub</a>
-          <a href="#export" role="menuitem">Export Cargo</a>
+      <!-- Landing Page Navigation (shown on #home) -->
+      <nav class="landing-nav-links" id="landing-nav-links" aria-label="Primary Navigation">
+        <a href="#home" data-a="scrollLandingTop" class="landing-nav-link is-active">Home</a>
+        <div class="landing-nav-dropdown" id="landing-ops-dropdown">
+          <button type="button" class="landing-nav-link landing-nav-dropbtn" data-a="toggleLandingOpsMenu"
+            aria-expanded="false" aria-haspopup="true">
+            <span>Operations</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+              stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </button>
+          <div class="landing-nav-menu" role="menu">
+            <a href="#pulse" role="menuitem">Operations Pulse</a>
+            <a href="#arrivals" role="menuitem">Arrivals &amp; Berths</a>
+            <a href="#allocation" role="menuitem">Allocation Desk</a>
+            <a href="#equipment" role="menuitem">Equipment &amp; Fleet</a>
+            <a href="#driver" role="menuitem">Driver Console</a>
+            <a href="#yard" role="menuitem">Yard &amp; Cargo</a>
+            <a href="#dispatch" role="menuitem">Dispatch Hub</a>
+            <a href="#export" role="menuitem">Export Cargo</a>
+          </div>
         </div>
+        <a href="#twin" class="landing-nav-link">Digital Twin</a>
+        <a href="#insights" class="landing-nav-link">Insights</a>
+        <a href="#home" data-a="scrollLandingAbout" class="landing-nav-link">About</a>
+      </nav>
+
+      <!-- Global Search / Command Palette Trigger -->
+      <button class="cmd-search-btn" id="open-cmd-palette-btn" data-a="openPalette"
+        aria-label="Open command palette (Ctrl+K)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <span>Quick jump or action...</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+
+      <div class="cmd-actions" id="cmd-actions-menu">
+        <!-- Judge Tour Walkthrough Button -->
+        <button class="btn btn-tertiary sm nav-btn-ghost" id="start-tour-btn" data-a="startTour"
+          title="6-step guided walkthrough">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
+          </svg>
+          <span>Tour</span>
+        </button>
+
+        <!-- Autopilot Status Pill (Clickable) -->
+        <button class="btn btn-secondary sm nav-btn-glass" id="autopilot-pill-btn" data-a="openAutopilotModal"
+          title="Autonomous demo storyline status" style="font-family:var(--font-mono);font-size:11.5px">
+          <span class="status-dot wa" id="ap-dot" style="display:none"></span>
+          <span id="ap-label">Autopilot</span>
+        </button>
+
+        <!-- Health Pill -->
+        <div class="health-pill" id="health-pill" title="Server-derived composite port health score">
+          <span class="health-val" id="hl-val">--</span>
+          <span class="health-band" id="hl-band">Port Health</span>
+        </div>
+
+        <!-- Live Connection Pill -->
+        <div class="live-pill" id="sse-pill">
+          <span class="live-pulse-dot" id="live-dot"></span>
+          <span id="sse-text">Live</span>
+        </div>
+
+        <!-- Live Monospace Clock -->
+        <time class="cmd-clock" id="clk">00:00:00</time>
+
+        <!-- Alerts Bell -->
+        <button class="cmd-icon-btn" id="alerts-toggle-btn" data-a="openAlerts" aria-label="View live alerts">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          <span class="badge" id="alerts-badge" style="display:none">0</span>
+        </button>
+
+        <!-- Control Room Assistant Trigger -->
+        <button class="btn btn-secondary sm nav-btn-accent" id="open-assistant-btn" data-a="openAssistant">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>Assistant</span>
+        </button>
       </div>
-      <a href="#twin" class="landing-nav-link">Digital Twin</a>
-      <a href="#insights" class="landing-nav-link">Insights</a>
-      <a href="#home" data-a="scrollLandingAbout" class="landing-nav-link">About</a>
+    </header>
+
+    <!-- 2. Stage Rail (Pipeline Flow Navigation) -->
+    <nav class="stage-rail" id="stage-rail" aria-label="Port Operational Pipeline Navigation">
+      <!-- Dynamic links rendered by main.js router -->
     </nav>
 
-    <!-- Global Search / Command Palette Trigger -->
-    <button class="cmd-search-btn" id="open-cmd-palette-btn" data-a="openPalette" aria-label="Open command palette (Ctrl+K)">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <span>Quick jump or action...</span>
-      <kbd>Ctrl K</kbd>
-    </button>
-
-    <div class="cmd-actions" id="cmd-actions-menu">
-      <!-- Judge Tour Walkthrough Button -->
-      <button class="btn btn-tertiary sm nav-btn-ghost" id="start-tour-btn" data-a="startTour" title="6-step guided walkthrough">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-        <span>Tour</span>
-      </button>
-
-      <!-- Autopilot Status Pill (Clickable) -->
-      <button class="btn btn-secondary sm nav-btn-glass" id="autopilot-pill-btn" data-a="openAutopilotModal" title="Autonomous demo storyline status" style="font-family:var(--font-mono);font-size:11.5px">
-        <span class="status-dot wa" id="ap-dot" style="display:none"></span>
-        <span id="ap-label">Autopilot</span>
-      </button>
-
-      <!-- Health Pill -->
-      <div class="health-pill" id="health-pill" title="Server-derived composite port health score">
-        <span class="health-val" id="hl-val">--</span>
-        <span class="health-band" id="hl-band">Port Health</span>
-      </div>
-
-      <!-- Live Connection Pill -->
-      <div class="live-pill" id="sse-pill">
-        <span class="live-pulse-dot" id="live-dot"></span>
-        <span id="sse-text">Live</span>
-      </div>
-
-      <!-- Live Monospace Clock -->
-      <time class="cmd-clock" id="clk">00:00:00</time>
-
-      <!-- Alerts Bell -->
-      <button class="cmd-icon-btn" id="alerts-toggle-btn" data-a="openAlerts" aria-label="View live alerts">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <span class="badge" id="alerts-badge" style="display:none">0</span>
-      </button>
-
-      <!-- Control Room Assistant Trigger -->
-      <button class="btn btn-secondary sm nav-btn-accent" id="open-assistant-btn" data-a="openAssistant">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>Assistant</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- 2. Stage Rail (Pipeline Flow Navigation) -->
-  <nav class="stage-rail" id="stage-rail" aria-label="Port Operational Pipeline Navigation">
-    <!-- Dynamic links rendered by main.js router -->
-  </nav>
-
-  <!-- 3. Dynamic Control Room Viewport -->
-  <main class="control-room-view" id="view" role="main"></main>
-</div>
-
-<!-- Command Palette Modal (Ctrl+K) -->
-<div class="modal-backdrop" id="cmd-palette-modal">
-  <div class="cmd-palette" role="dialog" aria-label="Quick Jump Command Palette">
-    <div class="cmd-palette-input-wrap">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--dm-teal, #287A83)" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input class="cmd-palette-input" id="cmd-palette-input" placeholder="Jump to vessel, container ID, equipment or action..." autocomplete="off">
-      <kbd>Esc</kbd>
-    </div>
-    <div class="cmd-palette-results" id="cmd-palette-results"></div>
+    <!-- 3. Dynamic Control Room Viewport -->
+    <main class="control-room-view" id="view" role="main"></main>
   </div>
-</div>
 
-<!-- Autopilot & Demo Admin Modal -->
-<div class="modal-backdrop" id="autopilot-modal">
-  <div class="panel-dark" style="width:min(480px,92vw);box-shadow:0 16px 36px rgba(24,59,80,0.16)">
-    <div class="slide-drawer-header">
-      <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Operations Playback Controller</span></h3>
-      <button class="cmd-icon-btn" data-a="closeModals" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  <!-- Command Palette Modal (Ctrl+K) -->
+  <div class="modal-backdrop" id="cmd-palette-modal">
+    <div class="cmd-palette" role="dialog" aria-label="Quick Jump Command Palette">
+      <div class="cmd-palette-input-wrap">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--dm-teal, #287A83)" stroke-width="2">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input class="cmd-palette-input" id="cmd-palette-input"
+          placeholder="Jump to vessel, container ID, equipment or action..." autocomplete="off">
+        <kbd>Esc</kbd>
+      </div>
+      <div class="cmd-palette-results" id="cmd-palette-results"></div>
     </div>
-    <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px">
-      Automated simulation storyline runs live through PortSync APIs: vessel arrivals, berth allocations, container moves, equipment alerts, and dispatches.
-    </p>
-    <div style="background:var(--surface-subtle);padding:12px;border-radius:var(--radius-md);border:1px solid var(--border-subtle);margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
-        <span style="font-size:12px;color:var(--text-secondary)">Playback Status:</span>
-        <b id="ap-modal-status" style="font-family:var(--font-mono);color:var(--accent)">Idle</b>
+  </div>
+
+  <!-- Autopilot & Demo Admin Modal -->
+  <div class="modal-backdrop" id="autopilot-modal">
+    <div class="panel-dark" style="width:min(480px,92vw);box-shadow:0 16px 36px rgba(24,59,80,0.16)">
+      <div class="slide-drawer-header">
+        <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg><span>Operations Playback Controller</span></h3>
+        <button class="cmd-icon-btn" data-a="closeModals" aria-label="Close"><svg width="15" height="15"
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg></button>
       </div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
-        <span style="font-size:12px;color:var(--text-secondary)">Storyline Progress:</span>
-        <b id="ap-modal-step" style="font-family:var(--font-mono)">Step 0 / 8</b>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px">
+        Automated simulation storyline runs live through PortSync APIs: vessel arrivals, berth allocations, container
+        moves, equipment alerts, and dispatches.
+      </p>
+      <div
+        style="background:var(--surface-subtle);padding:12px;border-radius:var(--radius-md);border:1px solid var(--border-subtle);margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <span style="font-size:12px;color:var(--text-secondary)">Playback Status:</span>
+          <b id="ap-modal-status" style="font-family:var(--font-mono);color:var(--accent)">Idle</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+          <span style="font-size:12px;color:var(--text-secondary)">Storyline Progress:</span>
+          <b id="ap-modal-step" style="font-family:var(--font-mono)">Step 0 / 8</b>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:12px;color:var(--text-secondary)">Simulation Speed:</span>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-secondary sm" id="ap-spd-1" data-a="setAutopilotSpeed" data-i="1">1x (Real)</button>
+            <button class="btn btn-secondary sm" id="ap-spd-3" data-a="setAutopilotSpeed" data-i="3">3x (Fast)</button>
+          </div>
+        </div>
       </div>
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <button class="btn btn-primary" style="flex:1" data-a="startAutopilot">Start Storyline</button>
+        <button class="btn btn-secondary" style="flex:1" data-a="stopAutopilot">Stop Storyline</button>
+      </div>
+      <div
+        style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:11.5px;color:var(--text-muted)">Reset to baseline state:</span>
+        <button class="btn btn-tertiary sm" data-a="resetDemoConfirm" style="color:var(--status-danger)">Reset
+          Database</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Judge Tour Spotlight Overlay -->
+  <div class="modal-backdrop" id="judge-tour-overlay">
+    <div class="panel-dark" style="width:min(520px,94vw);border-left:4px solid var(--signal-orange)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span class="badge-tag ok" id="tour-step-badge">Step 1 of 6</span>
+      </div>
+      <h3 id="tour-title"
+        style="font-family:var(--font-heading);font-size:18px;margin-bottom:8px;color:var(--text-primary)"></h3>
+      <p id="tour-desc" style="font-size:13.5px;color:var(--text-dark-sec);line-height:1.5;margin-bottom:18px"></p>
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:12px;color:var(--text-secondary)">Simulation Speed:</span>
-        <div style="display:flex;gap:6px">
-          <button class="btn btn-secondary sm" id="ap-spd-1" data-a="setAutopilotSpeed" data-i="1">1x (Real)</button>
-          <button class="btn btn-secondary sm" id="ap-spd-3" data-a="setAutopilotSpeed" data-i="3">3x (Fast)</button>
+        <button class="btn btn-tertiary sm" data-a="closeTour">Skip Tour</button>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-secondary sm" id="tour-prev-btn" data-a="tourPrev">Previous</button>
+          <button class="btn btn-primary sm" id="tour-next-btn" data-a="tourNext">Next Step</button>
         </div>
       </div>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:14px">
-      <button class="btn btn-primary" style="flex:1" data-a="startAutopilot">Start Storyline</button>
-      <button class="btn btn-secondary" style="flex:1" data-a="stopAutopilot">Stop Storyline</button>
-    </div>
-    <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;justify-content:space-between;align-items:center">
-      <span style="font-size:11.5px;color:var(--text-muted)">Reset to baseline state:</span>
-      <button class="btn btn-tertiary sm" data-a="resetDemoConfirm" style="color:var(--status-danger)">Reset Database</button>
-    </div>
   </div>
-</div>
 
-<!-- Judge Tour Spotlight Overlay -->
-<div class="modal-backdrop" id="judge-tour-overlay">
-  <div class="panel-dark" style="width:min(520px,94vw);border-left:4px solid var(--signal-orange)">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-      <span class="badge-tag ok" id="tour-step-badge">Step 1 of 6</span>
-    </div>
-    <h3 id="tour-title" style="font-family:var(--font-heading);font-size:18px;margin-bottom:8px;color:var(--text-primary)"></h3>
-    <p id="tour-desc" style="font-size:13.5px;color:var(--text-dark-sec);line-height:1.5;margin-bottom:18px"></p>
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <button class="btn btn-tertiary sm" data-a="closeTour">Skip Tour</button>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-secondary sm" id="tour-prev-btn" data-a="tourPrev">Previous</button>
-        <button class="btn btn-primary sm" id="tour-next-btn" data-a="tourNext">Next Step</button>
-      </div>
-    </div>
-  </div>
-</div>
+  <!-- Slide-over Drawer Backdrop -->
+  <div class="drawer-backdrop" id="drawer-backdrop" data-a="closeDrawers"></div>
 
-<!-- Slide-over Drawer Backdrop -->
-<div class="drawer-backdrop" id="drawer-backdrop" data-a="closeDrawers"></div>
-
-<!-- Operator Assistant Drawer (with Voice Input) -->
-<aside class="slide-drawer" id="assistant-drawer" role="dialog" aria-label="Control Room Assistant">
-  <div class="slide-drawer-header">
-    <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg><span>Control Room Assistant</span><span id="assistant-source-badge" style="font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--surface-subtle);border:1px solid var(--border-subtle);color:var(--text-secondary);display:none"></span></h3>
-    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <p style="font-size:12px;color:var(--text-secondary);margin-bottom:10px">
-    Ask live questions or run port queries via voice or text.
-  </p>
-  <!-- Question Chips -->
-  <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px">
-    <button class="btn btn-secondary sm" data-a="askChip" data-i="Which berth is free right now?">Free berths?</button>
-    <button class="btn btn-secondary sm" data-a="askChip" data-i="Recommend allocation for MV Ganga">Allocate MV Ganga</button>
-    <button class="btn btn-secondary sm" data-a="askChip" data-i="Which equipment needs maintenance?">Equipment risk?</button>
-    <button class="btn btn-secondary sm" data-a="askChip" data-i="Show carbon savings today">Carbon savings?</button>
-  </div>
-  <div id="ch" style="flex:1;min-height:0;overflow-y:auto;background:var(--surface-subtle);border-radius:var(--radius-md);padding:12px;border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:10px;margin-bottom:12px"></div>
-  <div style="display:flex;gap:8px">
-    <input id="ci" style="flex:1;background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px 12px;border-radius:var(--radius-md);outline:none;font-size:13.5px" placeholder="Ask question or enter command...">
-    <button class="btn btn-secondary" id="voice-btn" data-a="toggleVoice" title="Click to speak (Web Speech API)" aria-label="Voice input">
-      <svg id="mic-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-    </button>
-    <button class="btn btn-primary" id="cs2" data-a="sendAssistant">Send</button>
-  </div>
-</aside>
-
-<!-- Live Alerts Drawer -->
-<aside class="slide-drawer" id="alerts-drawer" role="dialog" aria-label="Active Port Alerts">
-  <div class="slide-drawer-header">
-    <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span>Live Operational Alerts</span></h3>
-    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <div id="alerts-drawer-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px"></div>
-</aside>
-
-<!-- Register Ship Drawer -->
-<aside class="slide-drawer" id="ship-drawer" role="dialog" aria-label="Register Vessel">
-  <div class="slide-drawer-header">
-    <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4"/></svg><span>Register Arriving Vessel</span></h3>
-    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <div style="display:flex;flex-direction:column;gap:12px">
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      Vessel Name
-      <input id="sn" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)" placeholder="e.g. MV Mahanadi">
-    </label>
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      Priority
-      <select id="sp" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
-    </label>
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      Cargo Type
-      <select id="sy" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
-    </label>
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      Container Count (1-40)
-      <input id="sc" type="number" min="1" max="40" value="6" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
-    </label>
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      ETA (minutes from now)
-      <input id="se" type="number" min="0" value="12" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
-    </label>
-    <button class="btn btn-primary" style="margin-top:10px" data-a="addShip">Register Vessel</button>
-  </div>
-</aside>
-
-<!-- Add Container Manifest Drawer -->
-<aside class="slide-drawer" id="container-drawer" role="dialog" aria-label="Add Container Manifest">
-  <div class="slide-drawer-header">
-    <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg><span>Add Manifest Container</span></h3>
-    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <div style="display:flex;flex-direction:column;gap:12px">
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      Target Vessel
-      <select id="cs" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"></select>
-    </label>
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      Cargo Type
-      <select id="cc" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="General" selected>General</option><option value="Reefer">Reefer</option><option value="Hazmat">Hazmat</option></select>
-    </label>
-    <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
-      Priority
-      <select id="cp" style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"><option value="High">High</option><option value="Medium" selected>Medium</option><option value="Low">Low</option></select>
-    </label>
-    <button class="btn btn-primary" style="margin-top:10px" data-a="addC">Add Container</button>
-  </div>
-</aside>
-
-<!-- Schedule Dispatch Drawer -->
-<aside class="slide-drawer" id="dispatch-drawer" role="dialog" aria-label="Schedule Intermodal Dispatch">
-  <div class="slide-drawer-header">
-    <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg><span>Schedule Intermodal Dispatch</span></h3>
-    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <div style="display:flex;flex-direction:column;gap:12px">
-    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
-      Freight Destination & Mode
-      <select id="disp-route" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
-        <option value="Rail - Delhi ICD" selected>Rail - Delhi ICD (Dedicated Freight)</option>
-        <option value="Rail - Ahmedabad">Rail - Ahmedabad ICD</option>
-        <option value="Road - Pune">Road - Pune Logistics Park</option>
-        <option value="Road - Nashik">Road - Nashik Agro Hub</option>
-      </select>
-    </label>
-    <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
-      Scheduled Departure Time
-      <input id="disp-time" type="time" value="16:00" style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
-    </label>
-    <button class="btn btn-primary" style="margin-top:10px" data-a="addDispatch">Plan Outbound Dispatch</button>
-  </div>
-</aside>
-
-<!-- Asset / Container Detail Drawer -->
-<aside class="slide-drawer" id="detail-drawer" role="dialog" aria-label="Asset Telemetry Detail">
-  <div class="slide-drawer-header">
-    <h3 id="detail-drawer-title">Asset Detail</h3>
-    <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
-  </div>
-  <div id="detail-drawer-content" style="flex:1;overflow-y:auto"></div>
-</aside>
-
-<!-- Quick Allocation Modal (used by drag-and-drop & action list) -->
-<div class="modal-backdrop" id="quick-modal-backdrop">
-  <div class="panel-dark" id="quick-modal" style="width:min(440px,92vw);box-shadow:0 16px 40px rgba(0,0,0,0.6)">
+  <!-- Operator Assistant Drawer (with Voice Input) -->
+  <aside class="slide-drawer" id="assistant-drawer" role="dialog" aria-label="Control Room Assistant">
     <div class="slide-drawer-header">
-      <h3 id="qm-title">Direct Dock Allocation</h3>
+      <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="10" rx="2" />
+          <circle cx="12" cy="5" r="2" />
+          <path d="M12 7v4" />
+          <line x1="8" y1="16" x2="8" y2="16" />
+          <line x1="16" y1="16" x2="16" y2="16" />
+        </svg><span>Control Room Assistant</span><span id="assistant-source-badge"
+          style="font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--surface-subtle);border:1px solid var(--border-subtle);color:var(--text-secondary);display:none"></span>
+      </h3>
+      <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg></button>
     </div>
-    <p id="qm-desc" style="font-size:13px;color:var(--text-dark-sec);margin-bottom:12px"></p>
-    <div id="qm-details" style="font-size:12.5px;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:12px;margin-bottom:16px"></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px">
-      <button class="btn btn-secondary sm" data-a="closeQuickModal">Cancel</button>
-      <button class="btn btn-primary sm" id="qm-confirm-btn" data-a="confirmQuickAlloc">Confirm Allocation</button>
+    <p style="font-size:12px;color:var(--text-secondary);margin-bottom:10px">
+      Ask live questions or run port queries via voice or text.
+    </p>
+    <!-- Question Chips -->
+    <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px">
+      <button class="btn btn-secondary sm" data-a="askChip" data-i="Which berth is free right now?">Free
+        berths?</button>
+      <button class="btn btn-secondary sm" data-a="askChip" data-i="Recommend allocation for MV Ganga">Allocate MV
+        Ganga</button>
+      <button class="btn btn-secondary sm" data-a="askChip" data-i="Which equipment needs maintenance?">Equipment
+        risk?</button>
+      <button class="btn btn-secondary sm" data-a="askChip" data-i="Show carbon savings today">Carbon savings?</button>
     </div>
-  </div>
-</div>
+    <div id="ch"
+      style="flex:1;min-height:0;overflow-y:auto;background:var(--surface-subtle);border-radius:var(--radius-md);padding:12px;border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:10px;margin-bottom:12px">
+    </div>
+    <div style="display:flex;gap:8px">
+      <input id="ci"
+        style="flex:1;background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px 12px;border-radius:var(--radius-md);outline:none;font-size:13.5px"
+        placeholder="Ask question or enter command...">
+      <button class="btn btn-secondary" id="voice-btn" data-a="toggleVoice" title="Click to speak (Web Speech API)"
+        aria-label="Voice input">
+        <svg id="mic-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+          <line x1="12" y1="19" x2="12" y2="23" />
+          <line x1="8" y1="23" x2="16" y2="23" />
+        </svg>
+      </button>
+      <button class="btn btn-primary" id="cs2" data-a="sendAssistant">Send</button>
+    </div>
+  </aside>
 
-<!-- Toast Notice -->
-<div class="toast-notice" id="toast" role="status">
-  <span id="toast-text"></span>
-  <button class="btn btn-secondary sm" id="toast-undo-btn" style="display:none;padding:2px 8px;font-size:11.5px">Undo</button>
-</div>
-
-<!-- Admin Add User Modal -->
-<div class="modal-backdrop" id="admin-user-modal">
-  <div class="panel-dark" style="width:min(460px,92vw);box-shadow:0 16px 40px rgba(0,0,0,0.7)">
+  <!-- Live Alerts Drawer -->
+  <aside class="slide-drawer" id="alerts-drawer" role="dialog" aria-label="Active Port Alerts">
     <div class="slide-drawer-header">
-      <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg><span>Add Staff User Account</span></h3>
-      <button class="cmd-icon-btn" data-a="closeAddUserModal" aria-label="Close"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2">
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg><span>Live Operational Alerts</span></h3>
+      <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg></button>
     </div>
-    <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
-      <div>
-        <label style="font-size:11.5px;color:var(--text-dark-sec)">Full Name</label>
-        <input type="text" id="nu-name" placeholder="e.g. Vikram Sharma" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
-      </div>
-      <div>
-        <label style="font-size:11.5px;color:var(--text-dark-sec)">Username</label>
-        <input type="text" id="nu-user" placeholder="e.g. vikram.s" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
-      </div>
-      <div>
-        <label style="font-size:11.5px;color:var(--text-dark-sec)">Password</label>
-        <input type="password" id="nu-pass" value="password123" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
-      </div>
-      <div>
-        <label style="font-size:11.5px;color:var(--text-dark-sec)">Department</label>
-        <input type="text" id="nu-dept" placeholder="e.g. Terminal Operations" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
-      </div>
-      <div>
-        <label style="font-size:11.5px;color:var(--text-dark-sec)">Role & Access Policy</label>
-        <select id="nu-role" style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
-          <option value="admin">Central Administrator</option>
-          <option value="port_manager">Port Manager</option>
-          <option value="ship_ops">Ship Operations Officer</option>
-          <option value="berth_manager">Berth Master</option>
-          <option value="crane_operator">Crane Operator</option>
-          <option value="truck_driver">Truck Driver</option>
-          <option value="fleet_manager">Fleet Manager</option>
-          <option value="warehouse_manager">Warehouse Manager</option>
-          <option value="dispatch_manager">Dispatch Manager</option>
-          <option value="maintenance_engineer">Maintenance Engineer</option>
-          <option value="ai_analyst">AI Operations Analyst</option>
-          <option value="super_admin">Super Administrator</option>
+    <div id="alerts-drawer-list" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px"></div>
+  </aside>
+
+  <!-- Register Ship Drawer -->
+  <aside class="slide-drawer" id="ship-drawer" role="dialog" aria-label="Register Vessel">
+    <div class="slide-drawer-header">
+      <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2">
+          <path
+            d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+          <path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76" />
+          <path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6" />
+          <path d="M12 10v4" />
+        </svg><span>Register Arriving Vessel</span></h3>
+      <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg></button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        Vessel Name
+        <input id="sn"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"
+          placeholder="e.g. MV Mahanadi">
+      </label>
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        Priority
+        <select id="sp"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+          <option value="High">High</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="Low">Low</option>
         </select>
+      </label>
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        Cargo Type
+        <select id="sy"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+          <option value="General" selected>General</option>
+          <option value="Reefer">Reefer</option>
+          <option value="Hazmat">Hazmat</option>
+        </select>
+      </label>
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        Container Count (1-40)
+        <input id="sc" type="number" min="1" max="40" value="6"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+      </label>
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        ETA (minutes from now)
+        <input id="se" type="number" min="0" value="12"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+      </label>
+      <button class="btn btn-primary" style="margin-top:10px" data-a="addShip">Register Vessel</button>
+    </div>
+  </aside>
+
+  <!-- Add Container Manifest Drawer -->
+  <aside class="slide-drawer" id="container-drawer" role="dialog" aria-label="Add Container Manifest">
+    <div class="slide-drawer-header">
+      <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2">
+          <rect x="2" y="7" width="20" height="14" rx="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </svg><span>Add Manifest Container</span></h3>
+      <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg></button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        Target Vessel
+        <select id="cs"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)"></select>
+      </label>
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        Cargo Type
+        <select id="cc"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+          <option value="General" selected>General</option>
+          <option value="Reefer">Reefer</option>
+          <option value="Hazmat">Hazmat</option>
+        </select>
+      </label>
+      <label style="font-size:12.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:4px">
+        Priority
+        <select id="cp"
+          style="background:var(--card-bg);border:1px solid var(--border-subtle);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+          <option value="High">High</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="Low">Low</option>
+        </select>
+      </label>
+      <button class="btn btn-primary" style="margin-top:10px" data-a="addC">Add Container</button>
+    </div>
+  </aside>
+
+  <!-- Schedule Dispatch Drawer -->
+  <aside class="slide-drawer" id="dispatch-drawer" role="dialog" aria-label="Schedule Intermodal Dispatch">
+    <div class="slide-drawer-header">
+      <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="2">
+          <circle cx="6" cy="19" r="3" />
+          <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+          <circle cx="18" cy="5" r="3" />
+        </svg><span>Schedule Intermodal Dispatch</span></h3>
+      <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg></button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+        Freight Destination & Mode
+        <select id="disp-route"
+          style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+          <option value="Rail - Delhi ICD" selected>Rail - Delhi ICD (Dedicated Freight)</option>
+          <option value="Rail - Ahmedabad">Rail - Ahmedabad ICD</option>
+          <option value="Road - Pune">Road - Pune Logistics Park</option>
+          <option value="Road - Nashik">Road - Nashik Agro Hub</option>
+        </select>
+      </label>
+      <label style="font-size:12.5px;color:var(--text-dark-sec);display:flex;flex-direction:column;gap:4px">
+        Scheduled Departure Time
+        <input id="disp-time" type="time" value="16:00"
+          style="background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:8px;border-radius:var(--radius-md)">
+      </label>
+      <button class="btn btn-primary" style="margin-top:10px" data-a="addDispatch">Plan Outbound Dispatch</button>
+    </div>
+  </aside>
+
+  <!-- Asset / Container Detail Drawer -->
+  <aside class="slide-drawer" id="detail-drawer" role="dialog" aria-label="Asset Telemetry Detail">
+    <div class="slide-drawer-header">
+      <h3 id="detail-drawer-title">Asset Detail</h3>
+      <button class="cmd-icon-btn" data-a="closeDrawers" aria-label="Close"><svg width="15" height="15"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg></button>
+    </div>
+    <div id="detail-drawer-content" style="flex:1;overflow-y:auto"></div>
+  </aside>
+
+  <!-- Quick Allocation Modal (used by drag-and-drop & action list) -->
+  <div class="modal-backdrop" id="quick-modal-backdrop">
+    <div class="panel-dark" id="quick-modal" style="width:min(440px,92vw);box-shadow:0 16px 40px rgba(0,0,0,0.6)">
+      <div class="slide-drawer-header">
+        <h3 id="qm-title">Direct Dock Allocation</h3>
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
-        <button class="btn btn-secondary sm" data-a="closeAddUserModal">Cancel</button>
-        <button class="btn btn-primary sm" id="create-user-btn" data-a="createUserSubmit">Create Account</button>
+      <p id="qm-desc" style="font-size:13px;color:var(--text-dark-sec);margin-bottom:12px"></p>
+      <div id="qm-details"
+        style="font-size:12.5px;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);border-radius:var(--radius-md);padding:12px;margin-bottom:16px">
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button class="btn btn-secondary sm" data-a="closeQuickModal">Cancel</button>
+        <button class="btn btn-primary sm" id="qm-confirm-btn" data-a="confirmQuickAlloc">Confirm Allocation</button>
       </div>
     </div>
   </div>
-</div>
 
-<!-- Scripts -->
-<script src="js/api.js"></script>
-<script src="js/data.js"></script>
-<script src="js/selectors.js"></script>
-<script src="js/twin/viewModel.js"></script>
-<script src="js/views.js"></script>
-<script src="js/roleViews.js"></script>
-<script src="js/actions.js"></script>
-<script src="js/exportView.js"></script>
-<script src="js/main.js"></script>
+  <!-- Toast Notice -->
+  <div class="toast-notice" id="toast" role="status">
+    <span id="toast-text"></span>
+    <button class="btn btn-secondary sm" id="toast-undo-btn"
+      style="display:none;padding:2px 8px;font-size:11.5px">Undo</button>
+  </div>
+
+  <!-- Admin Add User Modal -->
+  <div class="modal-backdrop" id="admin-user-modal">
+    <div class="panel-dark" style="width:min(460px,92vw);box-shadow:0 16px 40px rgba(0,0,0,0.7)">
+      <div class="slide-drawer-header">
+        <h3 style="display:flex;align-items:center;gap:8px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="8.5" cy="7" r="4" />
+            <line x1="20" y1="8" x2="20" y2="14" />
+            <line x1="23" y1="11" x2="17" y2="11" />
+          </svg><span>Add Staff User Account</span></h3>
+        <button class="cmd-icon-btn" data-a="closeAddUserModal" aria-label="Close"><svg width="15" height="15"
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg></button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dark-sec)">Full Name</label>
+          <input type="text" id="nu-name" placeholder="e.g. Vikram Sharma"
+            style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dark-sec)">Username</label>
+          <input type="text" id="nu-user" placeholder="e.g. vikram.s"
+            style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dark-sec)">Password</label>
+          <input type="password" id="nu-pass" value="password123"
+            style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dark-sec)">Department</label>
+          <input type="text" id="nu-dept" placeholder="e.g. Terminal Operations"
+            style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--text-dark-sec)">Role & Access Policy</label>
+          <select id="nu-role"
+            style="width:100%;background:var(--fjord-blue-raised);border:1px solid var(--fjord-line);color:var(--text-primary);padding:7px 10px;border-radius:var(--radius-sm)">
+            <option value="admin">Central Administrator</option>
+            <option value="port_manager">Port Manager</option>
+            <option value="ship_ops">Ship Operations Officer</option>
+            <option value="berth_manager">Berth Master</option>
+            <option value="crane_operator">Crane Operator</option>
+            <option value="truck_driver">Truck Driver</option>
+            <option value="fleet_manager">Fleet Manager</option>
+            <option value="warehouse_manager">Warehouse Manager</option>
+            <option value="dispatch_manager">Dispatch Manager</option>
+            <option value="maintenance_engineer">Maintenance Engineer</option>
+            <option value="ai_analyst">AI Operations Analyst</option>
+            <option value="super_admin">Super Administrator</option>
+          </select>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
+          <button class="btn btn-secondary sm" data-a="closeAddUserModal">Cancel</button>
+          <button class="btn btn-primary sm" id="create-user-btn" data-a="createUserSubmit">Create Account</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/api.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/selectors.js"></script>
+  <script src="js/twin/viewModel.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/roleViews.js"></script>
+  <script src="js/actions.js"></script>
+  <script src="js/exportView.js"></script>
+  <script src="js/main.js"></script>
 </body>
+
 </html>

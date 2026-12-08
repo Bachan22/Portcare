@@ -274,6 +274,10 @@ function patchNode(target, source) {
       // Preserve mounted interactive 3D WebGL canvas across live DOM morphs
       return;
     }
+    if (target.id === "landing-hero-video") {
+      // Preserve active HTML5 hero video playback across live DOM morphs
+      return;
+    }
 
     reconcileChildren(target, source);
   }
@@ -622,6 +626,7 @@ async function applyLiveUpdate() {
         window.syncDriverQueueSelectionUI();
       }
     } else if (r === "home") {
+      ensureLandingHeroVideo();
       document.querySelectorAll(".reveal-on-scroll").forEach(function(el) {
         el.classList.add("is-visible");
       });
@@ -662,7 +667,19 @@ function runMetricCountUp(container) {
   });
 }
 
+function ensureLandingHeroVideo() {
+  var vid = document.getElementById("landing-hero-video");
+  if (!vid) return;
+  vid.muted = true;
+  vid.playsInline = true;
+  if (vid.paused && typeof vid.play === "function") {
+    var p = vid.play();
+    if (p && typeof p.catch === "function") p.catch(function() {});
+  }
+}
+
 function setupLandingEnhancements(myTwinToken) {
+  ensureLandingHeroVideo();
   if (landingScrollObserver) { landingScrollObserver.disconnect(); landingScrollObserver = null; }
   if (landingTwinObserver) { landingTwinObserver.disconnect(); landingTwinObserver = null; }
 

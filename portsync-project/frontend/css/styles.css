@@ -2884,6 +2884,7 @@ html, body {
   --dm-text-sec: #657581;
   --dm-border: #DCE3E7;
 
+  --dm-font-display: 'Outfit', 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --dm-font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --dm-font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --dm-font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -3336,12 +3337,14 @@ html, body {
 .landing-hero {
   position: relative;
   width: 100%;
-  height: auto;
-  min-height: clamp(580px, calc(100vh - 64px), 860px);
+  height: calc(100vh - 64px);
+  height: calc(100dvh - 64px);
+  min-height: 580px;
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: flex-start;
-  padding: 96px 0 40px 0;
+  padding: 84px 0 32px 0;
   text-align: left;
   background-color: transparent;
   background-image: none;
@@ -3351,14 +3354,24 @@ html, body {
 .hero-bg-media {
   position: absolute;
   inset: 0;
-  background-image: url('../images/port-hero-landing.jpg');
+  background-image: url('../images/port-hero-video-poster.jpg');
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
-  image-rendering: -webkit-optimize-contrast;
+  overflow: hidden;
   filter: none;
   opacity: 1;
   z-index: 0;
+}
+.hero-bg-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  pointer-events: none;
+  display: block;
 }
 .hero-scrim {
   display: none !important;
@@ -3376,46 +3389,61 @@ html, body {
   max-width: 1440px;
   width: 100%;
   margin: 0 auto;
-  padding: 0 36px;
+  padding: 0 44px;
 }
 .landing-hero-copy {
-  max-width: 500px;
+  max-width: 540px;
+  margin-top: 28px;
 }
 .landing-eyebrow-hero {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--dm-font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #DCEAF2;
-  border-left: 2.5px solid #35C9D8;
-  padding-left: 11px;
-  margin-bottom: 16px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+  color: #F1F6F9;
+  background: rgba(14, 29, 43, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-left: 3px solid #2BD4E8;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-radius: 4px;
+  padding: 5px 12px;
+  margin-bottom: 18px;
 }
 .landing-hero .landing-title {
-  font-family: var(--dm-font-heading);
-  font-size: clamp(38px, 4.3vw, 56px);
+  font-family: var(--dm-font-display);
+  font-size: clamp(42px, 4.7vw, 64px);
   font-weight: 700;
-  line-height: 1.05;
+  line-height: 1.03;
   letter-spacing: -0.032em;
   color: #FFFFFF;
   margin: 0 0 18px 0;
-  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.42);
+  text-shadow: 0 4px 28px rgba(8, 20, 32, 0.65), 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+.landing-hero .landing-title-lead {
+  font-weight: 500;
+  letter-spacing: -0.028em;
+  color: rgba(255, 255, 255, 0.96);
 }
 .landing-hero .landing-title-accent {
-  color: #63DCE8;
+  font-weight: 700;
+  letter-spacing: -0.034em;
+  color: #FFFFFF;
 }
 .landing-hero .landing-desc {
-  font-family: var(--dm-font-body);
-  font-size: clamp(15.5px, 1.2vw, 17px);
+  font-family: var(--dm-font-display);
+  font-size: clamp(16px, 1.25vw, 18px);
   font-weight: 400;
-  line-height: 1.62;
-  color: rgba(242, 247, 250, 0.92);
+  line-height: 1.58;
+  letter-spacing: -0.005em;
+  color: rgba(255, 255, 255, 0.96);
   max-width: 42ch;
   margin: 0 0 30px 0;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.48);
+  text-shadow: 0 2px 16px rgba(8, 20, 32, 0.72), 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 .landing-actions {
   display: flex;
@@ -4173,7 +4201,8 @@ html, body {
 }
 @media (max-width: 680px) {
   .landing-hero {
-    min-height: 460px;
+    height: auto;
+    min-height: 480px;
     padding: 40px 0 56px 0;
     align-items: flex-end;
   }
